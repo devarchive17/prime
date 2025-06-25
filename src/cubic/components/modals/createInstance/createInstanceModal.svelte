@@ -3,9 +3,7 @@
     import BaseModal from "../base_modal.svelte";
     import Forge from "@components/modals/createInstance/tabs/forge.svelte";
     import controller from "@assets/icons/UI/controller.svelte";
-    import Logo from "@assets/Logo.svelte";
     let activeTab = $state("general");
-    // Predefine las tabs con contenido y iconos
     const tabs = [
         {
             id: "general",
