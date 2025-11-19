@@ -4,23 +4,26 @@ import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-public class pathManager {
+public class PathManager {
     private static final String APP_NAME = "CubicLauncher";
-    private static pathManager instance;
+    private static PathManager instance;
 
     private final Path settingsPath;
     private final Path instancePath;
     private final Path gamePath;
 
-    private pathManager() {
+    private PathManager() {
         this.settingsPath = getSettingsDirectory();
         this.gamePath = getGameDir();
         this.instancePath = getInstanceDir();
     }
 
-    public static pathManager getInstance() {
+    public static PathManager getInstance() {
         if (instance == null) {
-            instance = new pathManager();
+            getInstanceDir();
+            getGameDir();
+            getSettingsDirectory();
+            instance = new PathManager();
         }
         return instance;
     }
@@ -66,11 +69,11 @@ public class pathManager {
         String configPath;
 
         if (os.contains("win")) {
-            configPath = System.getenv("APPDATA") + File.separator + APP_NAME + File.separator + "shared";
+            configPath = System.getenv("APPDATA") + File.separator + APP_NAME;
         } else if (os.contains("mac")) {
-            configPath = System.getProperty("user.home") + "/Library/Application Support/" + APP_NAME + "/shared";
+            configPath = System.getProperty("user.home") + "/Library/Application Support/" + APP_NAME ;
         } else {
-            configPath = System.getProperty("user.home") + "/.config/" + APP_NAME + "/shared";
+            configPath = System.getProperty("user.home") + "/.config/" + APP_NAME;
         }
 
         File dir = new File(configPath);
