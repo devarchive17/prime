@@ -18,7 +18,7 @@
  *
  */
 
-package com.cubiclauncher.launcher.util;
+package com.cubiclauncher.launcher.core;
 
 import javafx.application.Platform;
 

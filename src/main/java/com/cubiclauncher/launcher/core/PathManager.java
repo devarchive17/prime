@@ -18,7 +18,7 @@
  *
  */
 
-package com.cubiclauncher.launcher.util;
+package com.cubiclauncher.launcher.core;
 
 import java.io.File;
 import java.nio.file.Path;

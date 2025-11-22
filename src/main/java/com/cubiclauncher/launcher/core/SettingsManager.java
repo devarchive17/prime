@@ -18,11 +18,10 @@
  *
  */
 
-package com.cubiclauncher.launcher.util;
+package com.cubiclauncher.launcher.core;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-
 import java.io.*;
 
 public class SettingsManager {
