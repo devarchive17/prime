@@ -40,6 +40,7 @@
     let selectedIcon = $state<string | null>(null);
     let installedVersions = $state<string[]>([]);
     let availableIcons = $state<string[]>([]);
+    let versionOptions = $derived(installedVersions.map((v) => ({ value: v, label: v })));
 
     async function openRenameModal(instance: InstanceDto) {
         instanceToActOn = instance;
@@ -99,7 +100,7 @@
     <div class="sidebar-content">
         <div class="section-label">{t("sidebar.yourInstances")}</div>
         <div class="instance-list">
-            {#each launcherStore.loadedInstances as instance}
+            {#each launcherStore.loadedInstances as instance (instance.uuid)}
                 <div
                     class="instance-item"
                     class:active={selectedInstance?.uuid === instance.uuid}
@@ -141,7 +142,7 @@
                                 alt={t("sidebar.rename")}
                                 width="12"
                                 height="12"
-                                style="filter: invert(1);"
+                                style="filter: var(--icon-filter);"
                             />
                         </button>
                         <button
@@ -157,7 +158,7 @@
                                 alt={t("sidebar.delete")}
                                 width="12"
                                 height="12"
-                                style="filter: invert(30%) sepia(80%) saturate(5000%) hue-rotate(0deg) brightness(100%) contrast(100%);"
+                                style="filter: var(--icon-filter-error);"
                             />
                         </button>
                     </div>
@@ -182,7 +183,7 @@
                 alt=""
                 width="16"
                 height="16"
-                style="filter: invert(1);"
+                style="filter: var(--icon-filter);"
             />
             {t("sidebar.createInstance")}
         </button>
@@ -192,7 +193,7 @@
                 alt=""
                 width="16"
                 height="16"
-                style="filter: invert(1);"
+                style="filter: var(--icon-filter);"
             />
             {t("sidebar.downloadVersions")}
         </button>
@@ -202,7 +203,7 @@
                 alt=""
                 width="16"
                 height="16"
-                style="filter: invert(1);"
+                style="filter: var(--icon-filter);"
             />
             {t("sidebar.settings")}
         </button>
@@ -255,7 +256,7 @@
             >{t("createInstance.iconLabel") || "Logo de la Instancia"}</label
         >
         <div id="icon-selector" class="icon-selector" style="margin-top: 8px;">
-            {#each availableIcons as iconName}
+            {#each availableIcons as iconName (iconName)}
                 {@const iconPath = `/images/instances/${iconName}`}
                 <button
                     type="button"
@@ -289,7 +290,7 @@
         <Select
             id="version-select"
             label={t("sidebar.modals.versionLabel")}
-            options={installedVersions.map((v) => ({ value: v, label: v }))}
+            options={versionOptions}
             bind:value={versionInput}
         />
     </div>
@@ -319,7 +320,7 @@
         >
         <button
             class="btn-primary"
-            style="background: #ff4444; color: white;"
+            style="background: var(--color-error); color: white;"
             onclick={handleDelete}>{t("sidebar.modals.deleteBtn")}</button
         >
     {/snippet}
