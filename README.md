@@ -341,3 +341,4 @@ y la AI Slop Reduction Policy para agentes de IA en [AGENTS.md](AGENTS.md).
 Todo el código del launcher, incluidos todos los crates del workspace, se distribuye bajo la licencia [GPL-3.0-only](LICENSE). Es software libre y de código abierto, sin cláusula de versiones posteriores.
 
 La participación en el proyecto se rige por el [Código de conducta](CODE_OF_CONDUCT.md).
+# prime
