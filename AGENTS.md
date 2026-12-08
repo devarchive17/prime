@@ -117,3 +117,18 @@ envía.
 - Si el pedido es ambiguo, resolvé lo que no dependa de la respuesta y preguntá
   lo mínimo necesario.
 - No agregues archivos de documentación ni scripts que nadie pidió.
+
+## 8. Grafo del proyecto
+
+`graphify-out/` tiene el grafo de código + docs y lo regenera el hook de git en
+cada commit (`graphify hook status`). Sirve para no leer archivos enteros:
+
+- `graphify def NAME`, `callers NAME`, `callees NAME`, `importers FILE`,
+  `tests NAME`, `outline FILE` devuelven `file:line` en una línea.
+- Arquitectura o preguntas amplias: `graphify query "<pregunta>" --budget 1500`.
+- Informe: `graphify-out/GRAPH_REPORT.md` · visual: `graph.html`.
+- Si cambiás docs o borrás archivos: `graphify update . --force`.
+- `outline`/`def` resuelven por basename: con nombres repetidos (`mod.rs`,
+  `discord.rs`) eligen uno cualquiera. Desambiguá con `ruta::símbolo`.
+- CSS y `src/lib/i18n/*.json` no generan nodos; para claves de traducción usá
+  `rg`.

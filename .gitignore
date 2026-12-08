@@ -10,3 +10,5 @@ result
 result-*
 target/
 /docs/
+graphify-out/
+/graph.html

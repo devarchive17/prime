@@ -1,0 +1,12 @@
+# Assets (íconos, capturas, logos): no aportan estructura al grafo.
+*.png
+*.webp
+*.jpg
+*.jpeg
+*.gif
+*.ico
+*.icns
+*.svg
+
+# Salida del propio grafo (el symlink de la raíz).
+graph.html

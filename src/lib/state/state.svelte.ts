@@ -66,7 +66,7 @@ export const launcherStore = $state<LauncherState>({
 		show_unstable_loaders: false,
 		jvm_args: "",
 		env_vars: {},
-		theme: "dark",
+		theme: "papi-launcher-look",
 		discord_presence: true,
 		show_tutorial: true,
 		license_accepted: false,
