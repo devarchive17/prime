@@ -163,7 +163,7 @@
 	}
 
 	.cape-thumb-fallback {
-		background: var(--cubic-logo) center/30% no-repeat;
+		background: var(--cubic-logo) center/55% no-repeat;
 	}
 
 	.unequip-btn {
