@@ -16,14 +16,6 @@ const builtinThemes: ThemeEntry[] = [
 		preview: { bg: "#0c0c0c", accent: "#ffffff", text: "#f0f0f2" },
 	},
 	{
-		id: "oscuro-cubic",
-		name: "Oscuro Cubic",
-		author: "CubicLauncher",
-		version: "1.1",
-		type: "builtin",
-		preview: { bg: "#0c0c0c", accent: "#ffffff", text: "#f0f0f2" },
-	},
-	{
 		id: "papi-launcher-look",
 		name: "papi-launcher-look",
 		author: "CubicLauncher",

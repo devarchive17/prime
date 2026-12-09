@@ -104,12 +104,15 @@
 		}
 	}
 
-	async function confirmInstallMenu(queue: ModDownloadInfo[]) {
+	async function confirmInstallMenu(
+		queue: ModDownloadInfo[],
+		force = false,
+	) {
 		const current = installMenu;
 		if (!current || current.downloading) return;
 		installMenu = { ...current, downloading: true, error: null };
 		try {
-			await market.confirmInstall(current.project, queue);
+			await market.confirmInstall(current.project, queue, force);
 			if (installMenu?.project.id === current.project.id)
 				installMenu = null;
 		} catch (error) {
@@ -322,13 +325,14 @@
 					isVersionCompatible={market.isVersionCompatible}
 					onVersionSelect={market.setSelectedVersion}
 					onRefreshVersions={() => market.selectProject(project.id)}
+					onOpenProject={market.openRemoteProject}
 					onPrepareInstall={() => {
 						const version = market.selectedVersion;
 						if (!version) throw new Error("No version selected");
 						return market.prepareInstall(project, version);
 					}}
-					onInstallQueue={(queue) =>
-						market.confirmInstall(project, queue)}
+					onInstallQueue={(queue, force) =>
+						market.confirmInstall(project, queue, force)}
 					localActionsDisabled={localBusy}
 					localActionError={market.localOperationReport?.failures[0]
 						?.error}
@@ -359,6 +363,11 @@
 			downloading={installMenu.downloading}
 			error={installMenu.error}
 			onConfirm={confirmInstallMenu}
+			onForce={(queue) => confirmInstallMenu(queue, true)}
+			onOpenDependency={(dep) => {
+				closeInstallMenu();
+				market.openRemoteProject(dep.source, dep.project_id);
+			}}
 			onCancel={closeInstallMenu}
 			onclose={closeInstallMenu}
 		/>

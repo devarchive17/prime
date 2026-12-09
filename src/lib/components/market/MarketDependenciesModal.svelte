@@ -20,6 +20,8 @@
 		downloading = false,
 		error = null,
 		onConfirm,
+		onForce,
+		onOpenDependency,
 		onCancel,
 		onclose,
 	}: {
@@ -33,6 +35,8 @@
 		downloading?: boolean;
 		error?: string | null;
 		onConfirm?: (queue: ModDownloadInfo[]) => void;
+		onForce?: (queue: ModDownloadInfo[]) => void;
+		onOpenDependency?: (dep: ResolvedDependency) => void;
 		onCancel?: () => void;
 		onclose?: () => void;
 	} = $props();
@@ -99,6 +103,24 @@
 	const fatalConflict = $derived(
 		conflicts.some((conflict) => conflict.fatal),
 	);
+
+	// The bypass installs the selected version only, so its queue must contain
+	// the root node and nothing else.
+	const forceQueue = $derived.by((): ModDownloadInfo[] => {
+		const root = tree[0];
+		if (!root?.download_url || !root.filename) return [];
+		return [
+			{
+				source: root.source,
+				url: root.download_url,
+				filename: root.filename,
+				projectTitle: root.title,
+				iconUrl: root.icon_url ?? undefined,
+				project_id: root.project_id,
+				version_id: root.version_id ?? undefined,
+			},
+		];
+	});
 
 	function isInstalled(dep: ResolvedDependency): boolean {
 		return installedProjectIds.has(dep.project_id);
@@ -175,6 +197,11 @@
 		onConfirm?.(queue);
 	}
 
+	function handleForce() {
+		if (forceQueue.length === 0) return;
+		onForce?.(forceQueue);
+	}
+
 	function handleCancel() {
 		open = false;
 		onCancel?.();
@@ -182,10 +209,7 @@
 
 	function installButtonLabel(count: number): string {
 		if (replacing) return t("market.modVersions.confirm", { count });
-		if (count === 1) {
-			return t("market.detail.dependencies.installSingle");
-		}
-		return t("market.detail.dependencies.install", { count });
+		return t("market.detail.dependencies.downloadWithDependencies");
 	}
 
 	const queueCount = $derived(queue.length);
@@ -272,6 +296,17 @@
 			</button>
 			<button
 				type="button"
+				class="market-detail-btn secondary"
+				title={t("market.detail.dependencies.downloadAnywayHint")}
+				disabled={resolving ||
+					downloading ||
+					forceQueue.length === 0}
+				onclick={handleForce}
+			>
+				{t("market.detail.dependencies.downloadAnyway")}
+			</button>
+			<button
+				type="button"
 				class="market-detail-btn primary"
 				disabled={resolving ||
 					downloading ||
@@ -314,6 +349,33 @@
 					<span class="market-dep-filename">{dep.filename}</span>
 				{/if}
 			</div>
+			{#if dep.depth > 0}
+				{@const hasPage =
+					dep.project_id.trim().length > 0 &&
+					dep.title !== dep.project_id}
+				<span
+					class="market-dep-open-wrap"
+					title={hasPage
+						? t("market.detail.dependencies.openPage", {
+								name: dep.title,
+							})
+						: t("market.detail.dependencies.noPage")}
+				>
+					<button
+						type="button"
+						class="market-dep-open"
+						disabled={!hasPage}
+						aria-label={hasPage
+							? t("market.detail.dependencies.openPage", {
+									name: dep.title,
+								})
+							: t("market.detail.dependencies.noPage")}
+						onclick={() => onOpenDependency?.(dep)}
+					>
+						{t("market.detail.dependencies.download")}
+					</button>
+				</span>
+			{/if}
 			<span class="market-dep-badge market-dep-badge-{dep.kind}">
 				{badgeLabel(dep.kind)}
 			</span>
@@ -492,6 +554,36 @@
 		color: var(--color-success);
 	}
 
+	.market-dep-open-wrap {
+		display: inline-flex;
+		flex-shrink: 0;
+	}
+
+	.market-dep-open {
+		padding: 2px 8px;
+		border: var(--border-width) solid var(--border);
+		border-radius: var(--border-radius-sm);
+		background: var(--surface-input);
+		color: var(--text-secondary);
+		font: inherit;
+		font-size: 0.72rem;
+		cursor: pointer;
+		flex-shrink: 0;
+		transition:
+			background 0.15s ease,
+			color 0.15s ease;
+	}
+
+	.market-dep-open:hover:not(:disabled) {
+		background: var(--surface-hover);
+		color: var(--text-primary);
+	}
+
+	.market-dep-open:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+
 	.market-optional-toggle input {
 		cursor: pointer;
 		accent-color: var(--accent);
@@ -540,6 +632,7 @@
 	}
 
 	.market-detail-btn:focus-visible,
+	.market-dep-open:focus-visible,
 	.market-optional-toggle input:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;

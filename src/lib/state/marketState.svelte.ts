@@ -48,6 +48,7 @@ import { InstState } from "#lib/types/types.js";
 import type {
 	DependencyRequest,
 	DependencyResolutionResult,
+	DependencySource,
 } from "#lib/types/dependency.js";
 import { showWarning } from "#lib/state/state.svelte.js";
 import { t } from "#lib/i18n/index.js";
@@ -242,8 +243,11 @@ export function createMarketState(
 	let loadedCount = $state(0);
 	let failedPageOffset: number | undefined;
 
+	let remoteProject = $state<MarketProject | null>(null);
+
 	const selectedProject = $derived<MarketProject | null>(
-		items.find((i) => i.id === selectedId) ?? null,
+		items.find((i) => i.id === selectedId) ??
+			(remoteProject?.id === selectedId ? remoteProject : null),
 	);
 
 	const selectedVersion = $derived.by<MarketVersion | null>(() => {
@@ -885,6 +889,7 @@ export function createMarketState(
 		detailGen++;
 		pendingLocalRename = null;
 		selectedId = id;
+		if (remoteProject && remoteProject.id !== id) remoteProject = null;
 		if (selectedProject) {
 			localIcons.request([selectedProject]);
 			loadDetail(selectedProject);
@@ -900,6 +905,67 @@ export function createMarketState(
 
 	function isGameVersionCompatible(version: MarketVersion): boolean {
 		return version.gameVersions.includes(filters.gameVersion);
+	}
+
+	async function openRemoteProject(
+		source: DependencySource,
+		projectId: string,
+	) {
+		if (disposed || !projectId) return;
+		if (source === "curseforge" && !Number.isFinite(Number(projectId)))
+			return;
+		const match = items.find((item) =>
+			source === "curseforge"
+				? item.source === "curseforge" &&
+					(item.curseforgeProjectId ?? item.id) === projectId
+				: item.source === "modrinth" &&
+					(item.modrinthProjectId ?? item.id) === projectId,
+		);
+		if (match) {
+			selectProject(match.id);
+			return;
+		}
+		try {
+			const mapped: MarketProject | null =
+				source === "curseforge"
+					? await getCurseForgeProject(Number(projectId)).then(
+							(project) =>
+								project
+									? curseforgeProjectToMarket(project)
+									: null,
+						)
+					: await getModrinthProject(projectId).then((project) =>
+							project
+								? {
+										id: project.id,
+										title: project.title,
+										description: project.description,
+										author: "",
+										icon: project.icon_url,
+										source: "modrinth",
+										modrinthProjectId: project.id,
+										downloadCount: 0,
+										slug: project.slug,
+									}
+								: null,
+						);
+			if (disposed) return;
+			if (!mapped) {
+				showWarning(
+					t("errors.title"),
+					t("market.detail.dependencies.noPage"),
+				);
+				return;
+			}
+			remoteProject = mapped;
+			selectProject(mapped.id);
+		} catch {
+			if (!disposed)
+				showWarning(
+					t("errors.title"),
+					t("market.detail.dependencies.noPage"),
+				);
+		}
 	}
 
 	function setSelectedVersion(version: MarketVersion) {
@@ -1486,6 +1552,7 @@ export function createMarketState(
 	async function confirmInstall(
 		project: MarketProject,
 		queue: ModDownloadInfo[],
+		force = false,
 	) {
 		if (disposed) return;
 		if (isInstanceBusy()) {
@@ -1526,7 +1593,7 @@ export function createMarketState(
 			const targetVersion = detail.versions.find(
 				(version) => version.id === root.version_id,
 			);
-			if (!targetVersion || !isVersionCompatible(targetVersion))
+			if (!force && (!targetVersion || !isVersionCompatible(targetVersion)))
 				throw new Error(t("market.modVersions.incompatible"));
 			const downloads = queue.map((entry): ModVersionRef => {
 				if (!entry.project_id || !entry.version_id)
@@ -2112,6 +2179,7 @@ export function createMarketState(
 		setLocalSource,
 		clearFilters,
 		selectProject,
+		openRemoteProject,
 		loadMore,
 		prepareInstall,
 		confirmInstall,

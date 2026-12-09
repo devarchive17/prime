@@ -27,6 +27,7 @@
 	import type {
 		InstallConflict,
 		ResolvedDependency,
+		DependencySource,
 	} from "#lib/types/dependency.js";
 
 	interface Props {
@@ -44,7 +45,14 @@
 			conflicts: InstallConflict[];
 			installedProjectIds: Set<string>;
 		}>;
-		onInstallQueue: (queue: ModDownloadInfo[]) => Promise<void>;
+		onInstallQueue: (
+			queue: ModDownloadInfo[],
+			force?: boolean,
+		) => Promise<void>;
+		onOpenProject?: (
+			source: DependencySource,
+			projectId: string,
+		) => void;
 		onUninstall: () => void;
 		onToggleEnabled: () => void;
 		onClose: () => void;
@@ -64,6 +72,7 @@
 		onRefreshVersions,
 		onPrepareInstall,
 		onInstallQueue,
+		onOpenProject,
 		onUninstall,
 		onToggleEnabled,
 		onClose,
@@ -227,6 +236,39 @@
 		};
 	}
 
+	async function handleDownloadAnyway() {
+		if (
+			disposed ||
+			!selectedVersion ||
+			contentType !== "mods" ||
+			isPackProtected(project.installed)
+		)
+			return;
+		if (
+			project.installed &&
+			(!canManageVersions ||
+				versionActionsDisabled ||
+				selectedVersion.isInstalled ||
+				!isVersionCompatible(selectedVersion))
+		)
+			return;
+		const generation = ++installGeneration;
+		installing = true;
+		actionError = null;
+		try {
+			const single = await buildSingleDownload(project, selectedVersion);
+			if (disposed || generation !== installGeneration) return;
+			if (!single) throw new Error("No download URL available");
+			await onInstallQueue([single], true);
+		} catch (e) {
+			if (disposed || generation !== installGeneration) return;
+			actionError = String(e ?? "Install failed");
+		} finally {
+			if (!disposed && generation === installGeneration)
+				installing = false;
+		}
+	}
+
 	async function handleInstall() {
 		if (disposed || !selectedVersion || isPackProtected(project.installed))
 			return;
@@ -281,13 +323,16 @@
 		}
 	}
 
-	async function handleConfirmInstall(queue: ModDownloadInfo[]) {
+	async function handleConfirmInstall(
+		queue: ModDownloadInfo[],
+		force = false,
+	) {
 		if (disposed || downloading) return;
 		downloading = true;
 		installing = true;
 		actionError = null;
 		try {
-			await onInstallQueue(queue);
+			await onInstallQueue(queue, force);
 			if (disposed) return;
 			modalOpen = false;
 			releaseDependencies();
@@ -491,6 +536,21 @@
 									>
 										{t("market.modVersions.change")}
 									</button>
+									{#if contentType === "mods"}
+										<button
+											type="button"
+											class="market-detail-btn secondary"
+											title={t(
+												"market.detail.dependencies.downloadAnywayHint",
+											)}
+											disabled={versionActionsDisabled}
+											onclick={handleDownloadAnyway}
+										>
+											{t(
+												"market.detail.dependencies.downloadAnyway",
+											)}
+										</button>
+									{/if}
 								{/if}
 								<p class="version-hint">
 									{t("market.modVersions.replaceHint")}
@@ -557,10 +617,33 @@
 							{#if installing}
 								<Loading class="detail-version-spinner" />
 							{/if}
-							{t("market.detail.install")}
+							{contentType === "mods"
+								? t(
+										"market.detail.dependencies.downloadWithDependencies",
+									)
+								: t("market.detail.install")}
 						</button>
+						{#if contentType === "mods"}
+							<button
+								type="button"
+								class="market-detail-btn secondary"
+								title={t(
+									"market.detail.dependencies.downloadAnywayHint",
+								)}
+								disabled={installing}
+								onclick={handleDownloadAnyway}
+							>
+								{t("market.detail.dependencies.downloadAnyway")}
+							</button>
+						{/if}
 					{/if}
 				</div>
+
+				{#if contentType === "mods"}
+					<p class="version-hint">
+						{t("market.detail.dependencies.downloadAnywayWarning")}
+					</p>
+				{/if}
 
 				{#if actionError || (source === "local" && localActionError)}
 					<p class="market-detail-action-error" role="alert">
@@ -624,6 +707,11 @@
 	downloading={installing}
 	error={modalError}
 	onConfirm={handleConfirmInstall}
+	onForce={(queue) => handleConfirmInstall(queue, true)}
+	onOpenDependency={(dep) => {
+		handleCancelInstall();
+		onOpenProject?.(dep.source, dep.project_id);
+	}}
 	onCancel={handleCancelInstall}
 	onclose={handleCancelInstall}
 />
