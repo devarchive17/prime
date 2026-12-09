@@ -67,6 +67,77 @@ pub(crate) fn normalize_icon_bytes(bytes: &[u8]) -> Result<NormalizedIcon, Strin
 }
 
 fn normalize_icon_reader<R: BufRead + Seek>(reader: R) -> Result<NormalizedIcon, String> {
+    let fitted = normalize_image(reader, ICON_DIMENSION)?;
+    let mut out = Vec::new();
+    fitted
+        .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+        .map_err(|e| format!("No se pudo codificar el icono: {e}"))?;
+
+    Ok(NormalizedIcon {
+        hash: short_hash(&out),
+        bytes: out,
+    })
+}
+
+/// Lado máximo del fondo propio: cubre pantallas grandes sin guardar la foto
+/// original completa.
+pub(crate) const WALLPAPER_DIMENSION: u32 = 2560;
+/// Tope del archivo de fondo antes de decodificar.
+pub(crate) const MAX_WALLPAPER_BYTES: u64 = 25 * 1024 * 1024;
+
+pub(crate) struct NormalizedWallpaper {
+    pub bytes: Vec<u8>,
+    pub file_name: String,
+}
+
+/// Lee y normaliza un fondo propio a JPEG. El nombre deriva del contenido para
+/// que reemplazarlo no pise la imagen que todavía referencia settings.
+pub(crate) fn normalize_wallpaper_file(path: &Path) -> Result<NormalizedWallpaper, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("No se pudo abrir la imagen: {e}"))?;
+    let size = file
+        .metadata()
+        .map_err(|e| format!("No se pudo leer la imagen: {e}"))?
+        .len();
+    if size > MAX_WALLPAPER_BYTES {
+        return Err("La imagen supera el límite de 25 MB".into());
+    }
+    normalize_wallpaper_reader(std::io::BufReader::new(file))
+}
+
+#[cfg(test)]
+pub(crate) fn normalize_wallpaper_bytes(bytes: &[u8]) -> Result<NormalizedWallpaper, String> {
+    if bytes.is_empty() {
+        return Err("El archivo está vacío".into());
+    }
+    if bytes.len() as u64 > MAX_WALLPAPER_BYTES {
+        return Err("La imagen supera el límite de 25 MB".into());
+    }
+    normalize_wallpaper_reader(Cursor::new(bytes))
+}
+
+fn normalize_wallpaper_reader<R: BufRead + Seek>(reader: R) -> Result<NormalizedWallpaper, String> {
+    let fitted = normalize_image(reader, WALLPAPER_DIMENSION)?;
+    // JPEG no lleva alfa: un PNG transparente se aplana sobre negro, el mismo
+    // color que el webview pinta detrás del fondo.
+    let rgb = fitted.to_rgb8();
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85);
+    rgb.write_with_encoder(encoder)
+        .map_err(|e| format!("No se pudo codificar el fondo: {e}"))?;
+
+    Ok(NormalizedWallpaper {
+        file_name: format!("wallpaper_{}.jpg", short_hash(&out)),
+        bytes: out,
+    })
+}
+
+/// Detecta el formato real por contenido (no por extensión), decodifica con
+/// límites, corrige la orientación EXIF y reduce con Lanczos conservando la
+/// relación de aspecto. Nunca amplía una imagen chica ni recorta.
+fn normalize_image<R: BufRead + Seek>(
+    reader: R,
+    max_dimension: u32,
+) -> Result<DynamicImage, String> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SOURCE_DIMENSION);
     limits.max_image_height = Some(MAX_SOURCE_DIMENSION);
@@ -90,16 +161,7 @@ fn normalize_icon_reader<R: BufRead + Seek>(reader: R) -> Result<NormalizedIcon,
         .map_err(|e| format!("No se pudo decodificar la imagen: {e}"))?;
     image.apply_orientation(orientation);
 
-    let fitted = fit_without_upscale(&image, ICON_DIMENSION);
-    let mut out = Vec::new();
-    fitted
-        .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
-        .map_err(|e| format!("No se pudo codificar el icono: {e}"))?;
-
-    Ok(NormalizedIcon {
-        hash: short_hash(&out),
-        bytes: out,
-    })
+    Ok(fit_without_upscale(&image, max_dimension))
 }
 
 fn fit_without_upscale(image: &DynamicImage, max: u32) -> DynamicImage {
@@ -331,5 +393,42 @@ mod tests {
         assert!(!icons.join("custom_1.png").exists());
         assert!(!icons.join("icon_aaaaaaaaaaaaaaaa.png").exists());
         assert!(icons.join("unrelated.txt").exists());
+    }
+
+    #[test]
+    fn wallpapers_are_downscaled_and_encoded_as_jpeg() {
+        let normalized = normalize_wallpaper_bytes(&png_bytes(4000, 2000)).unwrap();
+        assert_eq!(&normalized.bytes[..3], b"\xff\xd8\xff");
+        let image = image::load_from_memory(&normalized.bytes).unwrap();
+
+        assert_eq!(
+            (image.width(), image.height()),
+            (WALLPAPER_DIMENSION, WALLPAPER_DIMENSION / 2)
+        );
+        assert!(normalized.file_name.ends_with(".jpg"));
+    }
+
+    #[test]
+    fn small_wallpapers_are_not_upscaled() {
+        let normalized = normalize_wallpaper_bytes(&png_bytes(640, 360)).unwrap();
+        let image = image::load_from_memory(&normalized.bytes).unwrap();
+
+        assert_eq!((image.width(), image.height()), (640, 360));
+    }
+
+    #[test]
+    fn corrupt_or_oversized_wallpapers_are_rejected() {
+        assert!(normalize_wallpaper_bytes(b"not an image").is_err());
+        assert!(normalize_wallpaper_bytes(&[]).is_err());
+        assert!(normalize_wallpaper_bytes(&vec![0u8; MAX_WALLPAPER_BYTES as usize + 1]).is_err());
+    }
+
+    #[test]
+    fn the_same_wallpaper_produces_the_same_name() {
+        let bytes = png_bytes(320, 180);
+        assert_eq!(
+            normalize_wallpaper_bytes(&bytes).unwrap().file_name,
+            normalize_wallpaper_bytes(&bytes).unwrap().file_name
+        );
     }
 }

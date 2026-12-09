@@ -22,4 +22,5 @@ pub mod settings;
 pub mod skin_closet;
 pub mod storage;
 pub mod themes;
+pub mod wallpaper;
 pub mod yggdrasil_profile;

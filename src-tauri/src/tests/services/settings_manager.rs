@@ -197,6 +197,29 @@ fn interface_preferences_recover_invalid_scales_and_missing_fields() {
     assert!(blank_font.dirty);
 }
 
+#[test]
+fn wallpaper_preferences_default_and_roundtrip() {
+    let legacy: SettingsManager = serde_json::from_value(serde_json::json!({})).unwrap();
+    assert_eq!(legacy.wallpaper_mode, "theme");
+    assert!(legacy.custom_wallpaper.as_os_str().is_empty());
+
+    let mut settings: SettingsManager = serde_json::from_value(serde_json::json!({
+        "wallpaper_mode": "custom",
+        "custom_wallpaper": "/home/user/.cubic/wallpapers/wallpaper_abcd.jpg"
+    }))
+    .unwrap();
+    settings.migrate();
+    let json = serde_json::to_value(&settings).unwrap();
+    assert_eq!(json["wallpaper_mode"], "custom");
+    assert_eq!(
+        json["custom_wallpaper"],
+        "/home/user/.cubic/wallpapers/wallpaper_abcd.jpg"
+    );
+    let reloaded: SettingsManager = serde_json::from_value(json).unwrap();
+    assert_eq!(reloaded.wallpaper_mode, "custom");
+    assert_eq!(reloaded.custom_wallpaper, settings.custom_wallpaper);
+}
+
 /// `SettingsManager::default()` debe inicializar todos los campos con
 /// los valores por defecto definidos en las funciones `default_*`.
 /// Verifica: username, min_memory, max_memory, language, auto_updates,
@@ -229,6 +252,8 @@ fn test_default_values() {
     assert!(!s.disable_skin3d_animations);
     assert!(!s.reduce_log_animations);
     assert!(!s.disable_background_image);
+    assert_eq!(s.wallpaper_mode, "theme");
+    assert!(s.custom_wallpaper.as_os_str().is_empty());
     assert!(!s.reduce_skin3d_quality);
 }
 

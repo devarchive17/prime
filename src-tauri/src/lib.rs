@@ -215,6 +215,8 @@ pub fn run() {
             commands::themes::commands::validate_theme,
             commands::themes::install::remove_theme,
             commands::themes::archive::export_theme,
+            commands::wallpaper::set_custom_wallpaper,
+            commands::wallpaper::remove_custom_wallpaper_file,
             commands::market::search_modrinth,
             commands::market_requests::market_request,
             commands::market_requests::cancel_market_request,

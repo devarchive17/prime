@@ -268,6 +268,19 @@
 				"theme": "Del tema"
 			}
 		},
+		"wallpaper": {
+			"title": "Fondo de pantalla",
+			"theme": "Del tema",
+			"custom": "Personalizado",
+			"upload": "Cargar fondo de pantalla",
+			"uploading": "Procesando…",
+			"filter": "Imágenes",
+			"hint": "El fondo propio se mantiene al cambiar de tema. Al volver a «Del tema» la imagen se conserva para reutilizarla.",
+			"previewAlt": "Vista previa del fondo personalizado",
+			"errorTitle": "No se pudo cargar el fondo",
+			"successTitle": "Fondo actualizado",
+			"successMessage": "Se aplicó tu fondo personalizado."
+		},
 		"personalize": {
 			"notificationsTitle": "Notificaciones",
 			"layoutTitle": "Ubicación y tamaño",
@@ -1674,7 +1687,7 @@
 				"downloadAnyway": "Descargar",
 				"downloadAnywayHint": "Descarga solo el archivo del mod, sin sus dependencias.",
 				"downloadAnywayWarning": "El mod puede fallar sin sus dependencias.",
-				"download": "Descargar",
+				"download": "Página del mod",
 				"openPage": "Abrir la página de {name}",
 				"noPage": "Este mod no está disponible en el catálogo.",
 				"conflictsBlocked": "Conflictos que impiden instalar",

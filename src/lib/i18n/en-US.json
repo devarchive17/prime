@@ -268,6 +268,19 @@
 				"theme": "Theme"
 			}
 		},
+		"wallpaper": {
+			"title": "Wallpaper",
+			"theme": "Theme",
+			"custom": "Custom",
+			"upload": "Upload wallpaper",
+			"uploading": "Processing…",
+			"filter": "Images",
+			"hint": "Your custom wallpaper stays when you switch themes. Going back to “Theme” keeps the image so you can reuse it.",
+			"previewAlt": "Custom wallpaper preview",
+			"errorTitle": "Could not load the wallpaper",
+			"successTitle": "Wallpaper updated",
+			"successMessage": "Your custom wallpaper was applied."
+		},
 		"personalize": {
 			"notificationsTitle": "Notifications",
 			"layoutTitle": "Position and size",
@@ -1673,7 +1686,7 @@
 				"downloadAnyway": "Download",
 				"downloadAnywayHint": "Downloads only the mod file, without its dependencies.",
 				"downloadAnywayWarning": "The mod may fail without its dependencies.",
-				"download": "Download",
+				"download": "Mod page",
 				"openPage": "Open {name}'s page",
 				"noPage": "This mod is not available in the catalog.",
 				"conflictsBlocked": "Conflicts that block the install",

@@ -58,6 +58,9 @@ fn default_update_channel() -> CompactString {
 fn default_theme() -> CompactString {
     CompactString::from("dark")
 }
+fn default_wallpaper_mode() -> CompactString {
+    CompactString::from("theme")
+}
 fn default_console_history_limit() -> u32 {
     3000
 }
@@ -173,6 +176,12 @@ pub struct SettingsManager {
     pub reduce_log_animations: bool,
     #[serde(default)]
     pub disable_background_image: bool,
+    /// "theme" usa el fondo del tema; "custom" usa `custom_wallpaper`.
+    #[serde(default = "default_wallpaper_mode")]
+    pub wallpaper_mode: CompactString,
+    /// Se conserva al volver a "theme" para no resubir la imagen.
+    #[serde(default)]
+    pub custom_wallpaper: PathBuf,
     #[serde(default)]
     pub reduce_skin3d_quality: bool,
     /// Directorio personalizado para las instancias. Vacío = ubicación por defecto.
@@ -276,6 +285,8 @@ impl Default for SettingsManager {
             disable_skin3d_animations: false,
             reduce_log_animations: false,
             disable_background_image: false,
+            wallpaper_mode: default_wallpaper_mode(),
+            custom_wallpaper: PathBuf::new(),
             reduce_skin3d_quality: false,
             custom_instances_dir: PathBuf::new(),
             custom_shared_dir: PathBuf::new(),

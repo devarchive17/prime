@@ -108,6 +108,10 @@ export interface Settings {
 	disable_skin3d_animations: boolean;
 	reduce_log_animations: boolean;
 	disable_background_image: boolean;
+	/** "theme" usa el fondo del tema; "custom" usa `custom_wallpaper`. */
+	wallpaper_mode: "theme" | "custom";
+	/** Ruta absoluta del fondo propio; se conserva al volver a "theme". */
+	custom_wallpaper: string;
 	reduce_skin3d_quality: boolean;
 	/** Proveedor de descargas: "official" (Mojang) o "bmclapi" (espejo China). */
 	download_provider: string;

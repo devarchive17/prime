@@ -37,6 +37,10 @@
 	} from "#lib/api/themeManager.js";
 	import { startAutoUpdates } from "#lib/api/updaterServices.js";
 	import { saveSettings } from "#lib/api/launcherService.js";
+	import {
+		applyCustomWallpaper,
+		wallpaperOverride,
+	} from "#lib/api/wallpaper.js";
 	import { showSuccess, showError } from "#lib/state/state.svelte.js";
 	import { animDuration } from "#lib/utils/animations.js";
 	import {
@@ -285,6 +289,16 @@
 		if (theme) {
 			applyTheme(theme);
 		}
+	});
+
+	$effect(() => {
+		const settings = launcherStore.settings;
+		applyCustomWallpaper(
+			wallpaperOverride(
+				settings.wallpaper_mode,
+				settings.custom_wallpaper,
+			),
+		);
 	});
 
 	$effect(() => {

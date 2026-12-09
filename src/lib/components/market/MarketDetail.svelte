@@ -605,37 +605,39 @@
 							</span>
 						{/if}
 					{:else if selectedVersion}
-						<button
-							type="button"
-							class="market-detail-btn primary"
-							disabled={installing ||
-								(contentType !== "mods" &&
-									!selectedVersion.primaryFileUrl &&
-									project.source !== "curseforge")}
-							onclick={handleInstall}
-						>
-							{#if installing}
-								<Loading class="detail-version-spinner" />
-							{/if}
-							{contentType === "mods"
-								? t(
-										"market.detail.dependencies.downloadWithDependencies",
-									)
-								: t("market.detail.install")}
-						</button>
-						{#if contentType === "mods"}
+						<div class="market-detail-mod-actions">
 							<button
 								type="button"
-								class="market-detail-btn secondary"
-								title={t(
-									"market.detail.dependencies.downloadAnywayHint",
-								)}
-								disabled={installing}
-								onclick={handleDownloadAnyway}
+								class="market-detail-btn primary"
+								disabled={installing ||
+									(contentType !== "mods" &&
+										!selectedVersion.primaryFileUrl &&
+										project.source !== "curseforge")}
+								onclick={handleInstall}
 							>
-								{t("market.detail.dependencies.downloadAnyway")}
+								{#if installing}
+									<Loading class="detail-version-spinner" />
+								{/if}
+								{contentType === "mods"
+									? t(
+											"market.detail.dependencies.downloadWithDependencies",
+										)
+									: t("market.detail.install")}
 							</button>
-						{/if}
+							{#if contentType === "mods"}
+								<button
+									type="button"
+									class="market-detail-btn secondary"
+									title={t(
+										"market.detail.dependencies.downloadAnywayHint",
+									)}
+									disabled={installing}
+									onclick={handleDownloadAnyway}
+								>
+									{t("market.detail.dependencies.downloadAnyway")}
+								</button>
+							{/if}
+						</div>
 					{/if}
 				</div>
 
@@ -944,6 +946,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+
+	.market-detail-mod-actions {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 8px;
+		min-width: 0;
 	}
 
 	.market-detail-btn {

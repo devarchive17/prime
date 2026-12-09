@@ -32,6 +32,7 @@
 	import EnvVarEditor from "./EnvVarEditor.svelte";
 	import NotificationSettings from "./NotificationSettings.svelte";
 	import InterfaceSettings from "./InterfaceSettings.svelte";
+	import WallpaperSettings from "./WallpaperSettings.svelte";
 	import StorageSection from "./StorageSection.svelte";
 	import OptionsProfilesSection from "./OptionsProfilesSection.svelte";
 	import PerformanceSettings from "./PerformanceSettings.svelte";
@@ -440,6 +441,13 @@
 
 		{#if currentTab === "personalize"}
 			<div class="section-group">
+				<CollapsibleSection
+					title={t("settings.wallpaper.title")}
+					iconName="instance:image"
+					storageKey="section_wallpaper"
+				>
+					<WallpaperSettings onsave={handlePersonalizationSave} />
+				</CollapsibleSection>
 				<CollapsibleSection
 					title={t("settings.interface.title")}
 					iconName="ui:interface"

@@ -80,6 +80,8 @@ export const launcherStore = $state<LauncherState>({
 		disable_skin3d_animations: false,
 		reduce_log_animations: false,
 		disable_background_image: false,
+		wallpaper_mode: "theme",
+		custom_wallpaper: "",
 		reduce_skin3d_quality: false,
 		download_provider: "official",
 	},
