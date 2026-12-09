@@ -69,7 +69,7 @@
 	"id": "en-US",
 	"migration": {
 		"title": "Migrate",
-		"description": "Bring your instances to CubicLauncher: worlds, mods, settings and packs. Data is copied, keeping the originals. Sign in to your accounts from CubicLauncher.",
+		"description": "Bring your instances to Papi Launcher Prime: worlds, mods, settings and packs. Data is copied, keeping the originals. Sign in to your accounts from Papi Launcher Prime.",
 		"official": "Official launcher",
 		"officialHint": "Minecraft: Java Edition profiles",
 		"xmcl": "X Minecraft Launcher",
@@ -87,7 +87,7 @@
 		"selected": "{count} of {total} instances selected",
 		"toggleAll": "Select / deselect all",
 		"shared": "This profile shares its game directory with other profiles. Each selected instance will receive a copy of the same data.",
-		"targetName": "Name in CubicLauncher",
+		"targetName": "Name in Papi Launcher Prime",
 		"reinstallsComponents": "Published versions of the detected components will be reinstalled. Local library and argument changes from their patches will not be copied.",
 		"invalidNames": "Use valid, unique names that differ from your existing instances.",
 		"import": "Migrate {count} instances",
@@ -493,11 +493,11 @@
 		},
 		"about": {
 			"title": "About",
-			"description": "CubicLauncher is an open-source launcher, free and built by volunteers.",
+			"description": "Papi Launcher Prime is a fork of CubicLauncher, the open-source base project created by volunteers. This version focuses on ease of use and customization for every kind of user.\n\nAll credit for the original project goes to its creators.",
 			"discord": "Join our Discord",
 			"openSource": "Open source",
 			"reportIssue": "Report issue",
-			"creditMadeBy": "made by",
+			"creditMadeBy": "fork by endersan17 · base: CubicLauncher by",
 			"creditAnd": "and",
 			"creditSuffix": "(mitkomm)"
 		},
@@ -560,7 +560,7 @@
 	"updater": {
 		"lastChecked": "Last successful check: {date}",
 		"checkAgain": "Check again",
-		"title": "Update Cubic Launcher",
+		"title": "Update Papi Launcher Prime",
 		"check": "Check for updates",
 		"view": "View update",
 		"download": "Download update",
@@ -589,7 +589,7 @@
 		},
 		"messages": {
 			"idle": "Check for updates to find out if a new version is available.",
-			"checking": "We're checking for a new version of Cubic Launcher.",
+			"checking": "We're checking for a new version of Papi Launcher Prime.",
 			"available": "Read what's new and download the update whenever you're ready.",
 			"downloading": "You can close this window and keep using the launcher. The download will continue in the background.",
 			"ready": "Everything is ready. Restart and update now, or come back from Settings later.",
@@ -1032,7 +1032,7 @@
 	"instanceEditor": {
 		"generalTitle": "General",
 		"javaVersion": "Java Version",
-		"javaHint": "Cubic will select the recommended Java version for this Minecraft version. Some mods may be incompatible and require a different one.",
+		"javaHint": "Papi Launcher Prime will select the recommended Java version for this Minecraft version. Some mods may be incompatible and require a different one.",
 		"recommended": "Recommended",
 		"repairHint": "This reinstalls the mod loader and game version.",
 		"versionChangeWarning": "Changing the version or loader may damage the installation and make mods stop working.",
@@ -1335,7 +1335,7 @@
 		"prev": "Previous",
 		"finish": "Start",
 		"slide1": {
-			"title": "Welcome to CubicLauncher!",
+			"title": "Welcome to Papi Launcher Prime!",
 			"desc": "A modern, fast Minecraft launcher. Manage multiple instances, mods, Java configurations and more. Let's take a quick tour!"
 		},
 		"slide2": {
@@ -1764,7 +1764,7 @@
 					"title": "Repair the instance"
 				},
 				"steps": {
-					"update": "Install CubicLauncher 38.0.2 or newer: from that version the native libraries are extracted again on launch.",
+					"update": "Install Papi Launcher Prime 38.0.2 or newer: from that version the native libraries are extracted again on launch.",
 					"repairOpen": "Open the instance settings and press Repair.",
 					"repairRun": "Version {version} is deleted and downloaded again; the native libraries are extracted once more.",
 					"nativesPath": "Close the game and open the folder {nativesDir}.",

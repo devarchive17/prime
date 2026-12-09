@@ -898,6 +898,7 @@
 		font-size: 0.8rem;
 		color: var(--text-secondary);
 		line-height: 1.5;
+		white-space: pre-line;
 		max-width: 280px;
 		margin: 0;
 	}

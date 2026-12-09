@@ -69,7 +69,7 @@
 	"id": "es-ES",
 	"migration": {
 		"title": "Migrar",
-		"description": "Trae tus instancias a CubicLauncher: mundos, mods, configuraciones y packs. Se copiarán los datos conservando los originales. Inicia sesión en tus cuentas desde CubicLauncher.",
+		"description": "Trae tus instancias a Papi Launcher Prime: mundos, mods, configuraciones y packs. Se copiarán los datos conservando los originales. Inicia sesión en tus cuentas desde Papi Launcher Prime.",
 		"official": "Launcher oficial",
 		"officialHint": "Perfiles de Minecraft: Java Edition",
 		"xmcl": "X Minecraft Launcher",
@@ -87,7 +87,7 @@
 		"selected": "{count} de {total} instancias seleccionadas",
 		"toggleAll": "Seleccionar / desmarcar todas",
 		"shared": "Este perfil comparte la carpeta de juego con otros perfiles. Cada instancia seleccionada recibirá una copia de esos mismos datos.",
-		"targetName": "Nombre en CubicLauncher",
+		"targetName": "Nombre en Papi Launcher Prime",
 		"reinstallsComponents": "Se reinstalarán las versiones publicadas de los componentes detectados. Los ajustes locales de bibliotecas y argumentos de sus parches no se copiarán.",
 		"invalidNames": "Usa nombres válidos y únicos, distintos de tus instancias existentes.",
 		"import": "Migrar {count} instancias",
@@ -493,11 +493,11 @@
 		},
 		"about": {
 			"title": "Sobre Nosotros",
-			"description": "CubicLauncher es un lanzador de código abierto, libre y hecho por voluntarios.",
+			"description": "Papi Launcher Prime es un fork de CubicLauncher, el proyecto base de código abierto creado por voluntarios. Esta versión se enfoca en la facilidad de uso y la personalización para todo tipo de usuario.\n\nTodo el crédito del proyecto original va para sus creadores.",
 			"discord": "Únete a nuestro Discord",
 			"openSource": "Código abierto",
 			"reportIssue": "Reportar problema",
-			"creditMadeBy": "hecho por",
+			"creditMadeBy": "fork por endersan17 · base: CubicLauncher de",
 			"creditAnd": "y",
 			"creditSuffix": "(mitkomm)"
 		},
@@ -560,7 +560,7 @@
 	"updater": {
 		"lastChecked": "Última comprobación correcta: {date}",
 		"checkAgain": "Volver a comprobar",
-		"title": "Actualizar Cubic Launcher",
+		"title": "Actualizar Papi Launcher Prime",
 		"check": "Buscar actualizaciones",
 		"view": "Ver actualización",
 		"download": "Descargar actualización",
@@ -589,7 +589,7 @@
 		},
 		"messages": {
 			"idle": "Busca actualizaciones para comprobar si hay una nueva versión.",
-			"checking": "Estamos comprobando si hay una nueva versión de Cubic Launcher.",
+			"checking": "Estamos comprobando si hay una nueva versión de Papi Launcher Prime.",
 			"available": "Revisa las novedades y descarga la actualización cuando quieras.",
 			"downloading": "Puedes cerrar esta ventana y seguir usando el launcher. La descarga continuará en segundo plano.",
 			"ready": "Todo está preparado. Puedes reiniciar y actualizar ahora o volver desde Ajustes más tarde.",
@@ -1032,7 +1032,7 @@
 	"instanceEditor": {
 		"generalTitle": "General",
 		"javaVersion": "Versión de Java",
-		"javaHint": "Cubic elegirá la versión de Java recomendada para esta versión de Minecraft. Puede haber casos donde algunos mods sean incompatibles y requieran otra.",
+		"javaHint": "Papi Launcher Prime elegirá la versión de Java recomendada para esta versión de Minecraft. Puede haber casos donde algunos mods sean incompatibles y requieran otra.",
 		"recommended": "Recomendado",
 		"repairHint": "Esto reinstala el cargador de mods y la versión del juego.",
 		"versionChangeWarning": "Cambiar la versión o el cargador puede dañar la instalación y hacer que los mods dejen de funcionar.",
@@ -1335,7 +1335,7 @@
 		"prev": "Anterior",
 		"finish": "Comenzar",
 		"slide1": {
-			"title": "¡Bienvenido a CubicLauncher!",
+			"title": "¡Bienvenido a Papi Launcher Prime!",
 			"desc": "Es un launcher moderno y rápido para Minecraft. Te permite gestionar múltiples instancias, mods, configuraciones de Java y mucho más. ¡Hagamos un recorrido rápido!"
 		},
 		"slide2": {
@@ -1765,7 +1765,7 @@
 					"title": "Reparar la instancia"
 				},
 				"steps": {
-					"update": "Instalá CubicLauncher 38.0.2 o superior: desde esa versión las librerías nativas se vuelven a extraer solas al arrancar.",
+					"update": "Instalá Papi Launcher Prime 38.0.2 o superior: desde esa versión las librerías nativas se vuelven a extraer solas al arrancar.",
 					"repairOpen": "Abrí Ajustes de la instancia y pulsá Reparar.",
 					"repairRun": "Se borra y se descarga de nuevo la versión {version}; las librerías nativas se extraen otra vez.",
 					"nativesPath": "Cerrá el juego y abrí la carpeta {nativesDir}.",
