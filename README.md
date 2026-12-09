@@ -344,6 +344,8 @@ Todo el crédito del proyecto original va para sus creadores.
 
 Trabajo de fork: endersan17. Proyecto original: CubicLauncher, de Notstaff y Santiagolxx, distribuido bajo GPL-3.0-only (ver la sección Licencia).
 
+Los servicios de backend externos que utiliza la aplicación —cuentas CubicAuth, skins y autenticación— pertenecen al proyecto original Cubic Launcher y a sus autores; esta versión se conecta a ellos tal como lo hace el proyecto base.
+
 # Licencia
 
 Todo el código del launcher, incluidos todos los crates del workspace, se distribuye bajo la licencia [GPL-3.0-only](LICENSE). Es software libre y de código abierto, sin cláusula de versiones posteriores.

@@ -499,7 +499,8 @@
 			"reportIssue": "Reportar problema",
 			"creditMadeBy": "fork por endersan17 · base: CubicLauncher de",
 			"creditAnd": "y",
-			"creditSuffix": "(mitkomm)"
+			"creditSuffix": "(mitkomm)",
+			"backendOwnership": "Los servicios de cuenta, skins y autenticación (CubicAuth, Microsoft) pertenecen al proyecto original Cubic Launcher."
 		},
 		"java": {
 			"configTitle": "Configuración de Java",

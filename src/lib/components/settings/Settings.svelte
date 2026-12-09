@@ -434,6 +434,7 @@
 							</button>
 							{t("settings.about.creditSuffix")}
 						</p>
+						<p class="about-credit">{t("settings.about.backendOwnership")}</p>
 					</div>
 				</CollapsibleSection>
 			</div>
