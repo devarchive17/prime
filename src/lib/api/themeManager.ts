@@ -10,7 +10,7 @@ const builtinThemes: ThemeEntry[] = [
 	{
 		id: "dark",
 		name: "Oscuro",
-		author: "CubicLauncher",
+		author: "Papi Launcher Prime",
 		version: "1.1",
 		type: "builtin",
 		preview: { bg: "#0c0c0c", accent: "#ffffff", text: "#f0f0f2" },
@@ -26,7 +26,7 @@ const builtinThemes: ThemeEntry[] = [
 	{
 		id: "lima",
 		name: "Lima",
-		author: "CubicLauncher",
+		author: "Papi Launcher Prime",
 		version: "1.1",
 		type: "builtin",
 		preview: { bg: "#0a0f0a", accent: "#97C459", text: "#e0ecd4" },
@@ -34,7 +34,7 @@ const builtinThemes: ThemeEntry[] = [
 	{
 		id: "light",
 		name: "Claro",
-		author: "CubicLauncher",
+		author: "Papi Launcher Prime",
 		version: "1.1",
 		type: "builtin",
 		preview: { bg: "#f5f5f5", accent: "#2563eb", text: "#1a1a1a" },

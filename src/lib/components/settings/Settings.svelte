@@ -771,7 +771,7 @@
 
 	<!-- Footer -->
 	<div class="qm-footer">
-		<span class="qm-version">CubicLauncher v{displayVersion}</span>
+		<span class="qm-version">Papi Launcher Prime v{displayVersion}</span>
 	</div>
 </div>
 

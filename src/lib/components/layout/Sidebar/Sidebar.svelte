@@ -105,7 +105,7 @@
 		data-tutorial="sidebar-header"
 		data-part="sidebar-header"
 	>
-		<h1 class="sidebar-title">CUBICLAUNCHER</h1>
+		<h1 class="sidebar-title">PAPI LAUNCHER PRIME</h1>
 	</div>
 
 	<div class="sidebar-content" data-part="sidebar-content">

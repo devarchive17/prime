@@ -8,7 +8,7 @@
 	let { className = "" }: Props = $props();
 </script>
 
-<span class="cubic-logo {className}" role="img" aria-label="Cubic Launcher">
+<span class="cubic-logo {className}" role="img" aria-label="Papi Launcher Prime">
 	<Icon name="brand:cubic" width="100%" height="100%" />
 </span>
 
