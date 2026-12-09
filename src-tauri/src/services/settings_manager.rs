@@ -61,6 +61,9 @@ fn default_theme() -> CompactString {
 fn default_wallpaper_mode() -> CompactString {
     CompactString::from("theme")
 }
+fn default_wallpaper_opacity() -> u16 {
+    20
+}
 fn default_console_history_limit() -> u32 {
     3000
 }
@@ -182,6 +185,9 @@ pub struct SettingsManager {
     /// Se conserva al volver a "theme" para no resubir la imagen.
     #[serde(default)]
     pub custom_wallpaper: PathBuf,
+    /// Opacidad del fondo propio en porcentaje (0-100). Solo aplica en "custom".
+    #[serde(default = "default_wallpaper_opacity")]
+    pub wallpaper_opacity: u16,
     #[serde(default)]
     pub reduce_skin3d_quality: bool,
     /// Directorio personalizado para las instancias. Vacío = ubicación por defecto.
@@ -287,6 +293,7 @@ impl Default for SettingsManager {
             disable_background_image: false,
             wallpaper_mode: default_wallpaper_mode(),
             custom_wallpaper: PathBuf::new(),
+            wallpaper_opacity: default_wallpaper_opacity(),
             reduce_skin3d_quality: false,
             custom_instances_dir: PathBuf::new(),
             custom_shared_dir: PathBuf::new(),
@@ -511,6 +518,11 @@ impl SettingsManager {
         }
         if self.max_memory <= 64 {
             self.max_memory *= 1024;
+            self.dirty = true;
+        }
+        let sanitized_opacity = self.wallpaper_opacity.min(100);
+        if sanitized_opacity != self.wallpaper_opacity {
+            self.wallpaper_opacity = sanitized_opacity;
             self.dirty = true;
         }
         // Asegurar que el límite del historial de consola esté en rango válido.

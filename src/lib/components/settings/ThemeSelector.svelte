@@ -213,7 +213,11 @@
 					<div class="theme-info">
 						<span class="theme-name">{theme.name}</span>
 						<span class="theme-meta">
-							{theme.author}{#if theme.version}
+							{t("themes.byAuthor", {
+								author:
+									theme.author ||
+									t("settings.launcher.themesUnknownAuthor"),
+							})}{#if theme.version && theme.id !== "papi-launcher-look"}
 								v{theme.version}{/if}
 						</span>
 					</div>

@@ -17,8 +17,8 @@ const builtinThemes: ThemeEntry[] = [
 	},
 	{
 		id: "papi-launcher-look",
-		name: "papi-launcher-look",
-		author: "CubicLauncher",
+		name: "Papi launcher look",
+		author: "Papi launcher prime",
 		version: "1.1",
 		type: "builtin",
 		preview: { bg: "#0c0c0c", accent: "#90e5aa", text: "#f0f0f2" },

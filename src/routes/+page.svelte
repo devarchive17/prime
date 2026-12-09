@@ -298,6 +298,7 @@
 				settings.wallpaper_mode,
 				settings.custom_wallpaper,
 			),
+			settings.wallpaper_opacity,
 		);
 	});
 

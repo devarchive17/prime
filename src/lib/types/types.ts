@@ -112,6 +112,8 @@ export interface Settings {
 	wallpaper_mode: "theme" | "custom";
 	/** Ruta absoluta del fondo propio; se conserva al volver a "theme". */
 	custom_wallpaper: string;
+	/** Opacidad del fondo propio en porcentaje (0-100). Solo aplica en "custom". */
+	wallpaper_opacity: number;
 	reduce_skin3d_quality: boolean;
 	/** Proveedor de descargas: "official" (Mojang) o "bmclapi" (espejo China). */
 	download_provider: string;

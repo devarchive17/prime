@@ -33,7 +33,7 @@
 	z-index: 0;
 	opacity: calc(
 		var(--custom-bg-loaded, var(--bg-image-loaded, 0)) *
-			var(--bg-image-opacity, 0.3)
+			var(--custom-bg-opacity, var(--bg-image-opacity, 0.3))
 	);
 	transition: opacity 0.6s ease;
 }

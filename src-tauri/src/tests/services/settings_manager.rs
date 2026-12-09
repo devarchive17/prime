@@ -202,10 +202,12 @@ fn wallpaper_preferences_default_and_roundtrip() {
     let legacy: SettingsManager = serde_json::from_value(serde_json::json!({})).unwrap();
     assert_eq!(legacy.wallpaper_mode, "theme");
     assert!(legacy.custom_wallpaper.as_os_str().is_empty());
+    assert_eq!(legacy.wallpaper_opacity, 20);
 
     let mut settings: SettingsManager = serde_json::from_value(serde_json::json!({
         "wallpaper_mode": "custom",
-        "custom_wallpaper": "/home/user/.cubic/wallpapers/wallpaper_abcd.jpg"
+        "custom_wallpaper": "/home/user/.cubic/wallpapers/wallpaper_abcd.jpg",
+        "wallpaper_opacity": 55
     }))
     .unwrap();
     settings.migrate();
@@ -215,9 +217,16 @@ fn wallpaper_preferences_default_and_roundtrip() {
         json["custom_wallpaper"],
         "/home/user/.cubic/wallpapers/wallpaper_abcd.jpg"
     );
+    assert_eq!(json["wallpaper_opacity"], 55);
     let reloaded: SettingsManager = serde_json::from_value(json).unwrap();
     assert_eq!(reloaded.wallpaper_mode, "custom");
     assert_eq!(reloaded.custom_wallpaper, settings.custom_wallpaper);
+    assert_eq!(reloaded.wallpaper_opacity, 55);
+
+    let mut clamped: SettingsManager =
+        serde_json::from_value(serde_json::json!({ "wallpaper_opacity": 999 })).unwrap();
+    clamped.migrate();
+    assert_eq!(clamped.wallpaper_opacity, 100);
 }
 
 /// `SettingsManager::default()` debe inicializar todos los campos con
@@ -254,6 +263,7 @@ fn test_default_values() {
     assert!(!s.disable_background_image);
     assert_eq!(s.wallpaper_mode, "theme");
     assert!(s.custom_wallpaper.as_os_str().is_empty());
+    assert_eq!(s.wallpaper_opacity, 20);
     assert!(!s.reduce_skin3d_quality);
 }
 

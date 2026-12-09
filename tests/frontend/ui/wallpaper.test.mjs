@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	applyCustomWallpaper,
+	clampWallpaperOpacity,
 	wallpaperOverride,
 } from "../../../src/lib/api/wallpaper.ts";
 
@@ -63,10 +64,28 @@ test("custom wallpaper sets its own root variables and theme mode clears them", 
 		expect(image).toContain("asset://localhost/w/wallpaper_a.jpg");
 		expect(image).toContain("wallpaper-revision=");
 		expect(properties.get("--custom-bg-loaded")).toBe("1");
+		expect(properties.get("--custom-bg-opacity")).toBe("0.2");
 
 		applyCustomWallpaper(wallpaperOverride("theme", "/w/wallpaper_a.jpg"));
 
 		expect(properties.has("--custom-bg-image")).toBe(false);
 		expect(properties.has("--custom-bg-loaded")).toBe(false);
+		expect(properties.has("--custom-bg-opacity")).toBe(false);
+	});
+});
+
+test("opacity is clamped to 0-100 with the theme default", () => {
+	expect(clampWallpaperOpacity(undefined)).toBe(20);
+	expect(clampWallpaperOpacity(Number.NaN)).toBe(20);
+	expect(clampWallpaperOpacity(-10)).toBe(0);
+	expect(clampWallpaperOpacity(55.4)).toBe(55);
+	expect(clampWallpaperOpacity(250)).toBe(100);
+
+	withRoot((properties) => {
+		applyCustomWallpaper("/w/wallpaper_a.jpg", 80);
+		expect(properties.get("--custom-bg-opacity")).toBe("0.8");
+
+		applyCustomWallpaper("/w/wallpaper_a.jpg", 0);
+		expect(properties.get("--custom-bg-opacity")).toBe("0");
 	});
 });
