@@ -5,10 +5,10 @@
 	"type": "builtin",
 	"bg_image": "/themes/papi-launcher-look/papi-launcher-look.webp",
 	"bg_image_blur": 1.0,
-	"bg_image_opacity": 0.2,
+	"bg_image_opacity": 0.5,
 	"variables": {
 		"--color-scheme": "dark",
-		"--bg-image-brightness": "0.35",
+		"--bg-image-brightness": "0.45",
 		"--bg-image-filter": "brightness(var(--bg-image-brightness))",
 		"--header-backdrop-filter": "none",
 		"--bg-main": "#0c0c0c",
