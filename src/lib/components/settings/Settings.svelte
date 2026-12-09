@@ -361,10 +361,10 @@
 
 				<CollapsibleSection
 					title={t("settings.about.title")}
-					iconName="brand:cubic"
 					storageKey="section_about"
 				>
 					<div class="about-content">
+						<Icon name="brand:cubic" size={88} />
 						<p class="about-desc">
 							{t("settings.about.description")}
 						</p>
@@ -434,7 +434,16 @@
 							</button>
 							{t("settings.about.creditSuffix")}
 						</p>
-						<p class="about-credit">{t("settings.about.backendOwnership")}</p>
+						<p class="about-credit">
+							{t("settings.about.backendOwnership")}
+						</p>
+						<div class="about-orig-logos" aria-hidden="true">
+							<Icon name="brand:cubic-old" size={32} />
+							<Icon name="brand:cubic-legacy" size={32} />
+						</div>
+						<p class="about-credit">
+							{t("settings.about.originalLogosCredit")}
+						</p>
 					</div>
 				</CollapsibleSection>
 			</div>
@@ -909,6 +918,14 @@
 		align-items: center;
 		justify-content: center;
 		gap: 14px;
+	}
+
+	.about-orig-logos {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 18px;
+		opacity: 0.85;
 	}
 
 	.about-icon-btn {

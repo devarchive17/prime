@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="oldicon.png" width="120" alt="Logo de CubicLauncher" />
+  <img src="papi-launcher.png" width="120" alt="Logo de Papi Launcher Prime" />
 </p>
 
 <h1 align="center">CubicLauncher</h1>

@@ -39,7 +39,7 @@
 							height="22"
 						/>
 					{:else if provider === "cubicAuth"}
-						<Icon src="/icons/brand/cubic.svg" size={24} />
+						<Icon src="/icons/brand/papi-launcher.png" size={24} />
 					{:else if provider === "ely"}
 						<span class="ely-mark">E</span>
 					{:else if provider === "offline"}

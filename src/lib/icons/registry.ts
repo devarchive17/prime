@@ -77,7 +77,9 @@ export const ICON_REGISTRY: Record<string, string> = {
 	"ui:shaders": "/icons/ui/shaders.svg",
 	"ui:resources": "/icons/ui/resources.svg",
 
-	"brand:cubic": "/icons/brand/cubic.svg",
+	"brand:cubic": "/icons/brand/papi-launcher.png",
+	"brand:cubic-old": "/icons/brand/cubic-old.png",
+	"brand:cubic-legacy": "/icons/brand/cubic.svg",
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;

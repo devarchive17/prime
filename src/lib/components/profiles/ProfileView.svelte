@@ -257,7 +257,7 @@
 								/>
 							{:else}
 								<img
-									src="/icons/brand/cubic.svg"
+									src="/icons/brand/papi-launcher.png"
 									alt={selectedUser?.username}
 								/>
 							{/if}

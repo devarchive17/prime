@@ -814,15 +814,13 @@
 	}
 
 	.instance-icon--accent {
-		background-color: var(--text-primary);
-		-webkit-mask: url("/icons/brand/cubic.svg") center/contain no-repeat;
-		mask: url("/icons/brand/cubic.svg") center/contain no-repeat;
+		background: url("/icons/brand/papi-launcher.png") center/contain
+			no-repeat;
 	}
 
 	.compact-icon--accent {
-		background-color: var(--text-primary);
-		-webkit-mask: url("/icons/brand/cubic.svg") center/contain no-repeat;
-		mask: url("/icons/brand/cubic.svg") center/contain no-repeat;
+		background: url("/icons/brand/papi-launcher.png") center/contain
+			no-repeat;
 	}
 
 	.compact-title-area {

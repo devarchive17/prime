@@ -45,7 +45,7 @@
 				alt={user.username}
 			/>
 		{:else}
-			<img src="/icons/brand/cubic.svg" alt={user.username} />
+			<img src="/icons/brand/papi-launcher.png" alt={user.username} />
 		{/if}
 	</div>
 	<div class="account-info">

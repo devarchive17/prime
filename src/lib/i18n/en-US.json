@@ -500,7 +500,8 @@
 			"creditMadeBy": "fork by endersan17 · base: CubicLauncher by",
 			"creditAnd": "and",
 			"creditSuffix": "(mitkomm)",
-			"backendOwnership": "Account, skin and authentication services (CubicAuth, Microsoft) belong to the original Cubic Launcher project."
+			"backendOwnership": "Account, skin and authentication services (CubicAuth, Microsoft) belong to the original Cubic Launcher project.",
+			"originalLogosCredit": "Original CubicLauncher logos. All credit goes to the base project."
 		},
 		"java": {
 			"configTitle": "Java Configuration",
