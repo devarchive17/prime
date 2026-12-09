@@ -12,6 +12,18 @@ export const INSTANCE_LOGOS = [
 
 export const PRESET_ICON_PREFIX = "/images/instances/";
 
+export const INSTANCE_ICON_OPTIONS = [
+	`${PRESET_ICON_PREFIX}papi-launcher.png`,
+	...INSTANCE_LOGOS.map((name) => `${PRESET_ICON_PREFIX}${name}`),
+].map((path) => ({
+	path,
+	label:
+		path
+			.split("/")
+			.pop()
+			?.replace(/\.\w+$/, "") ?? path,
+}));
+
 const LOGO_MAP: Record<string, string> = {
 	vanilla: "vanilla.png",
 	fabric: "fabric.png",

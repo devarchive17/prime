@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from "#lib/i18n/index.js";
-	import { INSTANCE_LOGOS } from "#lib/icons/logos.js";
+	import { INSTANCE_ICON_OPTIONS } from "#lib/icons/logos.js";
 	import { uploadCustomIcon } from "#lib/api/cubicApi.js";
 	import { launcherStore, showWarning } from "#lib/state/state.svelte.js";
 	import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -65,17 +65,17 @@
 	{t("createInstance.iconLabel")}
 </div>
 <div id="icon-selector" class="icon-selector">
-	{#each INSTANCE_LOGOS as iconName (iconName)}
-		{@const iconPath = `/images/instances/${iconName}`}
+	{#each INSTANCE_ICON_OPTIONS as option (option.path)}
 		<button
 			type="button"
 			class="icon-option"
-			class:selected={selectedIcon === iconPath}
+			class:selected={selectedIcon === option.path}
 			onclick={() =>
-				(selectedIcon = selectedIcon === iconPath ? null : iconPath)}
-			title={iconName}
+				(selectedIcon =
+					selectedIcon === option.path ? null : option.path)}
+			title={option.label}
 		>
-			<img src={iconPath} alt={iconName} />
+			<img src={option.path} alt={option.label} />
 		</button>
 	{/each}
 	<button

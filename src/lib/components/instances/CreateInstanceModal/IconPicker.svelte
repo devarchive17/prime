@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { INSTANCE_LOGOS, getPreviewIconSrc } from "#lib/icons/logos.js";
+	import {
+		INSTANCE_ICON_OPTIONS,
+		getPreviewIconSrc,
+	} from "#lib/icons/logos.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import { t } from "#lib/i18n/index.js";
 	import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -151,17 +154,16 @@
 	>
 		<span class="picker-label">{t("createInstance.iconLabel")}</span>
 		<div class="icon-grid">
-			{#each INSTANCE_LOGOS as iconName (iconName)}
-				{@const iconPath = `/images/instances/${iconName}`}
+			{#each INSTANCE_ICON_OPTIONS as option (option.path)}
 				<button
 					type="button"
 					class="icon-option"
-					class:selected={selectedIcon === iconPath}
-					aria-pressed={selectedIcon === iconPath}
-					title={iconName.replace(/\.\w+$/, "")}
-					onclick={() => select(iconPath)}
+					class:selected={selectedIcon === option.path}
+					aria-pressed={selectedIcon === option.path}
+					title={option.label}
+					onclick={() => select(option.path)}
 				>
-					<img src={iconPath} alt={iconName.replace(/\.\w+$/, "")} />
+					<img src={option.path} alt={option.label} />
 				</button>
 			{/each}
 		</div>

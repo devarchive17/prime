@@ -190,7 +190,10 @@
 
 	async function handleManualCreate() {
 		if (loading || versionLoading) return;
-		if (!validateName()) return;
+		if (!validateName()) {
+			document.getElementById("instance-name")?.focus();
+			return;
+		}
 		if (!finalVersionId) {
 			error = t("createInstance.noVersionsErr");
 			return;
@@ -291,10 +294,7 @@
 			type="button"
 			class="btn-primary"
 			onclick={handleManualCreate}
-			disabled={loading ||
-				versionLoading ||
-				!name.trim() ||
-				!finalVersionId}
+			disabled={loading || versionLoading || !finalVersionId}
 		>
 			{#if loading}<Loading size={16} />{:else}<Icon
 					name="nav:create"
@@ -511,6 +511,7 @@
 							</div>
 						</div>
 						<VersionSelectorStep
+							includeAvailable
 							bind:loading={versionLoading}
 							bind:selectedLoader
 							bind:selectedMcVersion
