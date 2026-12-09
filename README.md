@@ -336,6 +336,14 @@ y la AI Slop Reduction Policy para agentes de IA en [AGENTS.md](AGENTS.md).
   </a>
 </p>
 
+# Créditos / Fork de
+
+Papi Launcher Prime es un fork de CubicLauncher, el proyecto base de código abierto creado por voluntarios. Esta versión se enfoca en la facilidad de uso y la personalización para todo tipo de usuario.
+
+Todo el crédito del proyecto original va para sus creadores.
+
+Trabajo de fork: endersan17. Proyecto original: CubicLauncher, de Notstaff y Santiagolxx, distribuido bajo GPL-3.0-only (ver la sección Licencia).
+
 # Licencia
 
 Todo el código del launcher, incluidos todos los crates del workspace, se distribuye bajo la licencia [GPL-3.0-only](LICENSE). Es software libre y de código abierto, sin cláusula de versiones posteriores.
