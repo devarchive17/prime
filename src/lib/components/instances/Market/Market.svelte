@@ -2,7 +2,11 @@
 	import { onDestroy } from "svelte";
 	import { fade } from "svelte/transition";
 	import { ask } from "@tauri-apps/plugin-dialog";
-	import { showErrorParsed } from "#lib/state/state.svelte.js";
+	import {
+		launcherStore,
+		showErrorParsed,
+		showSuccess,
+	} from "#lib/state/state.svelte.js";
 	import { t } from "#lib/i18n/index.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import { createMarketState } from "#lib/state/marketState.svelte.js";
@@ -15,10 +19,10 @@
 	import MarketFilterPanel from "#lib/components/market/MarketFilterPanel.svelte";
 	import MarketDependenciesModal from "#lib/components/market/MarketDependenciesModal.svelte";
 	import MarketItem from "#lib/components/market/MarketItem.svelte";
-	import AddContentDialog from "#lib/components/instances/InstanceView/AddContentDialog.svelte";
+	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import {
-		getContainerManifest,
-		type ContainerContentEntry,
+		addContainerContent,
+		listAvailableContent,
 	} from "#lib/api/containerContent.js";
 	import MarketDetail from "#lib/components/market/MarketDetail.svelte";
 	import MarketEmptyState from "#lib/components/market/MarketEmptyState.svelte";
@@ -30,13 +34,25 @@
 	interface Props {
 		instance: InstanceDto;
 		contentType?: ContentType;
+		oncreatecontainer?: () => void;
+		initialSource?: string | null;
 	}
 
-	let { instance, contentType = "mods" }: Props = $props();
+	let {
+		instance,
+		contentType = "mods",
+		oncreatecontainer,
+		initialSource,
+	}: Props = $props();
 	const entryDuration = $derived(animDuration(150));
 
 	function init() {
-		return createMarketState(instance, contentType, () => instance.status);
+		return createMarketState(
+			instance,
+			contentType,
+			() => instance.status,
+			initialSource,
+		);
 	}
 	const market = init();
 	let installedView = $state<"list" | "cards">("list");
@@ -55,20 +71,94 @@
 	}
 
 	let installMenu = $state<InstallMenu | null>(null);
-	let storeDialogOpen = $state(false);
-	let storeEntries = $state<ContainerContentEntry[]>([]);
+	let chooserOpen = $state(false);
+	let addingToContainer = $state(false);
 
-	async function refreshStoreEntries() {
-		const m = await getContainerManifest(instance.uuid);
-		storeEntries = m.entries;
+	$effect(() => {
+		if (market.storeDownloadNotice) chooserOpen = true;
+	});
+
+	function closeChooser() {
+		chooserOpen = false;
+		market.closeStoreDownloadNotice();
 	}
 
-	async function openStoreDialog() {
+	function downloadKind(): "mod" | "resourcepack" | "shaderpack" {
+		return contentType === "mods"
+			? "mod"
+			: contentType === "resourcepacks"
+				? "resourcepack"
+				: "shaderpack";
+	}
+
+	async function resolveDownloadBlobs() {
+		const available = await listAvailableContent();
+		const byId = new Map(
+			available.filter((i) => i.origin === "store").map((i) => [i.id, i]),
+		);
+		const out: { path: string; fileName: string }[] = [];
+		for (const item of market.lastDownloaded) {
+			const found =
+				(item.sha1 ? byId.get(item.sha1.toLowerCase()) : undefined) ??
+				available.find(
+					(i) => i.origin === "store" && i.fileName === item.filename,
+				);
+			if (!found || out.some((o) => o.path === found.path)) continue;
+			out.push({ path: found.path, fileName: found.fileName });
+		}
+		return out;
+	}
+
+	async function installIntoContainer(inst: InstanceDto) {
+		if (addingToContainer) return;
+		addingToContainer = true;
 		try {
-			await refreshStoreEntries();
-			if (!disposed) storeDialogOpen = true;
+			const blobs = await resolveDownloadBlobs();
+			const failures: string[] = [];
+			for (const b of blobs) {
+				try {
+					await addContainerContent(
+						inst.uuid,
+						b.path,
+						downloadKind(),
+						b.fileName,
+					);
+				} catch (e) {
+					failures.push(`${b.fileName}: ${String(e)}`);
+				}
+			}
+			if (failures.length > 0) {
+				showErrorParsed(new Error(failures.join("\n")));
+				return;
+			}
+			closeChooser();
+			showSuccess(
+				t("containerContent.installedInContainer", { name: inst.name }),
+				t("containerContent.downloadedToStore"),
+			);
+			if (inst.uuid === instance.uuid) void market.refresh();
 		} catch (e) {
-			if (!disposed) showErrorParsed(e);
+			showErrorParsed(e);
+		} finally {
+			addingToContainer = false;
+		}
+	}
+
+	async function createAndInstall() {
+		if (addingToContainer) return;
+		addingToContainer = true;
+		try {
+			const blobs = await resolveDownloadBlobs();
+			launcherStore.pendingContainerInstall = {
+				kind: downloadKind(),
+				items: blobs,
+			};
+			closeChooser();
+			oncreatecontainer?.();
+		} catch (e) {
+			showErrorParsed(e);
+		} finally {
+			addingToContainer = false;
 		}
 	}
 	let installMenuGeneration = 0;
@@ -224,22 +314,57 @@
 </script>
 
 <div class="market-root" in:fade={{ duration: entryDuration }}>
-	{#if market.storeDownloadNotice}
-		<div class="store-notice" role="status">
-			<span>{t("containerContent.downloadedToStore")}</span>
-			<button type="button" onclick={openStoreDialog}>
-				{t("containerContent.addToContainer")}
-			</button>
+	<ModalBase
+		bind:open={chooserOpen}
+		title={t("containerContent.putInContainer")}
+		width="440px"
+		onclose={closeChooser}
+	>
+		<p class="chooser-hint">{t("containerContent.downloadedToStore")}</p>
+		{#if launcherStore.loadedInstances.length === 0}
+			<p class="chooser-hint">{t("containerContent.noContainers")}</p>
 			<button
 				type="button"
-				class="store-notice-close"
-				aria-label={t("common.close")}
-				onclick={() => market.closeStoreDownloadNotice()}
+				class="primary chooser-create"
+				disabled={addingToContainer}
+				onclick={createAndInstall}
 			>
-				×
+				{t("containerContent.createAndInstall")}
 			</button>
-		</div>
-	{/if}
+		{:else}
+			<div
+				class="chooser-list"
+				role="group"
+				aria-label={t("containerContent.putInContainer")}
+			>
+				{#each launcherStore.loadedInstances as inst (inst.uuid)}
+					<button
+						type="button"
+						class="chooser-row"
+						disabled={addingToContainer}
+						onclick={() => installIntoContainer(inst)}
+					>
+						<span class="chooser-name" title={inst.name}
+							>{inst.name}</span
+						>
+						<span class="chooser-sub"
+							>{inst.version} · {inst.loader}</span
+						>
+					</button>
+				{/each}
+			</div>
+		{/if}
+		{#snippet footer()}
+			<button
+				type="button"
+				class="chooser-cancel"
+				disabled={addingToContainer}
+				onclick={closeChooser}
+			>
+				{t("containerContent.uploadOnly")}
+			</button>
+		{/snippet}
+	</ModalBase>
 	<MarketLayout
 		listView={market.filters.source === "local" && installedView === "list"}
 		items={market.items}
@@ -396,30 +521,6 @@
 		{/snippet}
 	</MarketLayout>
 
-	<svelte:boundary
-		onerror={(e) => {
-			console.error("AddContentDialog failed to mount", e);
-		}}
-	>
-		<AddContentDialog
-			bind:open={storeDialogOpen}
-			instanceId={instance.uuid}
-			entries={storeEntries}
-			onadded={async () => {
-				await refreshStoreEntries();
-			}}
-		/>
-		{#snippet failed(error: unknown, reset: () => void)}
-			<p class="store-notice" role="alert">
-				{t("containerContent.dialogError")}
-				{error instanceof Error ? error.message : String(error)}
-				<button type="button" onclick={reset}>
-					{t("common.retry")}
-				</button>
-			</p>
-		{/snippet}
-	</svelte:boundary>
-
 	{#if installMenu}
 		<MarketDependenciesModal
 			bind:open={installMenu.open}
@@ -467,32 +568,70 @@
 	.empty-actions button:hover {
 		border-color: var(--accent);
 	}
-	.store-notice {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 8px 14px;
-		font-size: 0.82rem;
-		color: var(--text-primary);
-		background: var(--bg-item-active);
-		border-bottom: 1px solid var(--border);
+	.chooser-hint {
+		margin: 0 0 12px;
+		color: var(--text-secondary);
+		font-size: 0.85rem;
 	}
-	.store-notice button {
-		font: inherit;
-		font-size: 0.8rem;
-		padding: 5px 10px;
+	.chooser-list {
+		display: flex;
+		flex-direction: column;
+		max-height: 260px;
+		overflow-y: auto;
 		border: 1px solid var(--border);
 		border-radius: var(--border-radius-sm);
-		background: var(--bg-main);
+		background: var(--bg-card);
+	}
+	.chooser-row {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		padding: 10px 14px;
+		font: inherit;
+		font-size: 0.85rem;
+		text-align: left;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		background: transparent;
 		color: var(--text-primary);
 		cursor: pointer;
 	}
-	.store-notice button:focus-visible {
+	.chooser-row:last-child {
+		border-bottom: none;
+	}
+	.chooser-row:hover {
+		background: var(--bg-item-active);
+	}
+	.chooser-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chooser-sub {
+		color: var(--text-secondary);
+		font-size: 0.78rem;
+		white-space: nowrap;
+	}
+	.chooser-create,
+	.chooser-cancel {
+		font: inherit;
+		font-size: 0.82rem;
+		padding: 9px 12px;
+		cursor: pointer;
+	}
+	.chooser-cancel {
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-primary);
+		background: var(--bg-card);
+	}
+	.chooser-row:focus-visible,
+	.chooser-create:focus-visible,
+	.chooser-cancel:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
-	}
-	.store-notice-close {
-		margin-left: auto;
 	}
 	.market-root {
 		position: absolute;

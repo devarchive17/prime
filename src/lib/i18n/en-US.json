@@ -258,14 +258,20 @@
 			"addSelected": "Add ({count})",
 			"empty": "No content available",
 			"legacy": "Legacy",
-			"added": "Already added"
+			"added": "Already added",
+			"viewInstalled": "View installed"
 		},
 		"warnings": {
 			"title": "Content warnings"
 		},
 		"dialogError": "Could not open the content dialog.",
 		"downloadedToStore": "Downloaded to the global store",
-		"addToContainer": "Add to a container"
+		"addToContainer": "Add to a container",
+		"putInContainer": "Put into a container",
+		"uploadOnly": "Upload to global store only",
+		"noContainers": "There are no containers yet. Create one to install content into it.",
+		"createAndInstall": "Create container and install",
+		"installedInContainer": "Installed into {name}"
 	},
 	"papiInstances": {
 		"title": "Containers",

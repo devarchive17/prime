@@ -596,6 +596,7 @@ export interface ModDownloadInfo {
 	iconUrl?: string;
 	project_id?: string;
 	version_id?: string;
+	sha1?: string;
 	headers?: Record<string, string>;
 }
 

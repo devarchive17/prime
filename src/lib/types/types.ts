@@ -123,6 +123,11 @@ export interface Settings {
 	favorite_instances: string[];
 }
 
+export interface PendingContainerInstall {
+	kind: "mod" | "resourcepack" | "shaderpack";
+	items: { path: string; fileName: string }[];
+}
+
 export interface JreStatus {
 	version: number;
 	installed: boolean;

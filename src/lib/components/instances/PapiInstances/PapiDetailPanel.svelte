@@ -36,7 +36,10 @@
 		card: ContainerCard | null;
 		onclose: () => void;
 		onedit: (instance: InstanceDto) => void;
-		onopenfull: (instance: InstanceDto) => void;
+		onopenfull: (
+			instance: InstanceDto,
+			target?: { section: string; source: "local" },
+		) => void;
 		onrefresh: () => void;
 	} = $props();
 
@@ -51,6 +54,12 @@
 		instance.status === InstState.Started ||
 			instance.status === InstState.Starting,
 	);
+	const sectionByKind: Record<string, string> = {
+		mod: "market",
+		resourcepack: "resources",
+		shaderpack: "shaderpacks",
+		unknown: "detalles",
+	};
 	const loaderLabel = $derived(
 		instance.loader.charAt(0).toUpperCase() + instance.loader.slice(1),
 	);
@@ -182,7 +191,16 @@
 		</div>
 	</section>
 
-	<ContentTab {instance} withWorlds onchanged={onrefresh} />
+	<ContentTab
+		{instance}
+		withWorlds
+		onchanged={onrefresh}
+		onviewinstalled={(kind) =>
+			onopenfull(instance, {
+				section: sectionByKind[kind] ?? "detalles",
+				source: "local",
+			})}
+	/>
 
 	<section class="panel-block general">
 		<h3>{t("papiInstances.generalDetails")}</h3>

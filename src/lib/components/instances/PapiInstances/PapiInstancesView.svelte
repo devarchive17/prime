@@ -34,7 +34,10 @@
 		refreshTick?: number;
 		onrefreshingchange?: (refreshing: boolean) => void;
 		onedit: (instance: InstanceDto) => void;
-		onopenfull: (instance: InstanceDto) => void;
+		onopenfull: (
+			instance: InstanceDto,
+			target?: { section: string; source: "local" },
+		) => void;
 	} = $props();
 
 	let cards = $state<ContainerCard[]>([]);

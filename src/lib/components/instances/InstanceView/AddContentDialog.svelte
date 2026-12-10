@@ -23,11 +23,13 @@
 		instanceId,
 		entries,
 		onadded,
+		onviewinstalled,
 	}: {
 		open: boolean;
 		instanceId: string;
 		entries: ContainerContentEntry[];
 		onadded: () => void;
+		onviewinstalled?: (kind: ContentKind) => void;
 	} = $props();
 
 	let available = $state<AvailableContent[]>([]);
@@ -175,6 +177,16 @@
 	{#snippet footer()}
 		<button type="button" disabled={adding} onclick={() => (open = false)}>
 			{t("common.cancel")}
+		</button>
+		<button
+			type="button"
+			disabled={adding}
+			onclick={() => {
+				open = false;
+				onviewinstalled?.(kind);
+			}}
+		>
+			{t("containerContent.dialog.viewInstalled")}
 		</button>
 		<button
 			type="button"

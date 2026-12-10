@@ -42,6 +42,7 @@
 		wallpaperOverride,
 	} from "#lib/api/wallpaper.js";
 	import { showSuccess, showError } from "#lib/state/state.svelte.js";
+	import { addContainerContent } from "#lib/api/containerContent.js";
 	import { animDuration } from "#lib/utils/animations.js";
 	import {
 		resolveDownloadTarget,
@@ -158,6 +159,7 @@
 	let papiRefreshTick = $state(0);
 	let papiRefreshing = $state(false);
 	let downloadSection = $state<DownloadContentKind | null>(null);
+	let marketInitialSource = $state<string | null>(null);
 	let downloadNonce = $state(0);
 	let pickingDownloadInstance = $state(false);
 	let downloadPickValue = $state("");
@@ -199,6 +201,7 @@
 
 	function clearDownloadContent() {
 		downloadSection = null;
+		marketInitialSource = null;
 		pickingDownloadInstance = false;
 		downloadPickValue = "";
 	}
@@ -394,11 +397,41 @@
 					)
 				: undefined);
 		createBaseline = null;
+		const pendingInstall = launcherStore.pendingContainerInstall;
+		launcherStore.pendingContainerInstall = null;
 		if (fresh) {
 			selectedInstance = fresh;
 			showProfileView = false;
 			showPapiInstances = true;
 			pendingModpackName = null;
+			if (pendingInstall) {
+				void (async () => {
+					const failures: string[] = [];
+					for (const item of pendingInstall.items) {
+						try {
+							await addContainerContent(
+								fresh.uuid,
+								item.path,
+								pendingInstall.kind,
+								item.fileName,
+							);
+						} catch (e) {
+							failures.push(`${item.fileName}: ${String(e)}`);
+						}
+					}
+					papiRefreshTick++;
+					if (failures.length > 0) {
+						showError(t("errors.title"), failures.join("\n"));
+					} else {
+						showSuccess(
+							t("containerContent.installedInContainer", {
+								name: fresh.name,
+							}),
+							t("containerContent.downloadedToStore"),
+						);
+					}
+				})();
+			}
 		}
 	});
 
@@ -672,8 +705,14 @@
 							instanceEditorOpen = true;
 							editingInstance = inst;
 						}}
-						onopenfull={() => {
+						onopenfull={(_inst, target) => {
 							clearDownloadContent();
+							if (target) {
+								downloadSection =
+									target.section as DownloadContentKind;
+								marketInitialSource = target.source;
+								downloadNonce++;
+							}
 							showPapiInstances = false;
 						}}
 					/>
@@ -727,6 +766,8 @@
 						compatibleWithName={downloadSection
 							? selectedInstance.name
 							: null}
+						oncreatecontainer={openCreateInstance}
+						initialMarketSource={marketInitialSource}
 					/>
 				{/key}
 			{:else if !startupReady || launcherStore.instancesLoading}

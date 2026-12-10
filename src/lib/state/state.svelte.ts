@@ -6,6 +6,7 @@ import type {
 	JreInstallPrompt,
 	PendingJreLaunch,
 	MinecraftUser,
+	PendingContainerInstall,
 } from "../types/types";
 import { DEFAULT_CONSOLE_HISTORY_LIMIT } from "#lib/components/log/logHelpers.js";
 import { t } from "#lib/i18n/index.js";
@@ -21,6 +22,7 @@ export interface LauncherState {
 	notifications: Notification[];
 	jreInstallPrompt: JreInstallPrompt | null;
 	pendingJreLaunch: PendingJreLaunch | null;
+	pendingContainerInstall: PendingContainerInstall | null;
 	reauthPrompt: Pick<
 		MinecraftUser,
 		"uuid" | "username" | "user_type" | "yggdrasil_server_url"
@@ -35,6 +37,7 @@ export const launcherStore = $state<LauncherState>({
 	notifications: [],
 	jreInstallPrompt: null,
 	pendingJreLaunch: null,
+	pendingContainerInstall: null,
 	reauthPrompt: null,
 	settings: {
 		user: [],

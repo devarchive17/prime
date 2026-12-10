@@ -214,9 +214,9 @@ async function settle() {
 	await Bun.sleep(0);
 	flushSync();
 }
-async function start(content = "mods") {
+async function start(content = "mods", initialSource) {
 	dispose = effect_root(() => {
-		state = createMarketState(instance, content);
+		state = createMarketState(instance, content, undefined, initialSource);
 	});
 	flushSync();
 	await settle();
@@ -466,6 +466,13 @@ test("install confirmation checks fresh pack metadata including dependency targe
 	}
 });
 
+test("con initialSource local abre directo en Instalados", async () => {
+	disk = [file("a.jar"), file("b.jar")];
+	await start("mods", "local");
+	expect(state.filters.source).toBe("local");
+	expect(localIds()).toEqual(["local-a.jar", "local-b.jar"]);
+});
+
 test("la descarga va siempre al almacén global, sin prompt de destino", async () => {
 	disk = [];
 	await start();
@@ -483,6 +490,7 @@ test("la descarga va siempre al almacén global, sin prompt de destino", async (
 	expect(api.downloadMods.mock.calls[0][1]).toEqual(queue);
 	expect(api.downloadMods.mock.calls[0].length).toBe(2);
 	expect(state.storeDownloadNotice).toBe(true);
+	expect(state.lastDownloaded).toEqual(queue);
 });
 
 test("resource and shader pack lists are not filtered by mod ownership", async () => {

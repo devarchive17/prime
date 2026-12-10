@@ -28,10 +28,14 @@
 		selectedInstance,
 		initialSection = "detalles",
 		compatibleWithName = null,
+		oncreatecontainer,
+		initialMarketSource = null,
 	}: {
 		selectedInstance: InstanceDto;
 		initialSection?: string;
 		compatibleWithName?: string | null;
+		oncreatecontainer?: () => void;
+		initialMarketSource?: string | null;
 	} = $props();
 	// The store entry is the live copy; the prop can be a snapshot taken before
 	// a launch (stale status, playtime and icon).
@@ -281,6 +285,8 @@
 							<Market
 								{instance}
 								contentType={marketContentType}
+								{oncreatecontainer}
+								initialSource={initialMarketSource}
 							/>
 						{:else}
 							<div class="fallback-panel">

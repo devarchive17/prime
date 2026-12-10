@@ -215,10 +215,11 @@
 	}
 
 	.mod-status-toggle input[type="checkbox"]:checked {
-		background: var(--toggle-active, var(--color-success));
+		background: var(--toggle-active, var(--accent));
 	}
 
 	.mod-status-toggle input[type="checkbox"]:checked::after {
+		background: var(--toggle-thumb, var(--accent-text));
 		transform: translateX(
 			calc(var(--toggle-width, 32px) - var(--toggle-height, 18px))
 		);

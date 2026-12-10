@@ -295,7 +295,22 @@ pub fn publish_download(
         broken: false,
     };
     entry.validate()?;
-    publish_blob(root, &target, &entry)?;
+    let blob_file = blob_path(root, kind, &entry.id, file_name)?;
+    let existed_before = blob_file.is_file();
+    let blob = publish_blob(root, &target, &entry)?;
+    if !existed_before {
+        // Se conserva la mtime de la descarga: el cache de metadatos de la
+        // instancia se valida por (nombre, mtime, tamaño) y así el nombre
+        // real del mod se resuelve también cuando entra por symlink.
+        if let Ok(mtime) = fs::metadata(&target).and_then(|m| m.modified())
+            && let Ok(file) = fs::OpenOptions::new().write(true).open(&blob)
+        {
+            let _ = file.set_modified(mtime);
+        }
+    }
+    // El blob se guarda como `<sha1><ext>`; el nombre original va en un
+    // sidecar para poder mostrarlo y reutilizarlo al enlazar.
+    let _ = fs::write(format!("{}.name", blob.display()), &entry.file_name);
     fs::remove_file(&target).map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
     Ok(entry)
 }
@@ -534,12 +549,23 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_string();
+            if name.ends_with(".name") {
+                continue;
+            }
             let Some(id) = store_id(&name) else { continue };
             if !seen.insert(id.clone()) {
                 continue;
             }
+            let original_name = fs::read_to_string(format!("{}.name", entry.path().display()))
+                .ok()
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty());
             out.push(AvailableContent {
-                file_name: display_names.get(&id).cloned().unwrap_or(name),
+                file_name: display_names
+                    .get(&id)
+                    .cloned()
+                    .or(original_name)
+                    .unwrap_or(name),
                 id,
                 kind,
                 size: meta.len(),

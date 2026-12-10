@@ -145,6 +145,7 @@ export function createMarketState(
 	instance: InstanceDto,
 	contentType: ContentType = "mods",
 	getStatus = () => instance.status,
+	initialSource?: string | null,
 ) {
 	const parsed = parseInstanceVersion(instance);
 
@@ -171,7 +172,7 @@ export function createMarketState(
 			: "shader";
 
 	const filters = $state<MarketFilters>({
-		source: "modrinth",
+		source: (initialSource as MarketSource) || "modrinth",
 		query: "",
 		loader: parsed.loader.toLowerCase(),
 		gameVersion: parsed.gameVersion,
@@ -217,6 +218,7 @@ export function createMarketState(
 	let quickInstallPromise: Promise<void> | undefined;
 	let quickInstallController: AbortController | undefined;
 	let storeDownloadNotice = $state(false);
+	let lastDownloaded = $state.raw<ModDownloadInfo[]>([]);
 	let installPreviewController: AbortController | undefined;
 	let localOperationReport = $state<LocalOperationReport | null>(null);
 	let selectedId = $state<string | null>(null);
@@ -294,7 +296,7 @@ export function createMarketState(
 		invalidateSearch();
 		detailGen++;
 		const fresh = parseInstanceVersion(instance);
-		filters.source = "modrinth";
+		filters.source = (initialSource as MarketSource) || "modrinth";
 		filters.query = "";
 		filters.loader = fresh.loader.toLowerCase();
 		filters.gameVersion = fresh.gameVersion;
@@ -1351,6 +1353,7 @@ export function createMarketState(
 					await downloadFn(instance.uuid, queue);
 					if (abandoned()) return;
 					storeDownloadNotice = true;
+					lastDownloaded = queue;
 				}
 				if (!abandoned()) await scanLocalItems(true);
 			} catch (cause) {
@@ -1645,6 +1648,7 @@ export function createMarketState(
 			await downloadFn(instance.uuid, queue);
 			if (disposed) return;
 			storeDownloadNotice = true;
+			lastDownloaded = queue;
 			await scanLocalItems(true);
 			if (disposed) return;
 
@@ -2037,6 +2041,7 @@ export function createMarketState(
 		quickInstallController = undefined;
 		quickInstallState = null;
 		storeDownloadNotice = false;
+		lastDownloaded = [];
 		installPreviewController?.abort();
 		installPreviewController = undefined;
 		detailController?.abort();
@@ -2093,6 +2098,10 @@ export function createMarketState(
 		},
 		closeStoreDownloadNotice: () => {
 			storeDownloadNotice = false;
+			lastDownloaded = [];
+		},
+		get lastDownloaded() {
+			return lastDownloaded;
 		},
 		resolveInstallPreview,
 		get quickInstallBusy() {

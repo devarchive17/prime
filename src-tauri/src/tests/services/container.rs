@@ -677,6 +677,7 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, b"mod-bytes").unwrap();
 
+    let downloaded_mtime = std::fs::metadata(&target).unwrap().modified().unwrap();
     let entry =
         store::publish_download(&game_dir, "1.21", &root, ContentKind::Mod, "sodium.jar").unwrap();
     assert_eq!(entry.link_kind, None, "sin enlace a ningún contenedor");
@@ -685,6 +686,19 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
         std::fs::read(&blob).unwrap(),
         b"mod-bytes",
         "blob global publicado"
+    );
+    assert_eq!(
+        std::fs::metadata(&blob).unwrap().modified().unwrap(),
+        downloaded_mtime,
+        "el blob conserva la mtime de la descarga"
+    );
+    let sidecar = format!("{}.name", blob.display());
+    assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), "sodium.jar");
+    let found = store::scan_available(&root, vec![]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].file_name, "sodium.jar",
+        "se muestra el nombre real, no el sha1"
     );
     assert!(!target.exists(), "la copia temporal del gameDir se retira");
 

@@ -27,10 +27,12 @@
 		instance,
 		withWorlds = false,
 		onchanged,
+		onviewinstalled,
 	}: {
 		instance: InstanceDto;
 		withWorlds?: boolean;
 		onchanged?: () => void;
+		onviewinstalled?: (kind: ContentKind) => void;
 	} = $props();
 
 	let manifest = $state<ContainerManifest | null>(null);
@@ -63,7 +65,7 @@
 			const rows = worlds.filter(
 				(w) => !q || w.name.toLocaleLowerCase().includes(q),
 			);
-			list.splice(1, 0, { kind: "worlds", rows, count: worlds.length });
+			list.push({ kind: "worlds", rows, count: worlds.length });
 		}
 		return list;
 	});
@@ -306,6 +308,7 @@
 		bind:open={addOpen}
 		instanceId={instance.uuid}
 		{entries}
+		onviewinstalled={(k) => onviewinstalled?.(k)}
 		onadded={async () => {
 			await load();
 			onchanged?.();
@@ -479,9 +482,10 @@
 		transition: transform 0.3s;
 	}
 	.content-toggle input[type="checkbox"]:checked {
-		background: var(--toggle-active, var(--color-success));
+		background: var(--toggle-active, var(--accent));
 	}
 	.content-toggle input[type="checkbox"]:checked::after {
+		background: var(--toggle-thumb, var(--accent-text));
 		transform: translateX(
 			calc(var(--toggle-width, 32px) - var(--toggle-height, 18px))
 		);

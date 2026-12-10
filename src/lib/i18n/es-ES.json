@@ -258,14 +258,20 @@
 			"addSelected": "Agregar ({count})",
 			"empty": "No hay contenido disponible",
 			"legacy": "Legacy",
-			"added": "Ya agregado"
+			"added": "Ya agregado",
+			"viewInstalled": "Ver instalados"
 		},
 		"warnings": {
 			"title": "Advertencias de contenido"
 		},
 		"dialogError": "No se pudo abrir el diálogo de contenido.",
 		"downloadedToStore": "Descargado en el almacén global",
-		"addToContainer": "Agregar a un contenedor"
+		"addToContainer": "Agregar a un contenedor",
+		"putInContainer": "Poner en un contenedor",
+		"uploadOnly": "Solo subir al almacén global",
+		"noContainers": "No hay contenedores todavía. Creá uno para instalar el contenido ahí.",
+		"createAndInstall": "Crear contenedor e instalar",
+		"installedInContainer": "Instalado en {name}"
 	},
 	"papiInstances": {
 		"title": "Contenedores",
