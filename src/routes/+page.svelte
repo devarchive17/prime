@@ -74,6 +74,13 @@
 	let versionDownloaderOpen = $state(false);
 	let openCreateModal = $state(false);
 	let showProfileView = $state(false);
+	let showPapiInstances = $state(true);
+	let createBaseline = $state<string[] | null>(null);
+
+	function openCreateInstance() {
+		createBaseline = launcherStore.loadedInstances.map((i) => i.uuid);
+		openCreateModal = true;
+	}
 	let droppedMrpackPath = $state<string | null>(null);
 	let droppedInstanceZipPath = $state<string | null>(null);
 	let isDragOver = $state(false);
@@ -132,6 +139,19 @@
 		},
 	);
 	const ProfileView = $derived(profilePanel.component);
+
+	const papiPanel = lazyComponent(
+		() =>
+			import("#lib/components/instances/PapiInstances/PapiInstancesView.svelte"),
+		() => showPapiInstances && !showProfileView,
+		(error) => {
+			showPapiInstances = false;
+			showError(t("errors.title"), String(error));
+		},
+	);
+	const PapiInstancesView = $derived(papiPanel.component);
+	let papiRefreshTick = $state(0);
+	let papiRefreshing = $state(false);
 
 	const tutorialPanel = lazyComponent(
 		() => import("#lib/components/layout/welcome/welcome.svelte"),
@@ -265,9 +285,7 @@
 			selectedInstance =
 				launcherStore.loadedInstances.find(
 					(instance) => instance.uuid === storedInstanceId,
-				) ??
-				launcherStore.loadedInstances[0] ??
-				null;
+				) ?? null;
 		}
 		startupReady = true;
 
@@ -310,6 +328,27 @@
 		// Track only the UUID so status updates do not trigger storage writes.
 		if (!logParams && selectedInstanceId) {
 			localStorage.setItem(lastSelectedInstanceKey, selectedInstanceId);
+		}
+	});
+
+	$effect(() => {
+		if (!createBaseline || openCreateModal) return;
+		const baseline = createBaseline;
+		const fresh =
+			launcherStore.loadedInstances.find(
+				(i) => !baseline.includes(i.uuid),
+			) ??
+			(pendingModpackName
+				? launcherStore.loadedInstances.find(
+						(i) => i.name === pendingModpackName,
+					)
+				: undefined);
+		createBaseline = null;
+		if (fresh) {
+			selectedInstance = fresh;
+			showProfileView = false;
+			showPapiInstances = true;
+			pendingModpackName = null;
 		}
 	});
 
@@ -509,13 +548,22 @@
 					onopenprofileview={() => (showProfileView = true)}
 					onopenversiondownloader={() =>
 						(versionDownloaderOpen = true)}
-					onopencreateinstance={() => (openCreateModal = true)}
+					onopencreateinstance={openCreateInstance}
 					onopeneditinstance={(inst) => {
 						instanceEditorOpen = true;
 						editingInstance = inst;
 					}}
 					oncollapse={toggleSidebar}
-					onselectinstance={() => (showProfileView = false)}
+					onselectinstance={() => {
+						showProfileView = false;
+						showPapiInstances = true;
+					}}
+					onviewinstances={() => {
+						showProfileView = false;
+						showPapiInstances = true;
+					}}
+					onrefreshpapi={() => papiRefreshTick++}
+					refreshing={papiRefreshing}
 				/>
 			{:else}
 				<SidebarCompact
@@ -524,13 +572,18 @@
 					onopenprofileview={() => (showProfileView = true)}
 					onopenversiondownloader={() =>
 						(versionDownloaderOpen = true)}
-					onopencreateinstance={() => (openCreateModal = true)}
+					onopencreateinstance={openCreateInstance}
 					onopeneditinstance={(inst) => {
 						instanceEditorOpen = true;
 						editingInstance = inst;
 					}}
 					onexpand={toggleSidebar}
-					onselectinstance={() => (showProfileView = false)}
+					onselectinstance={() => {
+						showProfileView = false;
+						showPapiInstances = true;
+					}}
+					onrefreshpapi={() => papiRefreshTick++}
+					refreshing={papiRefreshing}
 				/>
 			{/if}
 		</div>
@@ -547,7 +600,29 @@
 				{:else}
 					<ProfileViewSkeleton />
 				{/if}
+			{:else if showPapiInstances}
+				{#if PapiInstancesView}
+					<PapiInstancesView
+						bind:selectedInstance
+						refreshTick={papiRefreshTick}
+						onrefreshingchange={(v) => (papiRefreshing = v)}
+						onedit={(inst) => {
+							instanceEditorOpen = true;
+							editingInstance = inst;
+						}}
+						onopenfull={() => (showPapiInstances = false)}
+					/>
+				{:else}
+					<InstanceViewSkeleton />
+				{/if}
 			{:else if selectedInstance}
+				<button
+					type="button"
+					class="back-btn"
+					onclick={() => (showPapiInstances = true)}
+				>
+					← {t("papiInstances.back")}
+				</button>
 				<InstanceView {selectedInstance} />
 			{:else if !startupReady || launcherStore.instancesLoading}
 				<InstanceViewSkeleton />
@@ -650,6 +725,24 @@
 {/if}
 
 <style>
+	.back-btn {
+		position: absolute;
+		top: 10px;
+		left: 12px;
+		z-index: 6;
+		font: inherit;
+		font-size: 0.82rem;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-primary);
+		background: var(--bg-card);
+		padding: 8px 12px;
+		cursor: pointer;
+	}
+	.back-btn:hover {
+		background: var(--bg-item-active);
+		border-color: var(--accent-primary);
+	}
 	.drag-overlay {
 		position: fixed;
 		inset: 0;

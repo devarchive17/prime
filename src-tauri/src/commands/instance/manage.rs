@@ -199,6 +199,14 @@ pub async fn rename_instance(id: String, new_name: String) -> Result<(), String>
 }
 
 #[tauri::command]
+pub async fn set_instance_description(id: String, description: String) -> Result<(), String> {
+    validate_uuid(&id)?;
+    InstanceManager::get()
+        .set_instance_description(&id, description)
+        .await
+}
+
+#[tauri::command]
 pub async fn update_instance(
     id: String,
     new_name: Option<String>,

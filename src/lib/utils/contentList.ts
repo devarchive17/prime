@@ -1,0 +1,65 @@
+import type {
+	AvailableContent,
+	ContainerContentEntry,
+	ContentKind,
+} from "#lib/api/containerContent.js";
+
+export type ContentSort = "az" | "za" | "recent";
+
+export const CONTENT_KINDS: ContentKind[] = [
+	"mod",
+	"resourcepack",
+	"shaderpack",
+];
+
+export function sortEntries(
+	entries: ContainerContentEntry[],
+	sort: ContentSort,
+): ContainerContentEntry[] {
+	const list = [...entries];
+	if (sort === "az")
+		list.sort((a, b) => a.fileName.localeCompare(b.fileName));
+	else if (sort === "za")
+		list.sort((a, b) => b.fileName.localeCompare(a.fileName));
+	else list.sort((a, b) => b.addedAt - a.addedAt);
+	return list;
+}
+
+export function filterEntries(
+	entries: ContainerContentEntry[],
+	kind: ContentKind,
+	search: string,
+	sort: ContentSort,
+): ContainerContentEntry[] {
+	const query = search.trim().toLocaleLowerCase();
+	return sortEntries(
+		entries.filter(
+			(e) =>
+				e.kind === kind &&
+				(!query || e.fileName.toLocaleLowerCase().includes(query)),
+		),
+		sort,
+	);
+}
+
+export function isAlreadyAdded(
+	item: AvailableContent,
+	entries: ContainerContentEntry[],
+): boolean {
+	return entries.some((e) => e.kind === item.kind && e.id === item.id);
+}
+
+export function filterAvailable(
+	items: AvailableContent[],
+	kind: ContentKind,
+	search: string,
+): AvailableContent[] {
+	const query = search.trim().toLocaleLowerCase();
+	return items
+		.filter(
+			(i) =>
+				i.kind === kind &&
+				(!query || i.fileName.toLocaleLowerCase().includes(query)),
+		)
+		.sort((a, b) => a.fileName.localeCompare(b.fileName));
+}

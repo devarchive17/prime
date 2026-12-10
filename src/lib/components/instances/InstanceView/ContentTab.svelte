@@ -1,0 +1,521 @@
+<script lang="ts">
+	import { onDestroy, untrack } from "svelte";
+	import { t } from "#lib/i18n/index.js";
+	import { InstState, type InstanceDto } from "#lib/types/types.js";
+	import { showError } from "#lib/state/state.svelte.js";
+	import Select from "#lib/components/layout/Select.svelte";
+	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
+	import Lupa from "#lib/icons/Lupa.svelte";
+	import TrashIcon from "#lib/icons/Trash.svelte";
+	import {
+		getContainerManifest,
+		removeContainerContent,
+		setContainerManifest,
+		type ContainerContentEntry,
+		type ContainerManifest,
+		type ContentKind,
+	} from "#lib/api/containerContent.js";
+	import { toggleInstanceMod } from "#lib/api/cubicApi.js";
+	import {
+		CONTENT_KINDS,
+		filterEntries,
+		type ContentSort,
+	} from "#lib/utils/contentList.js";
+	import AddContentDialog from "./AddContentDialog.svelte";
+	import { getInstanceWorlds, type WorldDto } from "#lib/api/worlds.js";
+
+	let {
+		instance,
+		withWorlds = false,
+		onchanged,
+	}: {
+		instance: InstanceDto;
+		withWorlds?: boolean;
+		onchanged?: () => void;
+	} = $props();
+
+	let manifest = $state<ContainerManifest | null>(null);
+	let loading = $state(true);
+	let error = $state("");
+	let search = $state("");
+	let sort = $state<ContentSort>("az");
+	let addOpen = $state(false);
+	let busy = $state(false);
+	let worlds = $state<WorldDto[]>([]);
+	let alive = true;
+	let request = 0;
+
+	const running = $derived(
+		instance.status === InstState.Started ||
+			instance.status === InstState.Starting,
+	);
+	const entries = $derived(manifest?.entries ?? []);
+	type Section =
+		| { kind: ContentKind; rows: ContainerContentEntry[]; count: number }
+		| { kind: "worlds"; rows: WorldDto[]; count: number };
+	const sections = $derived.by<Section[]>(() => {
+		const list: Section[] = CONTENT_KINDS.map((kind) => ({
+			kind,
+			rows: filterEntries(entries, kind, search, sort),
+			count: entries.filter((e) => e.kind === kind).length,
+		}));
+		if (withWorlds) {
+			const q = search.trim().toLocaleLowerCase();
+			const rows = worlds.filter(
+				(w) => !q || w.name.toLocaleLowerCase().includes(q),
+			);
+			list.splice(1, 0, { kind: "worlds", rows, count: worlds.length });
+		}
+		return list;
+	});
+
+	onDestroy(() => {
+		alive = false;
+		request++;
+	});
+
+	async function load() {
+		const token = ++request;
+		loading = true;
+		error = "";
+		try {
+			const result = await getContainerManifest(instance.uuid);
+			if (alive && token === request) manifest = result;
+		} catch (err) {
+			if (alive && token === request) error = String(err);
+		}
+		if (withWorlds) {
+			try {
+				const result = await getInstanceWorlds(instance.uuid);
+				if (alive && token === request) worlds = result;
+			} catch {
+				// saves/ ausente o error de lectura: la sección queda en 0.
+				if (alive && token === request) worlds = [];
+			}
+		}
+		if (alive && token === request) loading = false;
+	}
+
+	$effect(() => {
+		const isRunning = running;
+		void instance.uuid;
+		untrack(() => {
+			if (!isRunning) void load();
+		});
+	});
+
+	async function persist(next: ContainerContentEntry[]) {
+		if (!manifest || busy) return;
+		busy = true;
+		error = "";
+		try {
+			await setContainerManifest(instance.uuid, {
+				schema_version: manifest.schema_version,
+				entries: next,
+			});
+			if (alive) await load();
+			if (alive) onchanged?.();
+		} catch (err) {
+			if (alive) showError(t("errors.title"), String(err));
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+
+	async function toggle(entry: ContainerContentEntry) {
+		// Un mod local se activa/desactiva con el rename `.disabled` de Cubic;
+		// el manifiesto solo refleja ese estado.
+		if (entry.linkKind === "local" && entry.kind === "mod") {
+			if (busy) return;
+			busy = true;
+			error = "";
+			try {
+				await toggleInstanceMod(
+					instance.uuid,
+					entry.enabled
+						? entry.fileName
+						: `${entry.fileName}.disabled`,
+					!entry.enabled,
+				);
+				await setContainerManifest(instance.uuid, {
+					schema_version: manifest?.schema_version ?? 1,
+					entries: entries.map((e) =>
+						e.id === entry.id && e.fileName === entry.fileName
+							? { ...e, enabled: !e.enabled }
+							: e,
+					),
+				});
+				if (alive) await load();
+				if (alive) onchanged?.();
+			} catch (err) {
+				if (alive) showError(t("errors.title"), String(err));
+			} finally {
+				if (alive) busy = false;
+			}
+			return;
+		}
+		void persist(
+			entries.map((e) =>
+				e.id === entry.id && e.fileName === entry.fileName
+					? { ...e, enabled: !e.enabled }
+					: e,
+			),
+		);
+	}
+
+	async function remove(entry: ContainerContentEntry) {
+		if (busy) return;
+		busy = true;
+		try {
+			await removeContainerContent(
+				instance.uuid,
+				entry.id,
+				entry.fileName,
+			);
+			if (alive) await load();
+			if (alive) onchanged?.();
+		} catch (err) {
+			if (alive) showError(t("errors.title"), String(err));
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+
+	function addedDate(entry: ContainerContentEntry): string {
+		if (!entry.addedAt) return "—";
+		const date = new Date(entry.addedAt * 1000);
+		return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+	}
+</script>
+
+<section class="content-tab" aria-label={t("containerContent.title")}>
+	<div class="toolbar">
+		<div class="search-field">
+			<Lupa width={16} height={16} />
+			<input
+				type="search"
+				bind:value={search}
+				placeholder={t("containerContent.search")}
+				aria-label={t("containerContent.search")}
+			/>
+		</div>
+		<div class="sort-field">
+			<Select
+				bind:value={sort}
+				label={t("containerContent.sort")}
+				options={[
+					{ value: "az", label: t("containerContent.sortAz") },
+					{ value: "za", label: t("containerContent.sortZa") },
+					{
+						value: "recent",
+						label: t("containerContent.sortRecent"),
+					},
+				]}
+			/>
+		</div>
+		<button
+			type="button"
+			class="add-btn"
+			disabled={running || busy}
+			onclick={() => (addOpen = true)}
+		>
+			{t("containerContent.add")}
+		</button>
+	</div>
+	{#if running}<p class="hint">{t("containerContent.running")}</p>{/if}
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if loading && !manifest}
+		<ListSkeleton rows={6} label={t("common.loading")} />
+	{:else}
+		{#each sections as section (section.kind)}
+			{#if section.count > 0 || !search}
+				<div class="section-block">
+					<h3>
+						{section.kind === "worlds"
+							? t("papiInstances.worlds")
+							: t(`containerContent.kinds.${section.kind}`)}
+						<span>{section.count}</span>
+					</h3>
+					{#if section.kind === "worlds"}
+						{#if section.rows.length === 0}
+							<p class="hint">
+								{section.count === 0
+									? t("containerContent.empty")
+									: t("containerContent.noResults")}
+							</p>
+						{:else}
+							<ul class="rows">
+								{#each section.rows as world (world.folder)}
+									<li class="row">
+										<span
+											class="row-name"
+											title={world.name}
+											>{world.name}</span
+										>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					{:else if section.rows.length === 0}
+						<p class="hint">
+							{section.count === 0
+								? t("containerContent.empty")
+								: t("containerContent.noResults")}
+						</p>
+					{:else}
+						<ul class="rows">
+							{#each section.rows as entry (entry.id + ":" + entry.fileName)}
+								<li
+									class="row"
+									class:disabled-entry={!entry.enabled}
+								>
+									<span
+										class="row-name"
+										title={entry.fileName}
+									>
+										{entry.fileName}
+									</span>
+									<span class="row-date"
+										>{addedDate(entry)}</span
+									>
+									{#if entry.broken}
+										<span
+											class="broken-badge"
+											role="img"
+											title={t("containerContent.broken")}
+											aria-label={t(
+												"containerContent.broken",
+											)}>!</span
+										>
+									{/if}
+									<label class="content-toggle">
+										<input
+											type="checkbox"
+											checked={entry.enabled}
+											disabled={running || busy}
+											aria-label={t(
+												"containerContent.toggle",
+												{
+													name: entry.fileName,
+												},
+											)}
+											onchange={() => toggle(entry)}
+										/>
+									</label>
+									<button
+										type="button"
+										class="remove-btn"
+										disabled={running || busy}
+										aria-label={t(
+											"containerContent.remove",
+											{
+												name: entry.fileName,
+											},
+										)}
+										title={t("containerContent.remove", {
+											name: entry.fileName,
+										})}
+										onclick={() => void remove(entry)}
+									>
+										<TrashIcon width={15} height={15} />
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
+		{/each}
+	{/if}
+</section>
+
+<AddContentDialog
+	bind:open={addOpen}
+	instanceId={instance.uuid}
+	{entries}
+	onadded={async () => {
+		await load();
+		onchanged?.();
+	}}
+/>
+
+<style>
+	.content-tab {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		max-width: 860px;
+	}
+	.toolbar {
+		display: flex;
+		align-items: flex-end;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+	.search-field {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex: 1 1 220px;
+		min-width: 0;
+		min-height: 40px;
+		padding: 0 10px 0 12px;
+		background: var(--surface-input);
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-tertiary);
+	}
+	.search-field input {
+		flex: 1;
+		min-width: 0;
+		padding: 10px 0;
+		border: none;
+		background: transparent;
+		outline: none;
+		font: inherit;
+		font-size: 0.82rem;
+		color: var(--text-primary);
+	}
+	.sort-field {
+		flex: 0 1 200px;
+		min-width: 160px;
+	}
+	button {
+		font: inherit;
+		font-size: 0.82rem;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-primary);
+		background: var(--bg-card);
+		padding: 9px 12px;
+		cursor: pointer;
+	}
+	button:hover:not(:disabled) {
+		background: var(--bg-item-active);
+		border-color: var(--accent-primary);
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	button:focus-visible,
+	input:focus-visible {
+		outline: 2px solid var(--accent-primary);
+		outline-offset: 2px;
+	}
+	h3 {
+		margin: 0 0 8px;
+		font-size: 0.95rem;
+		color: var(--text-primary);
+	}
+	h3 span {
+		color: var(--text-tertiary);
+		font-size: 0.8rem;
+	}
+	.section-block {
+		display: flex;
+		flex-direction: column;
+	}
+	.rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		background: var(--bg-card);
+	}
+	.row.disabled-entry {
+		opacity: 0.55;
+	}
+	.row-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+		color: var(--text-primary);
+	}
+	.row-date {
+		color: var(--text-secondary);
+		font-size: 0.78rem;
+		white-space: nowrap;
+	}
+	.broken-badge {
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		border: 1px solid var(--error, #ef6464);
+		color: var(--error, #ef6464);
+		font-size: 0.75rem;
+		font-weight: 700;
+		flex-shrink: 0;
+	}
+	.remove-btn {
+		display: grid;
+		place-items: center;
+		padding: 6px;
+		color: var(--color-error);
+	}
+	.content-toggle {
+		display: flex;
+		align-items: center;
+	}
+	.content-toggle input[type="checkbox"] {
+		appearance: none;
+		width: var(--toggle-width, 32px);
+		height: var(--toggle-height, 18px);
+		background: rgba(var(--surface-rgb), 0.1);
+		border-radius: var(--border-radius-pill);
+		position: relative;
+		cursor: pointer;
+		outline: none;
+		transition: background 0.3s;
+		margin: 0;
+	}
+	.content-toggle input[type="checkbox"]::after {
+		content: "";
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: calc(var(--toggle-height, 18px) - 4px);
+		height: calc(var(--toggle-height, 18px) - 4px);
+		background: var(--toggle-thumb, var(--color-on-success));
+		border-radius: 50%;
+		transition: transform 0.3s;
+	}
+	.content-toggle input[type="checkbox"]:checked {
+		background: var(--toggle-active, var(--color-success));
+	}
+	.content-toggle input[type="checkbox"]:checked::after {
+		transform: translateX(
+			calc(var(--toggle-width, 32px) - var(--toggle-height, 18px))
+		);
+	}
+	.content-toggle input[type="checkbox"]:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.hint {
+		margin: 0;
+		color: var(--text-secondary);
+		font-size: 0.82rem;
+	}
+	.error {
+		margin: 0;
+		color: var(--error, #ef6464);
+		font-size: 0.82rem;
+		overflow-wrap: anywhere;
+	}
+</style>

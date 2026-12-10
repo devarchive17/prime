@@ -229,7 +229,86 @@
 		"save": "Guardar",
 		"edit": "Editar",
 		"retry": "Reintentar",
-		"resizePanel": "Cambiar el ancho del panel"
+		"resizePanel": "Cambiar el ancho del panel",
+		"close": "Cerrar"
+	},
+	"containerContent": {
+		"title": "Contenido",
+		"add": "Agregar contenido",
+		"search": "Buscar contenido...",
+		"sort": "Ordenar",
+		"sortAz": "A-Z",
+		"sortZa": "Z-A",
+		"sortRecent": "Recientes",
+		"toggle": "Activar o desactivar {name}",
+		"remove": "Quitar {name}",
+		"broken": "Contenido roto o ausente",
+		"empty": "No hay contenido en esta sección",
+		"noResults": "Sin resultados para la búsqueda",
+		"running": "La instancia está en ejecución; el contenido no se puede editar",
+		"kinds": {
+			"mod": "Mods",
+			"resourcepack": "Resource packs",
+			"shaderpack": "Shader packs"
+		},
+		"originStore": "Store",
+		"originInstance": "De {name}",
+		"dialog": {
+			"title": "Agregar contenido",
+			"addSelected": "Agregar ({count})",
+			"empty": "No hay contenido disponible",
+			"legacy": "Legacy",
+			"added": "Ya agregado"
+		},
+		"warnings": {
+			"title": "Advertencias de contenido"
+		},
+		"adoptLocal": "Adoptar como local",
+		"destination": {
+			"title": "¿Dónde descargar?",
+			"local": "Solo en este contenedor",
+			"localHint": "El archivo queda en esta papi instancia y no se comparte.",
+			"global": "Global (compartido)",
+			"globalHint": "Se publica en el store y puede reutilizarse en otras papi instancias.",
+			"remember": "Recordar mi elección"
+		}
+	},
+	"papiInstances": {
+		"title": "Papi instancias",
+		"actions": "Acciones",
+		"create": "Crear papi instancia",
+		"refresh": "Refrescar",
+		"search": "Buscar papi instancias...",
+		"sort": "Ordenar",
+		"sortManual": "Manual",
+		"sortAz": "A-Z",
+		"sortZa": "Z-A",
+		"sortRecent": "Recientes",
+		"sortOldest": "Antiguos",
+		"sortMostMods": "Más mods",
+		"empty": "No hay papi instancias todavía",
+		"noResults": "Sin resultados para la búsqueda",
+		"worlds": "Mundos",
+		"minecraft": "Minecraft",
+		"modify": "Modificar",
+		"play": "Jugar",
+		"stop": "Detener",
+		"openFolder": "Abrir carpeta",
+		"delete": "Borrar",
+		"openInstance": "Abrir instancia",
+		"back": "Papi instancias",
+		"closePanel": "Cerrar panel",
+		"date": "Fecha",
+		"name": "Nombre",
+		"description": "Descripción",
+		"descriptionPlaceholder": "Descripción de esta papi instancia...",
+		"generalDetails": "Detalles generales",
+		"emptyCreateHint": "Crea una desde Herramientas > Crear Instancia.",
+		"viewInstances": "Ver instancias",
+		"favorites": "Favoritos",
+		"favoritesEmpty": "Sin favoritos todavía. Marca la estrella en una tarjeta o arrástrala hasta aquí.",
+		"favoriteAdd": "Añadir {name} a favoritos",
+		"favoriteRemove": "Quitar {name} de favoritos"
 	},
 	"languages": {
 		"es": "Español",
@@ -489,7 +568,11 @@
 			"downloadProviderOfficial": "Oficial (Mojang)",
 			"downloadProviderOfficialHint": "Servidores oficiales. Recomendado fuera de China.",
 			"downloadProviderBmclapi": "BMCLAPI (China)",
-			"downloadProviderBmclapiHint": "Espejo para jugadores en China con descargas lentas. Si falla, usa los servidores oficiales como respaldo."
+			"downloadProviderBmclapiHint": "Espejo para jugadores en China con descargas lentas. Si falla, usa los servidores oficiales como respaldo.",
+			"contentDestinationTitle": "Destino del contenido descargado",
+			"contentDestinationLabel": "Al descargar mods y paquetes",
+			"contentDestinationAsk": "Preguntar siempre",
+			"contentDestinationAskHint": "Se elige en cada descarga."
 		},
 		"about": {
 			"title": "Sobre Nosotros",
@@ -893,7 +976,8 @@
 			"resources": "Recursos",
 			"screenshots": "Capturas",
 			"logs": "Logs",
-			"shaderpacks": "Shader Packs"
+			"shaderpacks": "Shader Packs",
+			"content": "Contenido"
 		},
 		"details": {
 			"title": "Detalles",

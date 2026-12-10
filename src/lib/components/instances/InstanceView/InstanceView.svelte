@@ -7,6 +7,7 @@
 	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
 	import { fade } from "svelte/transition";
 	import { killInst } from "#lib/api/launcherService.js";
+	import ContentWarningsModal from "./ContentWarningsModal.svelte";
 	import { isVersionDownloading } from "#lib/state/downloadState.svelte.js";
 	import {
 		downloads,
@@ -387,6 +388,8 @@
 		{/if}
 	</div>
 </div>
+
+<ContentWarningsModal instanceId={instance.uuid} />
 
 <style>
 	.instance-view {

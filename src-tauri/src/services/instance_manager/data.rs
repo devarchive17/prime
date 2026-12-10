@@ -1,9 +1,11 @@
 use crate::core::path_manager::PathManager;
+use crate::services::container::{ContainerManifest, validate_game_dir};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::status::InstanceStatus;
 
@@ -37,6 +39,17 @@ pub(crate) struct InstanceData {
     /// Si es `true`, el perfil se aplica automáticamente antes de lanzar.
     #[serde(default)]
     pub auto_apply_options: bool,
+    /// Directorio de juego propio; `None` usa la carpeta de la instancia.
+    #[serde(default)]
+    pub game_dir: Option<PathBuf>,
+    /// Contenido enlazado desde el store compartido.
+    #[serde(default)]
+    pub content_manifest: ContainerManifest,
+    /// Segundos desde epoch de creación; 0 en instancias previas a este campo.
+    #[serde(default)]
+    pub created_at: u64,
+    #[serde(default)]
+    pub description: String,
     #[serde(skip)]
     pub dirty: bool,
     #[serde(skip)]
@@ -79,6 +92,13 @@ impl InstanceData {
             pinned: false,
             options_profile_id: None,
             auto_apply_options: false,
+            game_dir: None,
+            content_manifest: ContainerManifest::default(),
+            created_at: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+            description: String::new(),
             dirty: true,
             instance_root: PathManager::get().get_instance_dir().to_path_buf(),
         }
@@ -91,6 +111,12 @@ impl InstanceData {
         self.instance_root.join(self.name.as_ref())
     }
 
+    pub fn get_game_dir(&self) -> PathBuf {
+        self.game_dir
+            .clone()
+            .unwrap_or_else(|| self.get_instance_dir())
+    }
+
     pub async fn save(&mut self) -> Result<(), io::Error> {
         if !self.dirty {
             return Ok(());
@@ -98,6 +124,10 @@ impl InstanceData {
         validate_instance_name(&self.name).map_err(io::Error::other)?;
         zellkern::path_security::validate_version(&self.version)?;
         uuid::Uuid::parse_str(&self.uuid).map_err(io::Error::other)?;
+        self.content_manifest.validate().map_err(io::Error::other)?;
+        if let Some(dir) = self.game_dir.as_deref() {
+            validate_game_dir(dir).map_err(io::Error::other)?;
+        }
         let content = serde_json::to_vec(self).map_err(io::Error::other)?;
         let root = zellkern::path_security::ConfinedDir::open(&self.instance_root)?;
         root.open_dir(Path::new(self.name.as_ref()))?
@@ -110,7 +140,7 @@ impl InstanceData {
         Self::load_from(&PathManager::get().get_instance_dir(), name).await
     }
 
-    async fn load_from(root: &Path, name: &str) -> Option<Self> {
+    pub(crate) async fn load_from(root: &Path, name: &str) -> Option<Self> {
         validate_instance_name(name).ok()?;
         let content = zellkern::path_security::ConfinedDir::open(root)
             .ok()?
@@ -124,6 +154,13 @@ impl InstanceData {
         }
         uuid::Uuid::parse_str(&data.uuid).ok()?;
         zellkern::path_security::validate_version(&data.version).ok()?;
+        data.content_manifest.normalize();
+        if let Some(dir) = data.game_dir.as_deref()
+            && validate_game_dir(dir).is_err()
+        {
+            tracing::warn!(name, game_dir = %dir.display(), "gameDir inválido descartado");
+            data.game_dir = None;
+        }
         data.instance_root = root.to_path_buf();
         data.dirty = false;
         Some(data)
@@ -146,6 +183,27 @@ pub struct InstanceDto {
     pub pinned: bool,
     pub options_profile_id: Option<Arc<str>>,
     pub auto_apply_options: bool,
+}
+
+#[derive(Serialize, Clone, Default)]
+pub struct ContainerCounts {
+    pub mods: usize,
+    pub worlds: usize,
+    pub resourcepacks: usize,
+    pub shaderpacks: usize,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerCard {
+    pub id: Arc<str>,
+    pub name: Arc<str>,
+    pub version: Arc<str>,
+    pub loader: Cow<'static, str>,
+    pub created_at: u64,
+    pub description: String,
+    pub counts: ContainerCounts,
+    pub broken: bool,
 }
 
 pub fn validate_instance_name(name: &str) -> Result<(), String> {

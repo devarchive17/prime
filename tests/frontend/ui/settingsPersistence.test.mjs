@@ -53,6 +53,16 @@ export const invoke=()=>{};
 									"src/lib/utils/saveQueue.ts",
 								),
 							};
+						if (
+							path === "$lib/utils/debounce" ||
+							path === "#lib/utils/debounce.js"
+						)
+							return {
+								path: resolve(
+									root,
+									"src/lib/utils/debounce.ts",
+								),
+							};
 						if (importer === service)
 							return { path: "stub", namespace: "fixture" };
 					});

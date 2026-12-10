@@ -7,6 +7,62 @@ fn temp_store() -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
+fn sync_resource_packs_preserves_other_keys_and_merges_managed_packs() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = dir.path().join("options.txt");
+    std::fs::write(
+        &options,
+        "fov:0.5\nresourcePacks:[\"file/vanilla.zip\",\"file/old.zip\"]\nlang:es_es\n",
+    )
+    .unwrap();
+
+    let outcome = sync_resource_packs(
+        dir.path(),
+        &["new.zip".to_string()],
+        &["old.zip".to_string()],
+    )
+    .unwrap();
+    assert_eq!(outcome, ResourcePacksOutcome::Changed);
+
+    let content = std::fs::read_to_string(&options).unwrap();
+    assert_eq!(
+        content,
+        "fov:0.5\nresourcePacks:[\"file/vanilla.zip\",\"file/new.zip\"]\nlang:es_es\n"
+    );
+
+    let again = sync_resource_packs(
+        dir.path(),
+        &["new.zip".to_string()],
+        &["old.zip".to_string()],
+    )
+    .unwrap();
+    assert_eq!(again, ResourcePacksOutcome::Unchanged);
+}
+
+#[test]
+fn sync_resource_packs_adds_the_key_at_the_end_when_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = dir.path().join("options.txt");
+    std::fs::write(&options, "fov:0.5\n").unwrap();
+
+    let outcome = sync_resource_packs(dir.path(), &["pack.zip".to_string()], &[]).unwrap();
+    assert_eq!(outcome, ResourcePacksOutcome::Changed);
+    assert_eq!(
+        std::fs::read_to_string(&options).unwrap(),
+        "fov:0.5\nresourcePacks:[\"file/pack.zip\"]\n"
+    );
+}
+
+#[test]
+fn sync_resource_packs_reports_a_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        sync_resource_packs(dir.path(), &[], &[]).unwrap(),
+        ResourcePacksOutcome::Missing
+    );
+}
+
+#[test]
 fn create_persists_and_reloads() {
     let (_dir, path) = temp_store();
     let mut store = StoreFile::default();

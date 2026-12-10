@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { deleteInst, getActiveUser } from "#lib/api/launcherService.js";
+	import {
+		deleteInst,
+		getActiveUser,
+		saveSettings,
+	} from "#lib/api/launcherService.js";
+	import {
+		visibleFavorites,
+		withoutInstance,
+	} from "#lib/utils/papiInstances.js";
 	import { pinInstance } from "#lib/api/cubicApi.js";
 	import { launcherStore } from "#lib/state/state.svelte.js";
 	import {
@@ -26,6 +34,9 @@
 		onopenversiondownloader?: () => void;
 		oncollapse?: () => void;
 		onselectinstance?: () => void;
+		onviewinstances?: () => void;
+		onrefreshpapi?: () => void;
+		refreshing?: boolean;
 	}
 
 	let {
@@ -37,6 +48,9 @@
 		onopenversiondownloader,
 		oncollapse,
 		onselectinstance,
+		onviewinstances,
+		onrefreshpapi,
+		refreshing = false,
 	}: Props = $props();
 
 	let showDeleteModal = $state(false);
@@ -83,10 +97,31 @@
 		showDeleteModal = true;
 	}
 
+	let favoriteInstances = $derived.by(() => {
+		const existing = new Set(
+			launcherStore.loadedInstances.map((i) => i.uuid),
+		);
+		const favIds = new Set(
+			visibleFavorites(
+				launcherStore.settings.favorite_instances ?? [],
+				existing,
+			),
+		);
+		return launcherStore.loadedInstances.filter((i) => favIds.has(i.uuid));
+	});
+
 	async function handleDelete() {
 		if (!instanceToActOn) return;
-		const ok = await deleteInst(instanceToActOn.uuid);
-		if (ok && selectedInstance?.uuid === instanceToActOn.uuid) {
+		const target = instanceToActOn;
+		const ok = await deleteInst(target.uuid);
+		if (ok) {
+			launcherStore.settings.favorite_instances = withoutInstance(
+				launcherStore.settings.favorite_instances ?? [],
+				target.uuid,
+			);
+			void saveSettings();
+		}
+		if (ok && selectedInstance?.uuid === target.uuid) {
 			selectedInstance = null;
 		}
 		showDeleteModal = false;
@@ -117,53 +152,69 @@
 			oncontextmenu={(e) => ctxMenu?.openContextMenu(e)}
 		>
 			<span class="section-label">{t("sidebar.yourInstances")}</span>
-			<div class="instance-list" data-tutorial="instance-list">
-				{#if launcherStore.instancesLoading && launcherStore.loadedInstances.length === 0}
-					<div
-						class="instance-skeleton sk-delayed"
-						aria-hidden="true"
-					>
-						{#each { length: 6 } as _, index (index)}
-							<div class="instance-skeleton-row">
-								<span
-									class="sk-block instance-skeleton-icon"
-									style="width: 24px; height: 24px;"
-								></span>
-								<div class="sk-stack instance-skeleton-text">
-									<span class="sk-block sk-line"></span>
-									<span class="sk-block sk-line sk-line-sm"
+			<button
+				type="button"
+				class="tools-btn view-instances-btn"
+				onclick={onviewinstances}
+			>
+				{t("papiInstances.viewInstances")}
+			</button>
+			<div class="favorites-zone" data-favorites-zone>
+				<span class="section-label favorites-label"
+					>★ {t("papiInstances.favorites")}</span
+				>
+				<div class="instance-list" data-tutorial="instance-list">
+					{#if launcherStore.instancesLoading && launcherStore.loadedInstances.length === 0}
+						<div
+							class="instance-skeleton sk-delayed"
+							aria-hidden="true"
+						>
+							{#each { length: 6 } as _, index (index)}
+								<div class="instance-skeleton-row">
+									<span
+										class="sk-block instance-skeleton-icon"
+										style="width: 24px; height: 24px;"
 									></span>
+									<div
+										class="sk-stack instance-skeleton-text"
+									>
+										<span class="sk-block sk-line"></span>
+										<span
+											class="sk-block sk-line sk-line-sm"
+										></span>
+									</div>
 								</div>
-							</div>
-						{/each}
-					</div>
-					<span class="sk-sr-only" role="status"
-						>{t("common.loading")}</span
-					>
-				{:else if launcherStore.loadedInstances.length === 0}
-					<div class="empty-instances">
-						{t("sidebar.noInstances")}
-					</div>
-				{:else}
-					<VirtualList
-						items={launcherStore.loadedInstances}
-						itemHeight={52}
-						itemHeightVar="--sidebar-row-height"
-						keyFn={(i) => i.uuid}
-						hideScrollbar={true}
-					>
-						{#snippet children(instance)}
-							<InstanceItem
-								{instance}
-								selected={selectedInstance?.uuid ===
-									instance.uuid}
-								onselect={() => selectInstance(instance)}
-								onedit={() => onopeneditinstance?.(instance)}
-								ondelete={() => openDeleteModal(instance)}
-							/>
-						{/snippet}
-					</VirtualList>
-				{/if}
+							{/each}
+						</div>
+						<span class="sk-sr-only" role="status"
+							>{t("common.loading")}</span
+						>
+					{:else if favoriteInstances.length === 0}
+						<div class="empty-instances">
+							{t("papiInstances.favoritesEmpty")}
+						</div>
+					{:else}
+						<VirtualList
+							items={favoriteInstances}
+							itemHeight={52}
+							itemHeightVar="--sidebar-row-height"
+							keyFn={(i) => i.uuid}
+							hideScrollbar={true}
+						>
+							{#snippet children(instance)}
+								<InstanceItem
+									{instance}
+									selected={selectedInstance?.uuid ===
+										instance.uuid}
+									onselect={() => selectInstance(instance)}
+									onedit={() =>
+										onopeneditinstance?.(instance)}
+									ondelete={() => openDeleteModal(instance)}
+								/>
+							{/snippet}
+						</VirtualList>
+					{/if}
+				</div>
 			</div>
 		</div>
 	</div>
@@ -186,6 +237,17 @@
 					>
 						<Icon name="nav:create" size={14} />
 						{t("sidebar.createInstance")}
+					</button>
+					<button
+						type="button"
+						class="tools-btn"
+						disabled={refreshing}
+						onclick={onrefreshpapi}
+					>
+						<span class="refresh-icon" class:spinning={refreshing}>
+							<Icon name="ui:refresh" size={14} />
+						</span>
+						{t("papiInstances.refresh")}
 					</button>
 					<button
 						type="button"
@@ -308,6 +370,23 @@
 		color: var(--text-primary);
 	}
 
+	.view-instances-btn {
+		margin-bottom: 10px;
+	}
+	.favorites-zone {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		border-radius: var(--border-radius-sm);
+	}
+	.favorites-label {
+		margin-top: 2px;
+	}
+	:global([data-favorites-zone].fav-drop-hover) {
+		outline: 2px dashed var(--accent-primary);
+		outline-offset: 4px;
+	}
 	.section-label {
 		font-size: 0.65rem;
 		font-weight: 700;
@@ -436,6 +515,22 @@
 
 	.tools-btn :global(.icon-svg) {
 		flex-shrink: 0;
+	}
+	.refresh-icon {
+		display: inline-flex;
+	}
+	.refresh-icon.spinning {
+		animation: papi-spin 0.8s linear infinite;
+	}
+	@keyframes papi-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.refresh-icon.spinning {
+			animation: none;
+		}
 	}
 
 	@media (max-width: 650px) {

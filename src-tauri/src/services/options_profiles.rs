@@ -12,6 +12,7 @@
 use crate::core::{AppError, CoreError, FsError, PathManager};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -358,6 +359,123 @@ pub fn apply_to_instance(
         changed: true,
         backup,
     })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourcePacksOutcome {
+    Missing,
+    Unchanged,
+    Changed,
+}
+
+/// Ajusta solo la clave `resourcePacks` de `options.txt`.
+///
+/// Conserva el resto de líneas y el orden existente, mantiene los packs que no
+/// gestiona el manifiesto (`vanilla`, etc.), quita los `disabled` y agrega los
+/// `enabled` al final en el orden del manifiesto. No crea backups: ese flujo
+/// pertenece a los perfiles de `options.txt`.
+pub fn sync_resource_packs(
+    instance_dir: &Path,
+    enabled: &[String],
+    disabled: &[String],
+) -> Result<ResourcePacksOutcome, AppError> {
+    let target = instance_dir.join("options.txt");
+    let Ok(content) = std::fs::read_to_string(&target) else {
+        return Ok(ResourcePacksOutcome::Missing);
+    };
+
+    let newline = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let trailing_newline = content.ends_with(newline);
+    let mut lines: Vec<String> = content.split(newline).map(str::to_string).collect();
+    if trailing_newline {
+        lines.pop();
+    }
+
+    let disabled: HashSet<String> = disabled.iter().map(|name| pack_id(name)).collect();
+    let mut found = false;
+    let mut changed = false;
+    for line in &mut lines {
+        let Some(value) = line.strip_prefix("resourcePacks:") else {
+            continue;
+        };
+        found = true;
+        let Some(existing) = parse_pack_list(value) else {
+            return Err(CoreError::Other(
+                "resourcePacks tiene un formato que no se puede interpretar".into(),
+            )
+            .into());
+        };
+        let mut list: Vec<String> = existing
+            .into_iter()
+            .filter(|entry| !disabled.contains(entry))
+            .collect();
+        for name in enabled {
+            let id = pack_id(name);
+            if !list.contains(&id) {
+                list.push(id);
+            }
+        }
+        let rendered = render_pack_list(&list);
+        if *line != rendered {
+            *line = rendered;
+            changed = true;
+        }
+    }
+
+    if !found {
+        if enabled.is_empty() {
+            return Ok(ResourcePacksOutcome::Unchanged);
+        }
+        lines.push(render_pack_list(
+            &enabled.iter().map(|name| pack_id(name)).collect::<Vec<_>>(),
+        ));
+        changed = true;
+    }
+
+    if !changed {
+        return Ok(ResourcePacksOutcome::Unchanged);
+    }
+
+    let mut output = lines.join(newline);
+    if trailing_newline {
+        output.push_str(newline);
+    }
+    crate::core::atomic_file::write(&target, output.as_bytes()).map_err(|source| {
+        FsError::WriteFile {
+            path: target.to_string_lossy().into_owned(),
+            source,
+        }
+    })?;
+    Ok(ResourcePacksOutcome::Changed)
+}
+
+fn pack_id(name: &str) -> String {
+    format!("file/{name}")
+}
+
+fn render_pack_list(list: &[String]) -> String {
+    let items: Vec<String> = list.iter().map(|entry| format!("\"{entry}\"")).collect();
+    format!("resourcePacks:[{}]", items.join(","))
+}
+
+fn parse_pack_list(value: &str) -> Option<Vec<String>> {
+    let inner = value.trim().strip_prefix('[')?.strip_suffix(']')?;
+    if inner.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    inner
+        .split(',')
+        .map(|item| {
+            item.trim()
+                .strip_prefix('"')?
+                .strip_suffix('"')
+                .map(str::to_string)
+        })
+        .collect()
 }
 
 fn sanitize_key(key: &str) -> String {

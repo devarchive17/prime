@@ -200,6 +200,16 @@ pub struct SettingsManager {
     /// Proveedor de descargas: `official` (Mojang) o `bmclapi` (espejo China).
     #[serde(default = "default_download_provider")]
     pub download_provider: CompactString,
+    /// Orden manual de "Papi instancias" (uuids); vacío = orden por nombre.
+    #[serde(default)]
+    pub instance_order: Vec<String>,
+    /// Destino por defecto al descargar contenido: `local`, `global` o
+    /// ninguno (se pregunta cada vez).
+    #[serde(default)]
+    pub content_download_destination: Option<String>,
+    /// Favoritos mostrados en la barra lateral (uuids).
+    #[serde(default)]
+    pub favorite_instances: Vec<String>,
     #[serde(skip)]
     pub dirty: bool,
     #[serde(skip)]
@@ -298,6 +308,9 @@ impl Default for SettingsManager {
             custom_instances_dir: PathBuf::new(),
             custom_shared_dir: PathBuf::new(),
             download_provider: default_download_provider(),
+            instance_order: Vec::new(),
+            content_download_destination: None,
+            favorite_instances: Vec::new(),
             dirty: true,
             revision: 0,
         }

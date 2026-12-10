@@ -659,6 +659,36 @@ impl Launcher {
             )));
         }
 
+        // El gameDir resuelto se usa para desplegar el contenido y para los
+        // argumentos del juego. Si la instancia no tiene gameDir propio, esto es
+        // la carpeta de siempre y no se toca nada.
+        let overrides = handle.get_overrides().await;
+        let game_dir = handle.get_game_dir().await;
+        if !game_dir.exists() {
+            fs::create_dir_all(&game_dir)
+                .await
+                .map_err(|e| FsError::CreateDir {
+                    path: game_dir.to_string_lossy().to_string(),
+                    source: e,
+                })?;
+        }
+        match crate::services::container::ContainerManager::deploy(&handle, game_dir.clone()).await
+        {
+            Ok(warnings) if !warnings.is_empty() => {
+                emit(AppEvent::ContentWarnings {
+                    id: handle.uuid.to_compact_string(),
+                    warnings,
+                });
+            }
+            Ok(_) => {}
+            Err(e) => {
+                handle.set_status(InstanceStatus::Off);
+                return Err(AppError::CoreError(crate::core::CoreError::Other(format!(
+                    "No se pudo preparar el contenido en el gameDir: {e}"
+                ))));
+            }
+        }
+
         let version_json = shared_dir.join(format!("versions/{}/{}.json", version, version));
 
         let manifest = VersionManifest::from_file(version_json)
@@ -701,7 +731,6 @@ impl Launcher {
         // Forge version.json may omit javaVersion; declared_java also checks
         // inheritsFrom. The manifest's value is bumped for Forge/NeoForge, but
         // only that: an inferred value is used as is.
-        let overrides = handle.get_overrides().await;
         let java_version_req = match java_resolution::declared_java(&shared_dir, &manifest) {
             Some(major) => Some(java_resolution::bump_forge_java(&manifest.id_raw, major)),
             None => {
@@ -946,19 +975,24 @@ impl Launcher {
         {
             match crate::services::options_profiles::get(profile_id.as_ref()) {
                 Some(profile) => {
-                    let opt_instance = instance_dir.clone();
+                    let opt_instance = game_dir.clone();
                     let opt_key = handle.uuid.to_string();
                     let opt_backup_root = crate::services::options_profiles::backup_root();
                     let opt_guard = handle.try_lock_files();
-                    let result = tokio::task::spawn_blocking(move || {
+                    let opt_entries = handle.get_content_manifest().await.entries;
+                    let result = tokio::task::spawn_blocking(
+                        move || -> Result<crate::services::options_profiles::ApplyOutcome, crate::core::AppError> {
                         let _guard = opt_guard.map_err(crate::core::CoreError::Other)?;
-                        crate::services::options_profiles::apply_to_instance(
+                        let outcome = crate::services::options_profiles::apply_to_instance(
                             &opt_instance,
                             &opt_key,
                             &profile.content,
                             crate::services::options_profiles::BackupMode::Rolling,
                             &opt_backup_root,
-                        )
+                        )?;
+                        // El perfil pisa el options.txt entero: se reaplica resourcePacks.
+                        crate::services::container::sync_options_txt(&opt_instance, &opt_entries)?;
+                        Ok(outcome)
                     })
                     .await;
                     match result {
@@ -1012,7 +1046,7 @@ impl Launcher {
             hide_on_launch,
         );
         let lw = Arc::new(Launchwerk::new(shared_dir));
-        let lw_handle = lw.prepare(manifest, options, instance_dir);
+        let lw_handle = lw.prepare(manifest, options, game_dir);
         handle.update_last_played().await;
 
         let session = LaunchSession::new(

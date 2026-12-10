@@ -86,6 +86,8 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             commands::instance::get_instances,
+            commands::instance::list_container_cards,
+            commands::instance::set_instance_description,
             commands::instance::minecraft_jar::get_instance_minecraft_jar,
             commands::instance::minecraft_jar::instance_minecraft_jar_action,
             commands::instance::create_instance,
@@ -114,6 +116,14 @@ pub fn run() {
             commands::instance::shortcut::delete_instance_shortcut,
             commands::instance::options::apply_options_profile,
             commands::instance::options::set_instance_options_profile,
+            commands::instance::container::list_containers,
+            commands::instance::container::get_container_manifest,
+            commands::instance::container::set_container_manifest,
+            commands::instance::container::list_available_content,
+            commands::instance::container::sync_container_content,
+            commands::instance::container::add_container_content,
+            commands::instance::container::adopt_local_content,
+            commands::instance::container::remove_container_content,
             commands::instance::get_installed_versions,
             commands::instance::get_installed_versions_with_status,
             commands::instance::check_version_integrity,

@@ -31,6 +31,7 @@
 		blur(var(--bg-image-blur, 8px)) brightness(var(--bg-image-brightness))
 	);
 	z-index: 0;
+	pointer-events: none;
 	opacity: calc(
 		var(--custom-bg-loaded, var(--bg-image-loaded, 0)) *
 			var(--custom-bg-opacity, var(--bg-image-opacity, 0.3))

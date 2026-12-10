@@ -35,6 +35,13 @@ export const createSaveQueue=()=>({
 	request:async()=>{},
 	flush:async()=>{}
 });
+export const createDebounce=(fn,wait,maxWait)=>{
+	let timer,maxTimer;
+	const clearAll=()=>{clearTimeout(timer);clearTimeout(maxTimer);timer=undefined;maxTimer=undefined};
+	const run=()=>{clearTimeout(timer);timer=setTimeout(()=>{clearAll();fn()},wait);if(!maxTimer)maxTimer=setTimeout(()=>{clearAll();fn()},maxWait)};
+	run.cancel=clearAll;
+	return run;
+};
 export const state={loading:false,revision:0,promise:null};
 export const versionsState={loaded:false,loading:false,rawVersions:null,mcVersions:{vanilla:[]},error:null};
 export const publish=raw=>{versionsState.rawVersions=raw;versionsState.mcVersions={vanilla:[...raw]};versionsState.loaded=true;versionsState.error=null};
@@ -79,6 +86,7 @@ export const invalidateInstalledVersions=()=>{state.revision++;publishLoaded(fal
 					build.onResolve({ filter: /.*/ }, ({ path, importer }) => {
 						if (
 							[
+								"$lib/utils/debounce",
 								"$lib/utils/saveQueue",
 								"$lib/utils/versionUtils",
 							].includes(path)

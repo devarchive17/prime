@@ -229,7 +229,86 @@
 		"save": "Save",
 		"edit": "Edit",
 		"retry": "Retry",
-		"resizePanel": "Resize panel"
+		"resizePanel": "Resize panel",
+		"close": "Close"
+	},
+	"containerContent": {
+		"title": "Content",
+		"add": "Add content",
+		"search": "Search content...",
+		"sort": "Sort",
+		"sortAz": "A-Z",
+		"sortZa": "Z-A",
+		"sortRecent": "Recent",
+		"toggle": "Enable or disable {name}",
+		"remove": "Remove {name}",
+		"broken": "Content is broken or missing",
+		"empty": "No content in this section",
+		"noResults": "No search results",
+		"running": "The instance is running; content cannot be edited",
+		"kinds": {
+			"mod": "Mods",
+			"resourcepack": "Resource packs",
+			"shaderpack": "Shader packs"
+		},
+		"originStore": "Store",
+		"originInstance": "From {name}",
+		"dialog": {
+			"title": "Add content",
+			"addSelected": "Add ({count})",
+			"empty": "No content available",
+			"legacy": "Legacy",
+			"added": "Already added"
+		},
+		"warnings": {
+			"title": "Content warnings"
+		},
+		"adoptLocal": "Adopt as local",
+		"destination": {
+			"title": "Where to download?",
+			"local": "Only in this container",
+			"localHint": "The file stays in this papi instance and is not shared.",
+			"global": "Global (shared)",
+			"globalHint": "It is published to the store and can be reused in other papi instances.",
+			"remember": "Remember my choice"
+		}
+	},
+	"papiInstances": {
+		"title": "Papi instances",
+		"actions": "Actions",
+		"create": "Create papi instance",
+		"refresh": "Refresh",
+		"search": "Search papi instances...",
+		"sort": "Sort",
+		"sortManual": "Manual",
+		"sortAz": "A-Z",
+		"sortZa": "Z-A",
+		"sortRecent": "Recent",
+		"sortOldest": "Oldest",
+		"sortMostMods": "Most mods",
+		"empty": "No papi instances yet",
+		"noResults": "No search results",
+		"worlds": "Worlds",
+		"minecraft": "Minecraft",
+		"modify": "Modify",
+		"play": "Play",
+		"stop": "Stop",
+		"openFolder": "Open folder",
+		"delete": "Delete",
+		"openInstance": "Open instance",
+		"back": "Papi instances",
+		"closePanel": "Close panel",
+		"date": "Date",
+		"name": "Name",
+		"description": "Description",
+		"descriptionPlaceholder": "Description of this papi instance...",
+		"generalDetails": "General details",
+		"emptyCreateHint": "Create one from Tools > Create Instance.",
+		"viewInstances": "View instances",
+		"favorites": "Favorites",
+		"favoritesEmpty": "No favorites yet. Star a card or drag it here.",
+		"favoriteAdd": "Add {name} to favorites",
+		"favoriteRemove": "Remove {name} from favorites"
 	},
 	"languages": {
 		"es": "Spanish",
@@ -489,7 +568,11 @@
 			"downloadProviderOfficial": "Official (Mojang)",
 			"downloadProviderOfficialHint": "Official servers. Recommended outside China.",
 			"downloadProviderBmclapi": "BMCLAPI (China)",
-			"downloadProviderBmclapiHint": "Mirror for players in China with slow downloads. Falls back to the official servers if it fails."
+			"downloadProviderBmclapiHint": "Mirror for players in China with slow downloads. Falls back to the official servers if it fails.",
+			"contentDestinationTitle": "Downloaded content destination",
+			"contentDestinationLabel": "When downloading mods and packs",
+			"contentDestinationAsk": "Always ask",
+			"contentDestinationAskHint": "Chosen on every download."
 		},
 		"about": {
 			"title": "About",
@@ -893,7 +976,8 @@
 			"resources": "Resources",
 			"screenshots": "Screenshots",
 			"logs": "Logs",
-			"shaderpacks": "Shader Packs"
+			"shaderpacks": "Shader Packs",
+			"content": "Content"
 		},
 		"details": {
 			"title": "Details",

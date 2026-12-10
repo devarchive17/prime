@@ -330,3 +330,31 @@ fn signaling_a_closed_receiver_returns_false() {
     drop(rx);
     assert!(!signal_kill(&id));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn deleting_an_instance_does_not_follow_symlinks_out_of_it() {
+    let (temp, manager) = fixture().await;
+    let handle = create(&manager).await;
+    let dir = handle.get_instance_dir().await;
+
+    let outside_dir = temp.path().join("outside-dir");
+    tokio_fs::create_dir(&outside_dir).await.unwrap();
+    tokio_fs::write(outside_dir.join("keep.txt"), b"keep")
+        .await
+        .unwrap();
+    let outside_file = temp.path().join("outside.jar");
+    tokio_fs::write(&outside_file, b"jar").await.unwrap();
+
+    std::os::unix::fs::symlink(&outside_dir, dir.join("linked-dir")).unwrap();
+    std::os::unix::fs::symlink(&outside_file, dir.join("linked.jar")).unwrap();
+
+    manager.delete_instance(&handle.uuid).await.unwrap();
+
+    assert!(!dir.exists());
+    assert_eq!(
+        tokio_fs::read(outside_dir.join("keep.txt")).await.unwrap(),
+        b"keep"
+    );
+    assert_eq!(tokio_fs::read(&outside_file).await.unwrap(), b"jar");
+}

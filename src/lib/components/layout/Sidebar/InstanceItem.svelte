@@ -355,7 +355,6 @@
 	}
 
 	.instance-item:hover .instance-actions,
-	.instance-item.active .instance-actions,
 	.instance-item:focus-within .instance-actions {
 		opacity: 1;
 		pointer-events: auto;

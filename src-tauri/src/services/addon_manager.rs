@@ -169,6 +169,40 @@ pub fn compute_file_sha1(path: &Path) -> Result<String, String> {
     Ok(hash.iter().map(|b| format!("{:02x}", b)).collect())
 }
 
+const MAX_SHA1_CACHE: usize = 8192;
+type Sha1CacheKey = (PathBuf, u64);
+type Sha1CacheValue = (SystemTime, String);
+static SHA1_CACHE: LazyLock<Mutex<HashMap<Sha1CacheKey, Sha1CacheValue>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// SHA1 con caché por ruta + tamaño + mtime, para escanear el contenido sin
+/// releer cada archivo en cada refresco de la UI.
+pub fn compute_file_sha1_cached(path: &Path) -> Result<String, String> {
+    let metadata =
+        std::fs::metadata(path).map_err(|e| format!("Failed to stat {:?}: {}", path, e))?;
+    let key = (path.to_path_buf(), metadata.len());
+    let mtime = metadata.modified().ok();
+    if let Some(mtime) = mtime
+        && let Some((cached_at, sha1)) = SHA1_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        && *cached_at == mtime
+    {
+        return Ok(sha1.clone());
+    }
+
+    let sha1 = compute_file_sha1(path)?;
+    if let Some(mtime) = mtime {
+        let mut cache = SHA1_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= MAX_SHA1_CACHE {
+            cache.clear();
+        }
+        cache.insert(key, (mtime, sha1.clone()));
+    }
+    Ok(sha1)
+}
+
 // ── Pack cache (resourcepacks / shaderpacks) via ablage ──────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

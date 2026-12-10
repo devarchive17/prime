@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { deleteInst, getActiveUser } from "#lib/api/launcherService.js";
+	import {
+		deleteInst,
+		getActiveUser,
+		saveSettings,
+	} from "#lib/api/launcherService.js";
+	import {
+		visibleFavorites,
+		withoutInstance,
+	} from "#lib/utils/papiInstances.js";
 	import { pinInstance } from "#lib/api/cubicApi.js";
 	import {
 		launcherStore,
@@ -41,6 +49,8 @@
 		onopenversiondownloader?: () => void;
 		onexpand?: () => void;
 		onselectinstance?: () => void;
+		onrefreshpapi?: () => void;
+		refreshing?: boolean;
 	}
 
 	let {
@@ -52,6 +62,8 @@
 		onopenversiondownloader,
 		onexpand,
 		onselectinstance,
+		onrefreshpapi,
+		refreshing = false,
 	}: Props = $props();
 
 	let showDeleteModal = $state(false);
@@ -260,10 +272,31 @@
 		showDeleteModal = true;
 	}
 
+	let favoriteInstances = $derived.by(() => {
+		const existing = new Set(
+			launcherStore.loadedInstances.map((i) => i.uuid),
+		);
+		const favIds = new Set(
+			visibleFavorites(
+				launcherStore.settings.favorite_instances ?? [],
+				existing,
+			),
+		);
+		return launcherStore.loadedInstances.filter((i) => favIds.has(i.uuid));
+	});
+
 	async function handleDelete() {
 		if (!instanceToActOn) return;
-		const ok = await deleteInst(instanceToActOn.uuid);
-		if (ok && selectedInstance?.uuid === instanceToActOn.uuid) {
+		const target = instanceToActOn;
+		const ok = await deleteInst(target.uuid);
+		if (ok) {
+			launcherStore.settings.favorite_instances = withoutInstance(
+				launcherStore.settings.favorite_instances ?? [],
+				target.uuid,
+			);
+			void saveSettings();
+		}
+		if (ok && selectedInstance?.uuid === target.uuid) {
 			selectedInstance = null;
 		}
 		showDeleteModal = false;
@@ -302,11 +335,13 @@
 				<span class="sk-sr-only" role="status"
 					>{t("common.loading")}</span
 				>
-			{:else if launcherStore.loadedInstances.length === 0}
-				<div class="sc-empty" title={t("sidebar.noInstances")}>—</div>
+			{:else if favoriteInstances.length === 0}
+				<div class="sc-empty" title={t("papiInstances.favoritesEmpty")}>
+					—
+				</div>
 			{:else}
 				<VirtualList
-					items={launcherStore.loadedInstances}
+					items={favoriteInstances}
 					itemHeight={50}
 					itemHeightVar="--sidebar-compact-row-height"
 					keyFn={(i) => i.uuid}
@@ -368,6 +403,17 @@
 			title={t("sidebar.createInstance")}
 		>
 			<Icon name="nav:create" size={16} />
+		</button>
+		<button
+			type="button"
+			class="sc-tool-btn"
+			disabled={refreshing}
+			onclick={onrefreshpapi}
+			title={t("papiInstances.refresh")}
+		>
+			<span class="refresh-icon" class:spinning={refreshing}>
+				<Icon name="ui:refresh" size={16} />
+			</span>
 		</button>
 		<button
 			type="button"
@@ -672,6 +718,22 @@
 	.sc-tool-btn:hover {
 		background: var(--bg-item-active);
 		color: var(--text-primary);
+	}
+	.refresh-icon {
+		display: inline-flex;
+	}
+	.refresh-icon.spinning {
+		animation: papi-spin 0.8s linear infinite;
+	}
+	@keyframes papi-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.refresh-icon.spinning {
+			animation: none;
+		}
 	}
 
 	.sc-download-btn {

@@ -69,6 +69,10 @@ pub enum AppEvent {
         exit_code: Option<i32>,
         reason: Option<CompactString>,
     },
+    ContentWarnings {
+        id: CompactString,
+        warnings: Vec<String>,
+    },
 }
 
 pub fn init(app: AppHandle) {

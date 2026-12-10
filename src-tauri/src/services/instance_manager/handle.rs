@@ -1,4 +1,5 @@
 use crate::core::{AppEvent, InstanceError, emit};
+use crate::services::container::ContainerManifest;
 use crate::services::{InstOverrides, SettingsManager, image_pipeline};
 use compact_str::ToCompactString;
 use std::io;
@@ -9,10 +10,37 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
 use tracing::warn;
 
-use super::data::{InstanceData, InstanceDto};
+use super::data::{ContainerCard, ContainerCounts, InstanceData, InstanceDto};
 
 use super::manager::signal_kill;
 use super::status::{AtomicStatus, InstanceStatus};
+
+pub(crate) fn count_entries(dir: &Path, dirs_only: bool) -> usize {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    read.flatten()
+        .filter(|e| {
+            if dirs_only {
+                e.path().is_dir()
+            } else {
+                !e.file_type().map(|t| t.is_dir()).unwrap_or(false)
+            }
+        })
+        .count()
+}
+
+pub(crate) fn created_at_of(stored: u64, instance_dir: &Path) -> u64 {
+    if stored > 0 {
+        return stored;
+    }
+    std::fs::metadata(instance_dir.join("instance.cub"))
+        .ok()
+        .and_then(|m| m.created().or_else(|_| m.modified()).ok())
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
 
 fn is_asset_icon(icon: &str) -> bool {
     icon.starts_with("/images/")
@@ -229,6 +257,56 @@ impl InstanceHandle {
 
     pub async fn get_instance_dir(&self) -> PathBuf {
         self.data.read().await.get_instance_dir()
+    }
+
+    pub async fn get_game_dir(&self) -> PathBuf {
+        self.data.read().await.get_game_dir()
+    }
+
+    pub async fn get_description(&self) -> String {
+        self.data.read().await.description.clone()
+    }
+
+    pub async fn set_description(&self, description: String) {
+        let mut data = self.data.write().await;
+        data.description = description;
+        data.dirty = true;
+    }
+
+    pub async fn to_card(&self) -> ContainerCard {
+        use crate::services::container::{content_root, entry_broken};
+        let data = self.data.read().await;
+        let game_dir = data.get_game_dir();
+        let root = content_root();
+        ContainerCard {
+            id: self.uuid.clone(),
+            name: data.name.clone(),
+            version: data.version.clone(),
+            loader: std::borrow::Cow::Borrowed(data.get_loader()),
+            created_at: created_at_of(data.created_at, &data.get_instance_dir()),
+            description: data.description.clone(),
+            counts: ContainerCounts {
+                mods: count_entries(&game_dir.join("mods"), false),
+                worlds: count_entries(&game_dir.join("saves"), true),
+                resourcepacks: count_entries(&game_dir.join("resourcepacks"), false),
+                shaderpacks: count_entries(&game_dir.join("shaderpacks"), false),
+            },
+            broken: data
+                .content_manifest
+                .entries
+                .iter()
+                .any(|e| entry_broken(&root, &game_dir, &data.version, e)),
+        }
+    }
+
+    pub async fn get_content_manifest(&self) -> ContainerManifest {
+        self.data.read().await.content_manifest.clone()
+    }
+
+    pub async fn set_content_manifest(&self, manifest: ContainerManifest) {
+        let mut data = self.data.write().await;
+        data.content_manifest = manifest;
+        data.dirty = true;
     }
 
     pub async fn get_icon(&self) -> Option<Arc<str>> {

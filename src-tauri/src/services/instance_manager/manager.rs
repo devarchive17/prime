@@ -230,6 +230,31 @@ impl InstanceManager {
         dtos
     }
 
+    pub async fn get_container_cards(&self) -> Vec<super::data::ContainerCard> {
+        let handles = self.get_all_handles().await;
+        futures::future::join_all(handles.iter().map(|h| h.to_card())).await
+    }
+
+    pub async fn set_instance_description(
+        &self,
+        uuid: &str,
+        description: String,
+    ) -> Result<(), String> {
+        let handle = self
+            .get_handle(uuid)
+            .await
+            .ok_or_else(|| "Instancia no encontrada".to_string())?;
+        let files_guard = handle.try_lock_files()?;
+        if handle.is_busy() {
+            return Err("No se puede modificar una instancia mientras está en ejecución".into());
+        }
+        handle.set_description(description).await;
+        files_guard
+            .save_if_dirty()
+            .await
+            .map_err(|e| format!("Error al guardar la instancia: {}", e))
+    }
+
     pub async fn get_running_ids(&self) -> Vec<String> {
         self.instances
             .read()

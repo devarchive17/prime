@@ -14,6 +14,7 @@
 	import type { ModDownloadInfo } from "#lib/api/cubicApi.js";
 	import MarketFilterPanel from "#lib/components/market/MarketFilterPanel.svelte";
 	import MarketDependenciesModal from "#lib/components/market/MarketDependenciesModal.svelte";
+	import ContentDestinationModal from "#lib/components/market/ContentDestinationModal.svelte";
 	import MarketItem from "#lib/components/market/MarketItem.svelte";
 	import MarketDetail from "#lib/components/market/MarketDetail.svelte";
 	import MarketEmptyState from "#lib/components/market/MarketEmptyState.svelte";
@@ -104,10 +105,7 @@
 		}
 	}
 
-	async function confirmInstallMenu(
-		queue: ModDownloadInfo[],
-		force = false,
-	) {
+	async function confirmInstallMenu(queue: ModDownloadInfo[], force = false) {
 		const current = installMenu;
 		if (!current || current.downloading) return;
 		installMenu = { ...current, downloading: true, error: null };
@@ -350,6 +348,13 @@
 			{/if}
 		{/snippet}
 	</MarketLayout>
+
+	<ContentDestinationModal
+		open={market.destinationPromptOpen}
+		onchoose={(destination, remember) =>
+			market.chooseDestination(destination, remember)}
+		oncancel={() => market.cancelDestinationPrompt()}
+	/>
 
 	{#if installMenu}
 		<MarketDependenciesModal
