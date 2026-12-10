@@ -8,6 +8,12 @@ fn obsolete_content_download_destination_is_ignored_on_load() {
 }
 
 #[test]
+fn startup_mode_defaults_to_quick_menu_on_legacy_settings() {
+    let settings: SettingsManager = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.startup_mode.as_str(), "quickMenu");
+}
+
+#[test]
 fn changes_during_a_save_remain_dirty_and_are_saved_by_the_next_writer() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.cub");

@@ -78,6 +78,9 @@ fn default_jre_vendor() -> CompactString {
 fn default_download_provider() -> CompactString {
     CompactString::from("official")
 }
+fn default_startup_mode() -> CompactString {
+    CompactString::from("quickMenu")
+}
 fn default_user() -> Vec<MinecraftUser> {
     let vec = vec![MinecraftUser::cracked("Steve")];
     vec
@@ -205,6 +208,9 @@ pub struct SettingsManager {
     /// Favoritos mostrados en la barra lateral (uuids).
     #[serde(default)]
     pub favorite_instances: Vec<String>,
+    /// Modo de inicio: lastContainer | clean | lastTab | quickMenu.
+    #[serde(default = "default_startup_mode")]
+    pub startup_mode: CompactString,
     #[serde(skip)]
     pub dirty: bool,
     #[serde(skip)]
@@ -305,6 +311,7 @@ impl Default for SettingsManager {
             download_provider: default_download_provider(),
             instance_order: Vec::new(),
             favorite_instances: Vec::new(),
+            startup_mode: default_startup_mode(),
             dirty: true,
             revision: 0,
         }

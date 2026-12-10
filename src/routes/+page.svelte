@@ -49,6 +49,8 @@
 		type DownloadContentKind,
 	} from "#lib/utils/downloadTarget.js";
 	import Select from "#lib/components/layout/Select.svelte";
+	import QuickLaunchMenu from "#lib/components/instances/PapiInstances/QuickLaunchMenu.svelte";
+	import { resolveStartupView } from "#lib/utils/startupMode.js";
 	import {
 		applyInterfaceScale,
 		applyInterfaceDensity,
@@ -73,6 +75,7 @@
 	let pendingModpackName = $state<string | null>(null);
 	const selectedInstanceId = $derived(selectedInstance?.uuid);
 	const lastSelectedInstanceKey = "lastSelectedInstanceId";
+	const lastMainViewKey = "lastMainView";
 	let sidebarMode = $state<"normal" | "compact">("normal");
 	let transitioning = $state(false);
 	let quickMenuOpen = $state(false);
@@ -342,6 +345,23 @@
 				launcherStore.loadedInstances.find(
 					(instance) => instance.uuid === storedInstanceId,
 				) ?? null;
+			const plan = resolveStartupView(
+				launcherStore.settings.startup_mode,
+				localStorage.getItem(lastMainViewKey),
+				selectedInstance !== null,
+			);
+			if (!plan.keepSelection) selectedInstance = null;
+			if (plan.view === "clean") {
+				showPapiInstances = false;
+				showCleanHome = true;
+			} else if (plan.view === "profile") {
+				showProfileView = true;
+			} else if (plan.view === "instance") {
+				showPapiInstances = false;
+			} else if (plan.view === "download") {
+				showPapiInstances = false;
+				pickingDownloadInstance = true;
+			}
 		}
 		startupReady = true;
 
@@ -385,6 +405,24 @@
 		if (!logParams && selectedInstanceId) {
 			localStorage.setItem(lastSelectedInstanceKey, selectedInstanceId);
 		}
+	});
+
+	const mainSurface = $derived(
+		showProfileView
+			? "profile"
+			: showPapiInstances
+				? "containers"
+				: pickingDownloadInstance
+					? "download"
+					: showCleanHome
+						? "clean"
+						: selectedInstance
+							? "instance"
+							: "empty",
+	);
+	$effect(() => {
+		if (!logParams && startupReady)
+			localStorage.setItem(lastMainViewKey, mainSurface);
 	});
 
 	$effect(() => {
@@ -764,6 +802,14 @@
 				</div>
 			{:else if showCleanHome}
 				<!-- Pantalla limpia intencional tras cerrar Contenedores -->
+				{#if launcherStore.settings.startup_mode === "quickMenu"}
+					<QuickLaunchMenu
+						selected={selectedInstance}
+						onselect={(inst) => (selectedInstance = inst)}
+						ondownloadversions={() =>
+							(versionDownloaderOpen = true)}
+					/>
+				{/if}
 			{:else if selectedInstance}
 				<button
 					type="button"

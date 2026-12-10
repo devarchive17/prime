@@ -121,6 +121,8 @@ export interface Settings {
 	instance_order: string[];
 	/** Favoritos de la barra lateral (uuids). */
 	favorite_instances: string[];
+	/** Modo de inicio: último contenedor, limpio, última pestaña o menú rápido. */
+	startup_mode: "lastContainer" | "clean" | "lastTab" | "quickMenu";
 }
 
 export interface PendingContainerInstall {

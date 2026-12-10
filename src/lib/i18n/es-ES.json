@@ -311,6 +311,10 @@
 		"favoriteAdd": "Añadir {name} a favoritos",
 		"favoriteRemove": "Quitar {name} de favoritos"
 	},
+	"quickLaunch": {
+		"selectContainer": "Seleccionar contenedor",
+		"allContainers": "Todos los contenedores"
+	},
 	"languages": {
 		"es": "Español",
 		"en": "Inglés",
@@ -346,6 +350,28 @@
 			},
 			"fonts": {
 				"theme": "Del tema"
+			}
+		},
+		"startup": {
+			"title": "Inicio",
+			"mode": "Modo de inicio",
+			"modes": {
+				"lastContainer": {
+					"label": "Último contenedor seleccionado",
+					"hint": "Al abrir, muestra Contenedores con el último contenedor seleccionado abierto."
+				},
+				"clean": {
+					"label": "Limpio",
+					"hint": "Siempre inicia en el menú limpio, como al presionar la X en Contenedores."
+				},
+				"lastTab": {
+					"label": "Última pestaña explorada",
+					"hint": "Al abrir, vuelve a la última sección que estabas viendo."
+				},
+				"quickMenu": {
+					"label": "Menú rápido",
+					"hint": "Inicia en limpio con un acceso rápido abajo a la derecha para elegir contenedor y jugar."
+				}
 			}
 		},
 		"wallpaper": {

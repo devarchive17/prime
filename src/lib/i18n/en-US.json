@@ -311,6 +311,10 @@
 		"favoriteAdd": "Add {name} to favorites",
 		"favoriteRemove": "Remove {name} from favorites"
 	},
+	"quickLaunch": {
+		"selectContainer": "Select container",
+		"allContainers": "All containers"
+	},
 	"languages": {
 		"es": "Spanish",
 		"en": "English",
@@ -346,6 +350,28 @@
 			},
 			"fonts": {
 				"theme": "Theme"
+			}
+		},
+		"startup": {
+			"title": "Inicio",
+			"mode": "Start mode",
+			"modes": {
+				"lastContainer": {
+					"label": "Last selected container",
+					"hint": "On launch, shows Containers with the last selected container open."
+				},
+				"clean": {
+					"label": "Clean",
+					"hint": "Always starts on the clean menu, like pressing the X in Containers."
+				},
+				"lastTab": {
+					"label": "Last explored tab",
+					"hint": "On launch, returns to the last section you were viewing."
+				},
+				"quickMenu": {
+					"label": "Quick menu",
+					"hint": "Starts clean with a quick access at the bottom right to pick a container and play."
+				}
 			}
 		},
 		"wallpaper": {

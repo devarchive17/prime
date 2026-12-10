@@ -90,6 +90,7 @@ export const launcherStore = $state<LauncherState>({
 		download_provider: "official",
 		instance_order: [],
 		favorite_instances: [],
+		startup_mode: "quickMenu",
 	},
 });
 
