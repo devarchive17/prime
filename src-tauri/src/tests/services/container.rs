@@ -509,6 +509,27 @@ fn scan_available_dedups_by_sha1_and_flags_loose_files_as_legacy() {
     assert_eq!(legacy.instance_id.as_deref(), Some(UUID));
 }
 
+#[test]
+fn available_content_serializes_with_camel_case_keys_for_the_frontend() {
+    let item = store::AvailableContent {
+        id: "a".repeat(40),
+        file_name: "legacy.jar".into(),
+        kind: ContentKind::Mod,
+        size: 3,
+        origin: ContentOrigin::Instance,
+        instance_id: Some(UUID.into()),
+        instance_name: Some("Pack".into()),
+        legacy: true,
+        path: PathBuf::from("/tmp/legacy.jar"),
+    };
+    let json: serde_json::Value =
+        serde_json::to_value(&item).expect("available content must serialize");
+    assert_eq!(json["fileName"], "legacy.jar");
+    assert_eq!(json["instanceId"], UUID);
+    assert_eq!(json["instanceName"], "Pack");
+    assert!(json.get("file_name").is_none(), "{json}");
+}
+
 #[cfg(unix)]
 #[test]
 fn scan_available_ignores_instance_links_into_the_store() {

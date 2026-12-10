@@ -23,10 +23,9 @@ const entries = [
 ];
 
 test("filterEntries restricts to the kind and search text", () => {
-	expect(filterEntries(entries, "mod", "", "az").map((e) => e.fileName)).toEqual([
-		"Alpha.jar",
-		"beta.jar",
-	]);
+	expect(
+		filterEntries(entries, "mod", "", "az").map((e) => e.fileName),
+	).toEqual(["Alpha.jar", "beta.jar"]);
 	expect(
 		filterEntries(entries, "mod", "ALP", "az").map((e) => e.fileName),
 	).toEqual(["Alpha.jar"]);
@@ -86,7 +85,82 @@ test("filterAvailable restricts to the kind, searches and sorts by name", () => 
 		"Alpha.jar",
 		"zeta.jar",
 	]);
-	expect(filterAvailable(items, "mod", "zet").map((i) => i.fileName)).toEqual([
-		"zeta.jar",
+	expect(filterAvailable(items, "mod", "zet").map((i) => i.fileName)).toEqual(
+		["zeta.jar"],
+	);
+});
+
+// Datos tal como llegan al diálogo tras abrirlo: store, legacy propio
+// (adoptable) y legacy de otra instancia; el manifiesto ya trae una
+// entrada local. Nada de esto debe lanzar.
+test("dialog data flow handles store, legacy and local entries", () => {
+	const localId = "c".repeat(40);
+	const manifestEntries = [
+		{ ...entry("local.jar", "mod", 1, localId), linkKind: "local" },
+	];
+	const available = [
+		{
+			id: localId,
+			fileName: "local.jar",
+			kind: "mod",
+			size: 1,
+			origin: "instance",
+			instanceId: "inst-1",
+			instanceName: "Esta",
+			legacy: true,
+			path: "/game/mods/local.jar",
+		},
+		{
+			id: "d".repeat(40),
+			fileName: "suelto.jar",
+			kind: "mod",
+			size: 1,
+			origin: "instance",
+			instanceId: "inst-1",
+			instanceName: "Esta",
+			legacy: true,
+			path: "/game/mods/suelto.jar",
+		},
+		{
+			id: "e".repeat(40),
+			fileName: "del-store.jar",
+			kind: "mod",
+			size: 1,
+			origin: "store",
+			instanceId: null,
+			instanceName: null,
+			legacy: false,
+			path: "/store/del-store.jar",
+		},
+		{
+			id: "f".repeat(40),
+			fileName: "ajeno.jar",
+			kind: "mod",
+			size: 1,
+			origin: "instance",
+			instanceId: "inst-2",
+			instanceName: "Otra",
+			legacy: true,
+			path: "/otra/mods/ajeno.jar",
+		},
+	];
+	const rows = filterAvailable(available, "mod", "");
+	expect(rows.map((i) => i.fileName)).toEqual([
+		"ajeno.jar",
+		"del-store.jar",
+		"local.jar",
+		"suelto.jar",
 	]);
+	expect(
+		filterAvailable(available, "mod", "store").map((i) => i.fileName),
+	).toEqual(["del-store.jar"]);
+	// La fila local ya está en el manifiesto; la suelta propia es adoptable.
+	expect(isAlreadyAdded(rows[2], manifestEntries)).toBe(true);
+	const adoptable = rows.filter(
+		(i) =>
+			i.legacy &&
+			i.instanceId === "inst-1" &&
+			!isAlreadyAdded(i, manifestEntries),
+	);
+	expect(adoptable.map((i) => i.fileName)).toEqual(["suelto.jar"]);
 });

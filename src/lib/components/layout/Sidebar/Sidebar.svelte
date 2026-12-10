@@ -14,6 +14,7 @@
 		fetchAvatarSvg,
 		DEFAULT_AVATAR_SVG,
 	} from "#lib/state/avatarCache.svelte.js";
+	import type { DownloadContentKind } from "#lib/utils/downloadTarget.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import { t } from "#lib/i18n/index.js";
 	import Icon from "#lib/icons/Icon.svelte";
@@ -35,6 +36,8 @@
 		oncollapse?: () => void;
 		onselectinstance?: () => void;
 		onviewinstances?: () => void;
+		papiActive?: boolean;
+		ondownloadcontent?: (kind: DownloadContentKind) => void;
 		onrefreshpapi?: () => void;
 		refreshing?: boolean;
 	}
@@ -49,6 +52,8 @@
 		oncollapse,
 		onselectinstance,
 		onviewinstances,
+		papiActive = false,
+		ondownloadcontent,
 		onrefreshpapi,
 		refreshing = false,
 	}: Props = $props();
@@ -154,9 +159,12 @@
 			<span class="section-label">{t("sidebar.yourInstances")}</span>
 			<button
 				type="button"
-				class="tools-btn view-instances-btn"
+				class="view-instances-btn"
+				class:active={papiActive}
+				aria-current={papiActive || undefined}
 				onclick={onviewinstances}
 			>
+				<Icon name="instance:grid" size={16} />
 				{t("papiInstances.viewInstances")}
 			</button>
 			<div class="favorites-zone" data-favorites-zone>
@@ -221,6 +229,41 @@
 
 	<div class="sidebar-sections" data-part="sidebar-sections">
 		<DownloadQueue />
+
+		<div class="section-full">
+			<CollapsibleSection
+				title={t("sidebar.downloadContent")}
+				iconName="instance:box"
+				storageKey="sidebar-download-content"
+			>
+				<div class="tools-group">
+					<button
+						type="button"
+						class="tools-btn"
+						onclick={() => ondownloadcontent?.("market")}
+					>
+						<Icon name="instance:market" size={14} />
+						{t("instanceView.tabs.market")}
+					</button>
+					<button
+						type="button"
+						class="tools-btn"
+						onclick={() => ondownloadcontent?.("resources")}
+					>
+						<Icon name="ui:resources" size={14} />
+						{t("instanceView.tabs.resources")}
+					</button>
+					<button
+						type="button"
+						class="tools-btn"
+						onclick={() => ondownloadcontent?.("shaderpacks")}
+					>
+						<Icon name="ui:shaders" size={14} />
+						{t("instanceView.tabs.shaderpacks")}
+					</button>
+				</div>
+			</CollapsibleSection>
+		</div>
 
 		<div class="section-full">
 			<CollapsibleSection
@@ -371,7 +414,44 @@
 	}
 
 	.view-instances-btn {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 11px 8px;
 		margin-bottom: 10px;
+		background: var(--accent);
+		color: var(--accent-text);
+		border: 1px solid transparent;
+		border-radius: var(--border-radius-sm);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 800;
+		letter-spacing: 0.5px;
+		text-transform: uppercase;
+		cursor: pointer;
+		box-shadow: var(--play-button-shadow, var(--shadow-md));
+		transition:
+			background 0.12s ease,
+			transform 0.12s ease;
+	}
+	.view-instances-btn:hover {
+		background: var(--accent-hover);
+	}
+	.view-instances-btn:active {
+		background: color-mix(in srgb, var(--accent-hover) 86%, black);
+		transform: scale(0.98);
+	}
+	.view-instances-btn.active {
+		background: color-mix(in srgb, var(--accent) 80%, black);
+	}
+	.view-instances-btn.active:active {
+		background: color-mix(in srgb, var(--accent) 68%, black);
+	}
+	.view-instances-btn:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.favorites-zone {
 		flex: 1;

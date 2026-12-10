@@ -485,6 +485,7 @@ test("sin destino guardado pregunta, y recordar lo guarda sin volver a preguntar
 	expect(state.destinationPromptOpen).toBe(true);
 	expect(api.downloadMods).not.toHaveBeenCalled();
 	state.chooseDestination("local", true);
+	expect(state.destinationPromptOpen).toBe(false);
 	await pending;
 	expect(api.downloadMods).toHaveBeenCalledTimes(1);
 	expect(api.downloadMods.mock.calls[0][2]).toBe("local");
@@ -497,6 +498,29 @@ test("sin destino guardado pregunta, y recordar lo guarda sin volver a preguntar
 	expect(state.destinationPromptOpen).toBe(false);
 	expect(api.downloadMods).toHaveBeenCalledTimes(2);
 	expect(api.downloadMods.mock.calls[1][2]).toBe("local");
+});
+
+test("elegir otro contenedor descarga en ese contenedor", async () => {
+	launcherStoreMock.settings.content_download_destination = null;
+	disk = [];
+	await start();
+	const project = state.items[0];
+	const pending = state.confirmInstall(project, [
+		{
+			url: "https://example.test/mod.jar",
+			filename: "new.jar",
+			project_id: "shared",
+		},
+	]);
+	await Bun.sleep(20);
+	await settle();
+	expect(state.destinationPromptOpen).toBe(true);
+	state.chooseDestination("local", false, "other-instance");
+	await pending;
+	expect(api.downloadMods).toHaveBeenCalledTimes(1);
+	expect(api.downloadMods.mock.calls[0][0]).toBe("other-instance");
+	expect(api.downloadMods.mock.calls[0][2]).toBe("local");
+	expect(launcherStoreMock.settings.content_download_destination).toBeNull();
 });
 
 test("cancelar la elección de destino aborta la descarga", async () => {
@@ -520,7 +544,9 @@ test("cancelar la elección de destino aborta la descarga", async () => {
 		expect(state.destinationPromptOpen).toBe(true);
 		state.cancelDestinationPrompt();
 		const result = await pending;
-		expect(result).toBeInstanceOf(Error);
+		expect(result).toBeInstanceOf(DOMException);
+		expect(result.name).toBe("AbortError");
+		expect(state.destinationPromptOpen).toBe(false);
 		expect(api.downloadMods).not.toHaveBeenCalled();
 	} finally {
 		log.mockRestore();

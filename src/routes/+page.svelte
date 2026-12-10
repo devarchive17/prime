@@ -44,6 +44,11 @@
 	import { showSuccess, showError } from "#lib/state/state.svelte.js";
 	import { animDuration } from "#lib/utils/animations.js";
 	import {
+		resolveDownloadTarget,
+		type DownloadContentKind,
+	} from "#lib/utils/downloadTarget.js";
+	import Select from "#lib/components/layout/Select.svelte";
+	import {
 		applyInterfaceScale,
 		applyInterfaceDensity,
 		applyInterfaceFont,
@@ -152,6 +157,51 @@
 	const PapiInstancesView = $derived(papiPanel.component);
 	let papiRefreshTick = $state(0);
 	let papiRefreshing = $state(false);
+	let downloadSection = $state<DownloadContentKind | null>(null);
+	let downloadNonce = $state(0);
+	let pickingDownloadInstance = $state(false);
+	let downloadPickValue = $state("");
+
+	const downloadInstanceOptions = $derived(
+		launcherStore.loadedInstances.map((i) => ({
+			value: i.uuid,
+			label: i.name,
+			subtitle: `${i.version} · ${i.loader}`,
+		})),
+	);
+
+	function openDownloadContent(kind: DownloadContentKind) {
+		const target = resolveDownloadTarget(
+			selectedInstance?.uuid,
+			launcherStore.loadedInstances,
+		);
+		downloadSection = kind;
+		showProfileView = false;
+		showPapiInstances = false;
+		if (target.status === "selected") {
+			pickingDownloadInstance = false;
+			downloadNonce++;
+		} else {
+			pickingDownloadInstance = true;
+			downloadPickValue = "";
+		}
+	}
+
+	function pickDownloadInstance(id: string) {
+		const instance = launcherStore.loadedInstances.find(
+			(i) => i.uuid === id,
+		);
+		if (!instance) return;
+		selectedInstance = instance;
+		pickingDownloadInstance = false;
+		downloadNonce++;
+	}
+
+	function clearDownloadContent() {
+		downloadSection = null;
+		pickingDownloadInstance = false;
+		downloadPickValue = "";
+	}
 
 	const tutorialPanel = lazyComponent(
 		() => import("#lib/components/layout/welcome/welcome.svelte"),
@@ -555,13 +605,17 @@
 					}}
 					oncollapse={toggleSidebar}
 					onselectinstance={() => {
+						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
 					}}
 					onviewinstances={() => {
+						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
 					}}
+					papiActive={showPapiInstances && !showProfileView}
+					ondownloadcontent={openDownloadContent}
 					onrefreshpapi={() => papiRefreshTick++}
 					refreshing={papiRefreshing}
 				/>
@@ -579,9 +633,17 @@
 					}}
 					onexpand={toggleSidebar}
 					onselectinstance={() => {
+						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
 					}}
+					onviewinstances={() => {
+						clearDownloadContent();
+						showProfileView = false;
+						showPapiInstances = true;
+					}}
+					papiActive={showPapiInstances && !showProfileView}
+					ondownloadcontent={openDownloadContent}
 					onrefreshpapi={() => papiRefreshTick++}
 					refreshing={papiRefreshing}
 				/>
@@ -610,20 +672,63 @@
 							instanceEditorOpen = true;
 							editingInstance = inst;
 						}}
-						onopenfull={() => (showPapiInstances = false)}
+						onopenfull={() => {
+							clearDownloadContent();
+							showPapiInstances = false;
+						}}
 					/>
 				{:else}
 					<InstanceViewSkeleton />
 				{/if}
+			{:else if pickingDownloadInstance}
+				<div class="empty-state">
+					{#if launcherStore.instancesLoading && launcherStore.loadedInstances.length === 0}
+						<p role="status">{t("common.loading")}</p>
+					{:else if launcherStore.loadedInstances.length === 0}
+						<p>{t("sidebar.downloadContentEmpty")}</p>
+						<button
+							type="button"
+							class="download-create-btn"
+							onclick={openCreateInstance}
+						>
+							<Icon name="nav:create" size={14} />
+							{t("sidebar.createInstance")}
+						</button>
+					{:else}
+						<div class="download-picker">
+							<p>{t("sidebar.selectInstanceToDownload")}</p>
+							<Select
+								label={t("sidebar.yourInstances")}
+								bind:value={downloadPickValue}
+								options={downloadInstanceOptions}
+								placeholder={t(
+									"sidebar.selectInstanceToDownload",
+								)}
+								onchange={pickDownloadInstance}
+							/>
+						</div>
+					{/if}
+				</div>
 			{:else if selectedInstance}
 				<button
 					type="button"
 					class="back-btn"
-					onclick={() => (showPapiInstances = true)}
+					onclick={() => {
+						clearDownloadContent();
+						showPapiInstances = true;
+					}}
 				>
 					← {t("papiInstances.back")}
 				</button>
-				<InstanceView {selectedInstance} />
+				{#key `${selectedInstance.uuid}:${downloadNonce}`}
+					<InstanceView
+						{selectedInstance}
+						initialSection={downloadSection ?? "detalles"}
+						installingInName={downloadSection
+							? selectedInstance.name
+							: null}
+					/>
+				{/key}
 			{:else if !startupReady || launcherStore.instancesLoading}
 				<InstanceViewSkeleton />
 			{:else}
@@ -796,6 +901,32 @@
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
+	}
+
+	.download-picker {
+		width: min(420px, 90%);
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		text-align: center;
+	}
+
+	.download-create-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font: inherit;
+		font-size: 0.82rem;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-primary);
+		background: var(--bg-card);
+		padding: 8px 12px;
+		cursor: pointer;
+	}
+	.download-create-btn:hover {
+		background: var(--bg-item-active);
+		border-color: var(--accent-primary);
 	}
 
 	.empty-logo {

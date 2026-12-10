@@ -2,26 +2,44 @@
 	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import { t } from "#lib/i18n/index.js";
 	import type { ContentDestination } from "#lib/state/marketState.svelte.js";
+	import type { InstanceDto } from "#lib/types/types.js";
 
 	let {
 		open = $bindable(false),
+		instances,
+		currentInstanceId,
 		onchoose,
 		oncancel,
 	}: {
 		open: boolean;
-		onchoose: (destination: ContentDestination, remember: boolean) => void;
+		instances: InstanceDto[];
+		currentInstanceId: string;
+		onchoose: (
+			destination: ContentDestination,
+			remember: boolean,
+			instanceId: string,
+		) => void;
 		oncancel: () => void;
 	} = $props();
 
 	let remember = $state(false);
+	let expanded = $state(false);
 
 	$effect(() => {
-		if (open) remember = false;
+		if (open) {
+			remember = false;
+			expanded = false;
+		}
 	});
 
-	function pick(destination: ContentDestination) {
+	function pickLocal(instanceId: string) {
 		open = false;
-		onchoose(destination, remember);
+		onchoose("local", remember, instanceId);
+	}
+
+	function pickGlobal() {
+		open = false;
+		onchoose("global", remember, currentInstanceId);
 	}
 
 	function cancel() {
@@ -37,7 +55,12 @@
 	width="440px"
 >
 	<div class="options">
-		<button type="button" class="option" onclick={() => pick("local")}>
+		<button
+			type="button"
+			class="option"
+			aria-expanded={expanded}
+			onclick={() => (expanded = !expanded)}
+		>
 			<span class="option-title"
 				>{t("containerContent.destination.local")}</span
 			>
@@ -45,7 +68,33 @@
 				>{t("containerContent.destination.localHint")}</span
 			>
 		</button>
-		<button type="button" class="option" onclick={() => pick("global")}>
+		{#if expanded}
+			<div
+				class="instance-picker"
+				role="group"
+				aria-label={t("containerContent.destination.selectContainer")}
+			>
+				{#each instances as inst (inst.uuid)}
+					<button
+						type="button"
+						class="instance-row"
+						onclick={() => pickLocal(inst.uuid)}
+					>
+						<span class="instance-name" title={inst.name}
+							>{inst.name}</span
+						>
+						{#if inst.uuid === currentInstanceId}
+							<span class="current-badge"
+								>{t(
+									"containerContent.destination.current",
+								)}</span
+							>
+						{/if}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<button type="button" class="option" onclick={pickGlobal}>
 			<span class="option-title"
 				>{t("containerContent.destination.global")}</span
 			>
@@ -91,7 +140,8 @@
 		background: var(--bg-item-active);
 	}
 	.option:focus-visible,
-	.cancel-btn:focus-visible {
+	.cancel-btn:focus-visible,
+	.instance-row:focus-visible {
 		outline: 2px solid var(--accent-primary);
 		outline-offset: 2px;
 	}
@@ -102,6 +152,50 @@
 	.option-hint {
 		color: var(--text-secondary);
 		font-size: 0.8rem;
+	}
+	.instance-picker {
+		display: flex;
+		flex-direction: column;
+		max-height: 220px;
+		overflow-y: auto;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		background: var(--bg-card);
+	}
+	.instance-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 14px;
+		font: inherit;
+		font-size: 0.85rem;
+		text-align: left;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		background: transparent;
+		color: var(--text-primary);
+		cursor: pointer;
+	}
+	.instance-row:last-child {
+		border-bottom: none;
+	}
+	.instance-row:hover {
+		background: var(--bg-item-active);
+	}
+	.instance-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.current-badge {
+		color: var(--text-secondary);
+		border: 1px solid var(--border);
+		padding: 2px 7px;
+		border-radius: var(--border-radius-sm);
+		font-size: 0.7rem;
+		white-space: nowrap;
 	}
 	.remember {
 		display: flex;

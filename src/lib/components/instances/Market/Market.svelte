@@ -2,7 +2,7 @@
 	import { onDestroy } from "svelte";
 	import { fade } from "svelte/transition";
 	import { ask } from "@tauri-apps/plugin-dialog";
-	import { showErrorParsed } from "#lib/state/state.svelte.js";
+	import { launcherStore, showErrorParsed } from "#lib/state/state.svelte.js";
 	import { t } from "#lib/i18n/index.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import { createMarketState } from "#lib/state/marketState.svelte.js";
@@ -108,16 +108,29 @@
 	async function confirmInstallMenu(queue: ModDownloadInfo[], force = false) {
 		const current = installMenu;
 		if (!current || current.downloading) return;
-		installMenu = { ...current, downloading: true, error: null };
+		// El diálogo de descarga se cierra antes de que confirmInstall pueda
+		// abrir el de destino: dos ModalBase a la vez se bloquean (mismo
+		// z-index; el último en el DOM tapa y captura todo al primero).
+		installMenu = {
+			...current,
+			downloading: true,
+			error: null,
+			open: false,
+		};
 		try {
 			await market.confirmInstall(current.project, queue, force);
 			if (installMenu?.project.id === current.project.id)
 				installMenu = null;
 		} catch (error) {
 			if (installMenu?.project.id !== current.project.id) return;
+			if (error instanceof DOMException && error.name === "AbortError") {
+				installMenu = null;
+				return;
+			}
 			installMenu = {
 				...installMenu,
 				downloading: false,
+				open: true,
 				error: error instanceof Error ? error.message : String(error),
 			};
 		}
@@ -332,6 +345,7 @@
 					onInstallQueue={(queue, force) =>
 						market.confirmInstall(project, queue, force)}
 					localActionsDisabled={localBusy}
+					destinationPromptOpen={market.destinationPromptOpen}
 					localActionError={market.localOperationReport?.failures[0]
 						?.error}
 					onUninstall={() =>
@@ -351,8 +365,14 @@
 
 	<ContentDestinationModal
 		open={market.destinationPromptOpen}
-		onchoose={(destination, remember) =>
-			market.chooseDestination(destination, remember)}
+		instances={launcherStore.loadedInstances.some(
+			(i) => i.uuid === instance.uuid,
+		)
+			? launcherStore.loadedInstances
+			: [instance, ...launcherStore.loadedInstances]}
+		currentInstanceId={instance.uuid}
+		onchoose={(destination, remember, instanceId) =>
+			market.chooseDestination(destination, remember, instanceId)}
 		oncancel={() => market.cancelDestinationPrompt()}
 	/>
 

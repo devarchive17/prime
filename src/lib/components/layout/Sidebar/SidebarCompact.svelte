@@ -28,6 +28,7 @@
 		getOverallPct,
 		getStatusLabel,
 	} from "#lib/state/downloadQueueState.svelte.js";
+	import type { DownloadContentKind } from "#lib/utils/downloadTarget.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import { t } from "#lib/i18n/index.js";
 	import { onDestroy, tick, untrack } from "svelte";
@@ -49,6 +50,9 @@
 		onopenversiondownloader?: () => void;
 		onexpand?: () => void;
 		onselectinstance?: () => void;
+		onviewinstances?: () => void;
+		papiActive?: boolean;
+		ondownloadcontent?: (kind: DownloadContentKind) => void;
 		onrefreshpapi?: () => void;
 		refreshing?: boolean;
 	}
@@ -62,6 +66,9 @@
 		onopenversiondownloader,
 		onexpand,
 		onselectinstance,
+		onviewinstances,
+		papiActive = false,
+		ondownloadcontent,
 		onrefreshpapi,
 		refreshing = false,
 	}: Props = $props();
@@ -397,6 +404,40 @@
 	<div class="sc-tools">
 		<button
 			type="button"
+			class="sc-tool-btn sc-view-btn"
+			class:active={papiActive}
+			aria-current={papiActive || undefined}
+			onclick={onviewinstances}
+			title={t("papiInstances.viewInstances")}
+		>
+			<Icon name="instance:grid" size={16} />
+		</button>
+		<button
+			type="button"
+			class="sc-tool-btn"
+			onclick={() => ondownloadcontent?.("market")}
+			title={t("instanceView.tabs.market")}
+		>
+			<Icon name="instance:market" size={16} />
+		</button>
+		<button
+			type="button"
+			class="sc-tool-btn"
+			onclick={() => ondownloadcontent?.("resources")}
+			title={t("instanceView.tabs.resources")}
+		>
+			<Icon name="ui:resources" size={16} />
+		</button>
+		<button
+			type="button"
+			class="sc-tool-btn"
+			onclick={() => ondownloadcontent?.("shaderpacks")}
+			title={t("instanceView.tabs.shaderpacks")}
+		>
+			<Icon name="ui:shaders" size={16} />
+		</button>
+		<button
+			type="button"
 			class="sc-tool-btn"
 			onclick={onopencreateinstance}
 			data-tutorial="create-instance"
@@ -718,6 +759,40 @@
 	.sc-tool-btn:hover {
 		background: var(--bg-item-active);
 		color: var(--text-primary);
+	}
+
+	.sc-view-btn {
+		background: var(--accent);
+		color: var(--accent-text);
+		border-color: transparent;
+		box-shadow: var(--play-button-shadow, var(--shadow-md));
+		transition:
+			background 0.12s ease,
+			transform 0.12s ease;
+	}
+
+	.sc-view-btn:hover {
+		background: var(--accent-hover);
+		color: var(--accent-text);
+	}
+
+	.sc-view-btn:active {
+		background: color-mix(in srgb, var(--accent-hover) 86%, black);
+		color: var(--accent-text);
+		transform: scale(0.98);
+	}
+
+	.sc-view-btn.active {
+		background: color-mix(in srgb, var(--accent) 80%, black);
+	}
+
+	.sc-view-btn.active:active {
+		background: color-mix(in srgb, var(--accent) 68%, black);
+	}
+
+	.sc-view-btn:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.refresh-icon {
 		display: inline-flex;

@@ -264,13 +264,16 @@
 			"title": "Content warnings"
 		},
 		"adoptLocal": "Adopt as local",
+		"dialogError": "Could not open the content dialog.",
 		"destination": {
-			"title": "Where to download?",
-			"local": "Only in this container",
-			"localHint": "The file stays in this papi instance and is not shared.",
+			"title": "Download destination",
+			"local": "Download directly into a container",
+			"localHint": "The file stays in the chosen papi instance folder and is not shared.",
 			"global": "Global (shared)",
-			"globalHint": "It is published to the store and can be reused in other papi instances.",
-			"remember": "Remember my choice"
+			"globalHint": "It is published to the shared global folder and can be reused in other papi instances.",
+			"remember": "Remember my choice",
+			"selectContainer": "Target container",
+			"current": "current"
 		}
 	},
 	"papiInstances": {
@@ -727,6 +730,10 @@
 			"deleteBtn": "Delete"
 		},
 		"downloadVersions": "Download Versions",
+		"downloadContent": "Download content",
+		"installingIn": "Installing into: {name}",
+		"selectInstanceToDownload": "Choose an instance to download content to",
+		"downloadContentEmpty": "Create an instance from Tools > Create Instance to download content.",
 		"collapse": "Collapse sidebar",
 		"expand": "Expand sidebar",
 		"export": "Export",
@@ -972,8 +979,8 @@
 		"tabs": {
 			"details": "Details",
 			"mods": "Mods",
-			"market": "Market",
-			"resources": "Resources",
+			"market": "Mods",
+			"resources": "Resource packs",
 			"screenshots": "Screenshots",
 			"logs": "Logs",
 			"shaderpacks": "Shader Packs",

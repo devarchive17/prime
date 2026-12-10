@@ -5,6 +5,7 @@
 	import { t } from "#lib/i18n/index.js";
 	import { launcherStore, showError } from "#lib/state/state.svelte.js";
 	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
+	import { untrack } from "svelte";
 	import { fade } from "svelte/transition";
 	import { killInst } from "#lib/api/launcherService.js";
 	import ContentWarningsModal from "./ContentWarningsModal.svelte";
@@ -15,9 +16,7 @@
 	} from "#lib/state/downloadQueueState.svelte.js";
 	import InstanceHeader from "./InstanceHeader.svelte";
 	import InstanceModpack from "./InstanceModpack.svelte";
-	import ResourcesIcon from "#lib/icons/ResourcesIcon.svelte";
 	import ImageIcon from "#lib/icons/ImageIcon.svelte";
-	import ShadersIcon from "#lib/icons/ShadersIcon.svelte";
 	import ChevronRightIcon from "#lib/icons/ChevronRightIcon.svelte";
 	import WorldIcon from "#lib/icons/WorldIcon.svelte";
 	import Icon from "#lib/icons/Icon.svelte";
@@ -25,7 +24,15 @@
 	import PanelSkeleton from "#lib/components/ui/PanelSkeleton.svelte";
 	import MarketCatalogSkeleton from "#lib/components/market/MarketCatalogSkeleton.svelte";
 
-	let { selectedInstance }: { selectedInstance: InstanceDto } = $props();
+	let {
+		selectedInstance,
+		initialSection = "detalles",
+		installingInName = null,
+	}: {
+		selectedInstance: InstanceDto;
+		initialSection?: string;
+		installingInName?: string | null;
+	} = $props();
 	// The store entry is the live copy; the prop can be a snapshot taken before
 	// a launch (stale status, playtime and icon).
 	const instance = $derived(
@@ -33,7 +40,7 @@
 			(i) => i.uuid === selectedInstance.uuid,
 		) ?? selectedInstance,
 	);
-	let activeSection = $state("detalles");
+	let activeSection = $state(untrack(() => initialSection));
 	let tabContentEl: HTMLDivElement | undefined = $state();
 
 	$effect.pre(() => {
@@ -194,60 +201,6 @@
 						>
 					</span>
 					<div class="nav-items">
-						{#if supportsMods}
-							<button
-								type="button"
-								class="nav-item priority"
-								onclick={() => (activeSection = "market")}
-							>
-								<span class="nav-icon"
-									><Icon
-										name="instance:market"
-										fallbackName="instance:grid"
-										size={18}
-									/></span
-								>
-								<span class="nav-label"
-									>{t("instanceView.tabs.market")}</span
-								>
-								<span class="nav-chevron"
-									><ChevronRightIcon size={14} /></span
-								>
-							</button>
-						{/if}
-						<button
-							type="button"
-							class="nav-item priority"
-							onclick={() => (activeSection = "resources")}
-						>
-							<span class="nav-icon"
-								><ResourcesIcon size={18} /></span
-							>
-							<span class="nav-label"
-								>{t("instanceView.tabs.resources")}</span
-							>
-							<span class="nav-chevron"
-								><ChevronRightIcon size={14} /></span
-							>
-						</button>
-						{#if supportsShaders}
-							<button
-								type="button"
-								class="nav-item secondary"
-								onclick={() => (activeSection = "shaderpacks")}
-							>
-								<span class="nav-icon"
-									><ShadersIcon size={18} /></span
-								>
-								<span class="nav-label"
-									>{t("instanceView.tabs.shaderpacks")}</span
-								>
-								<span class="nav-chevron"
-									><ChevronRightIcon size={14} /></span
-								>
-							</button>
-						{/if}
-						<div class="nav-divider" role="separator"></div>
 						<button
 							type="button"
 							class="nav-item"
@@ -316,6 +269,13 @@
 		{:else}
 			<div class="subview-section" in:fade={{ duration: 400 }}>
 				{#if marketContentType}
+					{#if installingInName}
+						<p class="installing-in" role="status">
+							{t("sidebar.installingIn", {
+								name: installingInName,
+							})}
+						</p>
+					{/if}
 					{#key `${instance.uuid}:${marketContentType}`}
 						{#if Market}
 							<Market
@@ -408,6 +368,12 @@
 		position: relative;
 	}
 
+	.installing-in {
+		margin: 0 0 12px;
+		font-size: 0.82rem;
+		color: var(--text-secondary);
+	}
+
 	.tab-content.gallery {
 		display: flex;
 		flex-direction: column;
@@ -491,12 +457,6 @@
 			color 0.12s ease;
 		text-align: left;
 		width: 100%;
-	}
-
-	.nav-divider {
-		height: 1px;
-		margin: 6px 14px;
-		background: var(--border);
 	}
 
 	.nav-item:focus-visible {

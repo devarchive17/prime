@@ -49,15 +49,13 @@
 			queue: ModDownloadInfo[],
 			force?: boolean,
 		) => Promise<void>;
-		onOpenProject?: (
-			source: DependencySource,
-			projectId: string,
-		) => void;
+		onOpenProject?: (source: DependencySource, projectId: string) => void;
 		onUninstall: () => void;
 		onToggleEnabled: () => void;
 		onClose: () => void;
 		localActionsDisabled?: boolean;
 		localActionError?: string;
+		destinationPromptOpen?: boolean;
 	}
 
 	let {
@@ -78,6 +76,7 @@
 		onClose,
 		localActionsDisabled = false,
 		localActionError,
+		destinationPromptOpen = false,
 	}: Props = $props();
 
 	let installing = $state(false);
@@ -338,6 +337,10 @@
 			releaseDependencies();
 		} catch (e) {
 			if (disposed) return;
+			if (e instanceof DOMException && e.name === "AbortError") {
+				handleCancelInstall();
+				return;
+			}
 			actionError = String(e ?? "Install failed");
 			modalError = String(e ?? "Install failed");
 		} finally {
@@ -634,7 +637,9 @@
 									disabled={installing}
 									onclick={handleDownloadAnyway}
 								>
-									{t("market.detail.dependencies.downloadAnyway")}
+									{t(
+										"market.detail.dependencies.downloadAnyway",
+									)}
 								</button>
 							{/if}
 						</div>
@@ -698,25 +703,27 @@
 	</div>
 </div>
 
-<MarketDependenciesModal
-	bind:open={modalOpen}
-	projectTitle={project.title}
-	replacing={canManageVersions}
-	tree={depTree}
-	conflicts={depConflicts}
-	{installedProjectIds}
-	resolving={resolvingDeps}
-	downloading={installing}
-	error={modalError}
-	onConfirm={handleConfirmInstall}
-	onForce={(queue) => handleConfirmInstall(queue, true)}
-	onOpenDependency={(dep) => {
-		handleCancelInstall();
-		onOpenProject?.(dep.source, dep.project_id);
-	}}
-	onCancel={handleCancelInstall}
-	onclose={handleCancelInstall}
-/>
+{#if !destinationPromptOpen}
+	<MarketDependenciesModal
+		bind:open={modalOpen}
+		projectTitle={project.title}
+		replacing={canManageVersions}
+		tree={depTree}
+		conflicts={depConflicts}
+		{installedProjectIds}
+		resolving={resolvingDeps}
+		downloading={installing}
+		error={modalError}
+		onConfirm={handleConfirmInstall}
+		onForce={(queue) => handleConfirmInstall(queue, true)}
+		onOpenDependency={(dep) => {
+			handleCancelInstall();
+			onOpenProject?.(dep.source, dep.project_id);
+		}}
+		onCancel={handleCancelInstall}
+		onclose={handleCancelInstall}
+	/>
+{/if}
 
 <style>
 	.version-management {

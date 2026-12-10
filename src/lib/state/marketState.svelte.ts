@@ -124,6 +124,10 @@ const CURSEFORGE_CLASS_IDS: Record<ContentType, number> = {
 };
 
 export type ContentDestination = "local" | "global";
+export interface ContentDestinationChoice {
+	destination: ContentDestination;
+	instanceId: string;
+}
 
 export interface MarketFilters {
 	source: MarketSource;
@@ -223,7 +227,7 @@ export function createMarketState(
 	let quickInstallController: AbortController | undefined;
 	let destinationPromptOpen = $state(false);
 	let destinationResolver:
-		((destination: ContentDestination | null) => void) | null = null;
+		((choice: ContentDestinationChoice | null) => void) | null = null;
 	let installPreviewController: AbortController | undefined;
 	let localOperationReport = $state<LocalOperationReport | null>(null);
 	let selectedId = $state<string | null>(null);
@@ -1142,10 +1146,14 @@ export function createMarketState(
 
 	// Sin destino guardado se pregunta una vez por descarga; el modal lo
 	// resuelve con choose/cancelDestinationPrompt.
-	function askDestination(): Promise<ContentDestination | null> {
+	function askDestination(): Promise<ContentDestinationChoice | null> {
+		if (disposed) return Promise.resolve(null);
 		const saved = launcherStore.settings.content_download_destination;
 		if (saved === "local" || saved === "global")
-			return Promise.resolve(saved);
+			return Promise.resolve({
+				destination: saved,
+				instanceId: instance.uuid,
+			});
 		if (destinationResolver) return Promise.resolve(null);
 		destinationPromptOpen = true;
 		return new Promise((resolve) => {
@@ -1153,22 +1161,23 @@ export function createMarketState(
 		});
 	}
 
-	function settleDestinationPrompt(destination: ContentDestination | null) {
+	function settleDestinationPrompt(choice: ContentDestinationChoice | null) {
 		destinationPromptOpen = false;
 		const resolve = destinationResolver;
 		destinationResolver = null;
-		resolve?.(destination);
+		resolve?.(choice);
 	}
 
 	function chooseDestination(
 		destination: ContentDestination,
 		remember: boolean,
+		instanceId: string = instance.uuid,
 	) {
 		if (remember) {
 			launcherStore.settings.content_download_destination = destination;
 			void saveSettings();
 		}
-		settleDestinationPrompt(destination);
+		settleDestinationPrompt({ destination, instanceId });
 	}
 
 	function cancelDestinationPrompt() {
@@ -1390,10 +1399,14 @@ export function createMarketState(
 				}
 				quickInstallState = { key, status: "installing", error: null };
 				if (queue.length) {
-					const destination = await askDestination();
+					const choice = await askDestination();
 					if (abandoned()) return;
-					if (!destination) throw new Error(t("common.cancel"));
-					await downloadFn(id, queue, destination);
+					if (!choice) return;
+					await downloadFn(
+						choice.instanceId,
+						queue,
+						choice.destination,
+					);
 				}
 				if (!abandoned()) await scanLocalItems(true);
 			} catch (cause) {
@@ -1685,10 +1698,14 @@ export function createMarketState(
 		}
 
 		try {
-			const destination = await askDestination();
+			const choice = await askDestination();
 			if (disposed) return;
-			if (!destination) throw new Error(t("common.cancel"));
-			await downloadFn(instance.uuid, queue, destination);
+			if (!choice)
+				throw new DOMException(
+					"Download destination cancelled",
+					"AbortError",
+				);
+			await downloadFn(choice.instanceId, queue, choice.destination);
 			if (disposed) return;
 			await scanLocalItems(true);
 			if (disposed) return;

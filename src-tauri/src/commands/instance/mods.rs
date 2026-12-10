@@ -176,7 +176,7 @@ pub async fn toggle_instance_mod(id: String, filename: String, enable: bool) -> 
     validate_filename(&filename)?;
 
     let instance_dir = handle.get_instance_dir().await;
-    let mods_dir = instance_dir.join("mods");
+    let game_dir = handle.get_game_dir().await;
     let counterpart = filename
         .strip_suffix(".disabled")
         .map(str::to_string)
@@ -189,33 +189,33 @@ pub async fn toggle_instance_mod(id: String, filename: String, enable: bool) -> 
         ],
     )
     .await?;
-    let file_path = mods_dir.join(&filename);
+    rename_mod_file(&game_dir, &filename, enable)
+}
 
+/// Renombra el archivo en `<game_dir>/mods` agregando/quitando `.disabled`.
+/// El game_dir resuelto manda: con gameDir propio el mod vive ahí, no en
+/// la carpeta de la instancia.
+fn rename_mod_file(game_dir: &Path, filename: &str, enable: bool) -> Result<(), String> {
+    let mods_dir = game_dir.join("mods");
+    let file_path = mods_dir.join(filename);
     if !file_path.exists() {
-        error!("Mod '{}' no encontrado en instancia {}", filename, id);
         return Err(InstanceError::ModNotFound.to_string());
     }
 
     let is_currently_disabled = filename.ends_with(".disabled");
-
     if enable && is_currently_disabled {
         let new_filename = filename
             .strip_suffix(".disabled")
             .ok_or_else(|| InstanceError::FilenameParse.to_string())?;
         let new_path = mods_dir.join(new_filename);
-        tokio::fs::rename(file_path, new_path)
-            .await
-            .map_err(|e| e.to_string())?;
-        info!("Mod '{}' habilitado en instancia {}", new_filename, id);
+        std::fs::rename(&file_path, &new_path).map_err(|e| e.to_string())?;
+        info!("Mod '{}' habilitado en {:?}", new_filename, game_dir);
     } else if !enable && !is_currently_disabled {
         let new_filename = format!("{}.disabled", filename);
-        let new_path = mods_dir.join(new_filename);
-        tokio::fs::rename(file_path, new_path)
-            .await
-            .map_err(|e| e.to_string())?;
-        info!("Mod '{}' deshabilitado en instancia {}", filename, id);
+        let new_path = mods_dir.join(&new_filename);
+        std::fs::rename(&file_path, &new_path).map_err(|e| e.to_string())?;
+        info!("Mod '{}' deshabilitado en {:?}", filename, game_dir);
     }
-
     Ok(())
 }
 
@@ -696,3 +696,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
 
     annotate_pack_inventory(&instance_dir, "shaderpacks", minimal).await
 }
+
+#[cfg(test)]
+#[path = "../../tests/commands/instance/mods.rs"]
+mod tests;

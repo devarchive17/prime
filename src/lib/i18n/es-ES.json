@@ -264,13 +264,16 @@
 			"title": "Advertencias de contenido"
 		},
 		"adoptLocal": "Adoptar como local",
+		"dialogError": "No se pudo abrir el diálogo de contenido.",
 		"destination": {
-			"title": "¿Dónde descargar?",
-			"local": "Solo en este contenedor",
-			"localHint": "El archivo queda en esta papi instancia y no se comparte.",
+			"title": "Destino de la descarga",
+			"local": "Descargar directamente en un contenedor",
+			"localHint": "El archivo queda en la carpeta de la papi instancia elegida y no se comparte.",
 			"global": "Global (compartido)",
-			"globalHint": "Se publica en el store y puede reutilizarse en otras papi instancias.",
-			"remember": "Recordar mi elección"
+			"globalHint": "Se publica en la carpeta global compartida y puede reutilizarse en otras papi instancias.",
+			"remember": "Recordar mi elección",
+			"selectContainer": "Contenedor destino",
+			"current": "actual"
 		}
 	},
 	"papiInstances": {
@@ -727,6 +730,10 @@
 			"deleteBtn": "Eliminar"
 		},
 		"downloadVersions": "Descargar Versiones",
+		"downloadContent": "Descargar contenido",
+		"installingIn": "Instalando en: {name}",
+		"selectInstanceToDownload": "Elige una instancia para descargar contenido",
+		"downloadContentEmpty": "Crea una instancia desde Herramientas > Crear Instancia para descargar contenido.",
 		"collapse": "Colapsar barra lateral",
 		"expand": "Expandir barra lateral",
 		"export": "Exportar",
@@ -972,8 +979,8 @@
 		"tabs": {
 			"details": "Detalles",
 			"mods": "Mods",
-			"market": "Market",
-			"resources": "Recursos",
+			"market": "Mods",
+			"resources": "Paquetes de recursos",
 			"screenshots": "Capturas",
 			"logs": "Logs",
 			"shaderpacks": "Shader Packs",

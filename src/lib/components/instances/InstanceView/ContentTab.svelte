@@ -329,15 +329,30 @@
 	{/if}
 </section>
 
-<AddContentDialog
-	bind:open={addOpen}
-	instanceId={instance.uuid}
-	{entries}
-	onadded={async () => {
-		await load();
-		onchanged?.();
+<svelte:boundary
+	onerror={(e) => {
+		console.error("AddContentDialog failed to mount", e);
 	}}
-/>
+>
+	<AddContentDialog
+		bind:open={addOpen}
+		instanceId={instance.uuid}
+		{entries}
+		onadded={async () => {
+			await load();
+			onchanged?.();
+		}}
+	/>
+	{#snippet failed(error: unknown, reset: () => void)}
+		<p class="error" role="alert">
+			{t("containerContent.dialogError")}
+			{error instanceof Error ? error.message : String(error)}
+			<button type="button" class="retry-btn" onclick={reset}>
+				{t("common.retry")}
+			</button>
+		</p>
+	{/snippet}
+</svelte:boundary>
 
 <style>
 	.content-tab {
@@ -517,5 +532,10 @@
 		color: var(--error, #ef6464);
 		font-size: 0.82rem;
 		overflow-wrap: anywhere;
+	}
+	.retry-btn {
+		margin-left: 8px;
+		padding: 4px 10px;
+		font-size: 0.75rem;
 	}
 </style>

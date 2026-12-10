@@ -530,6 +530,7 @@ pub struct InstanceScan {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AvailableContent {
     pub id: String,
     pub file_name: String,
