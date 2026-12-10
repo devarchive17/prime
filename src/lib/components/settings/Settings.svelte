@@ -567,50 +567,6 @@
 				</CollapsibleSection>
 
 				<CollapsibleSection
-					title={t("settings.minecraft.contentDestinationTitle")}
-					iconName="ui:download"
-					storageKey="section_content_destination"
-				>
-					<Select
-						id="content-destination"
-						compact
-						label={t("settings.minecraft.contentDestinationLabel")}
-						value={launcherStore.settings
-							.content_download_destination ?? ""}
-						options={[
-							{
-								value: "",
-								label: t(
-									"settings.minecraft.contentDestinationAsk",
-								),
-								subtitle: t(
-									"settings.minecraft.contentDestinationAskHint",
-								),
-							},
-							{
-								value: "local",
-								label: t("containerContent.destination.local"),
-								subtitle: t(
-									"containerContent.destination.localHint",
-								),
-							},
-							{
-								value: "global",
-								label: t("containerContent.destination.global"),
-								subtitle: t(
-									"containerContent.destination.globalHint",
-								),
-							},
-						]}
-						onchange={(value) => {
-							launcherStore.settings.content_download_destination =
-								value || null;
-							handleSave();
-						}}
-					/>
-				</CollapsibleSection>
-
-				<CollapsibleSection
 					title={t("settings.minecraft.consoleTitle")}
 					iconName="instance:terminal"
 					storageKey="section_console"

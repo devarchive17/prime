@@ -10,7 +10,7 @@ use crate::core::errors::{DownloadError, FsError, InstanceError};
 use crate::core::validate_filename;
 use crate::services::InstanceManager;
 use crate::services::compute_file_sha1;
-use crate::services::container::{ContainerManager, ContentKind, Linker};
+use crate::services::container::ContentKind;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModDownloadInfo {
@@ -48,30 +48,13 @@ fn download_source(download: &ModDownloadInfo) -> crate::services::ModSource {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Destination {
-    Local,
-    Global,
-}
-
-fn parse_destination(destination: Option<String>) -> Result<Option<Destination>, String> {
-    match destination.as_deref() {
-        None => Ok(None),
-        Some("local") => Ok(Some(Destination::Local)),
-        Some("global") => Ok(Some(Destination::Global)),
-        Some(other) => Err(format!("Destino de descarga inválido: {other}")),
-    }
-}
-
-/// Tras descargar al gameDir, suma cada archivo al manifiesto: blob+enlace
-/// si es global, entrada local si es local. Las dependencias van en el
-/// mismo lote, así que siguen la misma elección.
-async fn register_downloaded(
-    handle: &crate::services::InstanceHandle,
-    guard: &crate::services::InstanceFilesGuard,
+/// Publica cada archivo recién descargado en el store global (verificado
+/// por sha1, sin reescribir si ya existe) y retira la copia temporal del
+/// gameDir. No enlaza a ningún contenedor ni toca manifiestos; las
+/// dependencias van en el mismo lote y siguen el mismo camino.
+async fn publish_downloaded(
     game_dir: &std::path::Path,
     version: &str,
-    destination: Destination,
     kind: ContentKind,
     downloads: &[ModDownloadInfo],
 ) -> Result<(), String> {
@@ -79,8 +62,7 @@ async fn register_downloaded(
     let game_dir = game_dir.to_path_buf();
     let version = version.to_string();
     let filenames: Vec<String> = downloads.iter().map(|d| d.filename.clone()).collect();
-    let entries = tokio::task::spawn_blocking(move || {
-        let mut out = Vec::new();
+    tokio::task::spawn_blocking(move || {
         for filename in &filenames {
             let dir = crate::services::pack_dir::physical_pack_dir(
                 &version,
@@ -89,26 +71,15 @@ async fn register_downloaded(
             if !game_dir.join(dir).join(filename).is_file() {
                 continue;
             }
-            let entry = match destination {
-                Destination::Local => {
-                    crate::services::container::register_local(&game_dir, &version, kind, filename)
-                }
-                Destination::Global => crate::services::container::register_global(
-                    &game_dir,
-                    &version,
-                    &root,
-                    kind,
-                    filename,
-                    Linker::default(),
-                ),
-            }?;
-            out.push(entry);
+            crate::services::container::publish_download(
+                &game_dir, &version, &root, kind, filename,
+            )?;
         }
-        Ok::<_, String>(out)
+        Ok::<_, String>(())
     })
     .await
-    .map_err(|e| format!("La tarea de registro falló: {e}"))??;
-    ContainerManager::register_entries(handle, guard, entries).await
+    .map_err(|e| format!("La tarea de publicación falló: {e}"))??;
+    Ok(())
 }
 
 // Validate the entire batch before creating directories, preparing Aqua or
@@ -129,13 +100,9 @@ async fn ensure_downloads_mutable(
 }
 
 #[tauri::command]
-pub async fn download_mods(
-    instance_id: String,
-    mods: Vec<ModDownloadInfo>,
-    destination: Option<String>,
-) -> Result<(), String> {
+pub async fn download_mods(instance_id: String, mods: Vec<ModDownloadInfo>) -> Result<(), String> {
     // Aqua's workers outlive their awaiting caller; keep the instance lease alive too.
-    tokio::spawn(download_mods_inner(instance_id, mods, destination))
+    tokio::spawn(download_mods_inner(instance_id, mods))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -143,24 +110,20 @@ pub async fn download_mods(
 async fn download_mods_inner(
     instance_id: String,
     mods: Vec<ModDownloadInfo>,
-    destination: Option<String>,
 ) -> Result<(), String> {
     let manager = InstanceManager::get();
     let handle = manager
         .get_handle(&instance_id)
         .await
         .ok_or_else(|| InstanceError::NotFound.to_string())?;
-    let files_guard = handle.try_lock_files()?;
+    let _files_guard = handle.try_lock_files()?;
     if handle.is_busy() {
         return Err(InstanceError::Busy.to_string());
     }
-    let destination = parse_destination(destination)?;
-    let instance_dir = handle.get_instance_dir().await;
     let version = handle.get_version().await;
-    let root_dir = match destination {
-        Some(_) => handle.get_game_dir().await,
-        None => instance_dir.clone(),
-    };
+    // El gameDir actúa solo como staging: el archivo se publica en el store
+    // global y la copia temporal se retira (sin enlazar a este contenedor).
+    let root_dir = handle.get_game_dir().await;
     let mods_dir = root_dir.join("mods");
     ensure_downloads_mutable(&root_dir, "mods", &mods).await?;
 
@@ -271,18 +234,7 @@ async fn download_mods_inner(
 
     let _ = repo.flush();
 
-    if let Some(destination) = destination {
-        register_downloaded(
-            &handle,
-            &files_guard,
-            &root_dir,
-            &version,
-            destination,
-            ContentKind::Mod,
-            &mods,
-        )
-        .await?;
-    }
+    publish_downloaded(&root_dir, &version, ContentKind::Mod, &mods).await?;
 
     info!("{} mods descargados y cacheados en {:?}", count, mods_dir);
     Ok(())
@@ -292,38 +244,29 @@ async fn download_mods_inner(
 pub async fn download_resourcepacks(
     instance_id: String,
     packs: Vec<ModDownloadInfo>,
-    destination: Option<String>,
 ) -> Result<(), String> {
-    tokio::spawn(download_resourcepacks_inner(
-        instance_id,
-        packs,
-        destination,
-    ))
-    .await
-    .map_err(|e| e.to_string())?
+    tokio::spawn(download_resourcepacks_inner(instance_id, packs))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 async fn download_resourcepacks_inner(
     instance_id: String,
     packs: Vec<ModDownloadInfo>,
-    destination: Option<String>,
 ) -> Result<(), String> {
     let manager = InstanceManager::get();
     let handle = manager
         .get_handle(&instance_id)
         .await
         .ok_or_else(|| InstanceError::NotFound.to_string())?;
-    let files_guard = handle.try_lock_files()?;
+    let _files_guard = handle.try_lock_files()?;
     if handle.is_busy() {
         return Err(InstanceError::Busy.to_string());
     }
-    let destination = parse_destination(destination)?;
-    let instance_dir = handle.get_instance_dir().await;
     let version = handle.get_version().await;
-    let root_dir = match destination {
-        Some(_) => handle.get_game_dir().await,
-        None => instance_dir.clone(),
-    };
+    // El gameDir actúa solo como staging: el archivo se publica en el store
+    // global y la copia temporal se retira (sin enlazar a este contenedor).
+    let root_dir = handle.get_game_dir().await;
     crate::services::pack_dir::migrate_legacy_packs(&root_dir, &version).await?;
     let pack_dir = crate::services::pack_dir::physical_pack_dir(&version, "resourcepacks");
     let rp_dir = root_dir.join(pack_dir);
@@ -382,18 +325,7 @@ async fn download_resourcepacks_inner(
             );
         }
     }
-    if let Some(destination) = destination {
-        register_downloaded(
-            &handle,
-            &files_guard,
-            &root_dir,
-            &version,
-            destination,
-            ContentKind::ResourcePack,
-            &packs,
-        )
-        .await?;
-    }
+    publish_downloaded(&root_dir, &version, ContentKind::ResourcePack, &packs).await?;
 
     info!(
         "{} resourcepacks descargados correctamente en {:?}",
@@ -406,9 +338,8 @@ async fn download_resourcepacks_inner(
 pub async fn download_shaderpacks(
     instance_id: String,
     packs: Vec<ModDownloadInfo>,
-    destination: Option<String>,
 ) -> Result<(), String> {
-    tokio::spawn(download_shaderpacks_inner(instance_id, packs, destination))
+    tokio::spawn(download_shaderpacks_inner(instance_id, packs))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -416,24 +347,20 @@ pub async fn download_shaderpacks(
 async fn download_shaderpacks_inner(
     instance_id: String,
     packs: Vec<ModDownloadInfo>,
-    destination: Option<String>,
 ) -> Result<(), String> {
     let manager = InstanceManager::get();
     let handle = manager
         .get_handle(&instance_id)
         .await
         .ok_or_else(|| InstanceError::NotFound.to_string())?;
-    let files_guard = handle.try_lock_files()?;
+    let _files_guard = handle.try_lock_files()?;
     if handle.is_busy() {
         return Err(InstanceError::Busy.to_string());
     }
-    let destination = parse_destination(destination)?;
-    let instance_dir = handle.get_instance_dir().await;
     let version = handle.get_version().await;
-    let root_dir = match destination {
-        Some(_) => handle.get_game_dir().await,
-        None => instance_dir.clone(),
-    };
+    // El gameDir actúa solo como staging: el archivo se publica en el store
+    // global y la copia temporal se retira (sin enlazar a este contenedor).
+    let root_dir = handle.get_game_dir().await;
     let sp_dir = root_dir.join("shaderpacks");
     ensure_downloads_mutable(&root_dir, "shaderpacks", &packs).await?;
 
@@ -490,18 +417,7 @@ async fn download_shaderpacks_inner(
             );
         }
     }
-    if let Some(destination) = destination {
-        register_downloaded(
-            &handle,
-            &files_guard,
-            &root_dir,
-            &version,
-            destination,
-            ContentKind::ShaderPack,
-            &packs,
-        )
-        .await?;
-    }
+    publish_downloaded(&root_dir, &version, ContentKind::ShaderPack, &packs).await?;
 
     info!(
         "{} shaderpacks descargados correctamente en {:?}",

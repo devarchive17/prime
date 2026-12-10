@@ -13,7 +13,7 @@
 		"selectNone": "Deselect all",
 		"selection": "{count} files selected · {size}",
 		"empty": "No exportable files. You can still export Minecraft and loader metadata.",
-		"loading": "Reading instance files…",
+		"loading": "Reading container files…",
 		"exporting": "Preparing files, resolving exact downloads and writing .mrpack…",
 		"retry": "Retry",
 		"cancel": "Cancel",
@@ -25,7 +25,7 @@
 		"needsInventory": "The original inventory must be recovered to identify the mods in this pack",
 		"restoreInventory": "Recover inventory",
 		"fromScratch": "From scratch",
-		"fromScratchHint": "Choose Minecraft and a loader to create your own instance.",
+		"fromScratchHint": "Choose Minecraft and a loader to create your own container.",
 		"basedOnPack": "Based on a modpack",
 		"basedOnPackHint": "Browse Modrinth, CurseForge or import a local file.",
 		"changeMethod": "Change creation method",
@@ -69,42 +69,42 @@
 	"id": "en-US",
 	"migration": {
 		"title": "Migrate",
-		"description": "Bring your instances to Papi Launcher Prime: worlds, mods, settings and packs. Data is copied, keeping the originals. Sign in to your accounts from Papi Launcher Prime.",
+		"description": "Bring your containers to Papi Launcher Prime: worlds, mods, settings and packs. Data is copied, keeping the originals. Sign in to your accounts from Papi Launcher Prime.",
 		"official": "Official launcher",
 		"officialHint": "Minecraft: Java Edition profiles",
 		"xmcl": "X Minecraft Launcher",
-		"xmclHint": "Instances from x-minecraft-launcher (XMCL)",
+		"xmclHint": "Containers from x-minecraft-launcher (XMCL)",
 		"sklauncher": "SKLauncher",
-		"sklauncherHint": "Instances from SKLauncher 4",
+		"sklauncherHint": "Containers from SKLauncher 4",
 		"detect": "Find installations",
 		"browse": "Choose folder",
-		"scanning": "Looking for instances…",
+		"scanning": "Looking for containers…",
 		"officialFolder": "Select the .minecraft folder containing launcher_profiles.json.",
-		"multimcFolder": "Select the launcher folder, its instances folder or an individual instance.",
-		"xmclFolder": "Select the XMCL data folder (the one containing instances.json or instances).",
-		"sklauncherFolder": "Select the SKLauncher data folder (the one containing instances.json).",
-		"empty": "No instances found. Try choosing your launcher folder manually.",
-		"selected": "{count} of {total} instances selected",
+		"multimcFolder": "Select the launcher folder, its containers folder or an individual container.",
+		"xmclFolder": "Select the XMCL data folder (the one containing containers.json or containers).",
+		"sklauncherFolder": "Select the SKLauncher data folder (the one containing containers.json).",
+		"empty": "No containers found. Try choosing your launcher folder manually.",
+		"selected": "{count} of {total} containers selected",
 		"toggleAll": "Select / deselect all",
-		"shared": "This profile shares its game directory with other profiles. Each selected instance will receive a copy of the same data.",
+		"shared": "This profile shares its game directory with other profiles. Each selected container will receive a copy of the same data.",
 		"targetName": "Name in Papi Launcher Prime",
 		"reinstallsComponents": "Published versions of the detected components will be reinstalled. Local library and argument changes from their patches will not be copied.",
-		"invalidNames": "Use valid, unique names that differ from your existing instances.",
-		"import": "Migrate {count} instances",
-		"progress": "Instance {index} of {count}",
+		"invalidNames": "Use valid, unique names that differ from your existing containers.",
+		"import": "Migrate {count} containers",
+		"progress": "Container {index} of {count}",
 		"preparing": "Preparing files…",
 		"copying": "Copying data…",
-		"installing": "Saving instance…",
+		"installing": "Saving container…",
 		"cancelling": "Cancelling and cleaning up…",
-		"summary": "{success} of {total} instances migrated",
+		"summary": "{success} of {total} containers migrated",
 		"success": "Migrated",
 		"error": "Migration failed",
 		"cancelled": "Cancelled",
-		"downloadHint": "Versions and loaders for migrated instances are added to the download queue. You can check their installation there.",
+		"downloadHint": "Versions and loaders for migrated containers are added to the download queue. You can check their installation there.",
 		"done": "Done"
 	},
 	"minecraftJar": {
-		"description": "Add mods to the contents of minecraft.jar or select a complete custom JAR for this instance.",
+		"description": "Add mods to the contents of minecraft.jar or select a complete custom JAR for this container.",
 		"add": "Add to Minecraft.jar",
 		"replace": "Replace Minecraft.jar",
 		"restore": "Restore original JAR",
@@ -117,7 +117,7 @@
 		"moveDown": "Move {name} down",
 		"orderHint": "Mods are applied from top to bottom. Later mods take priority when replacing files.",
 		"savedHint": "Changes are saved automatically. Restoring the base JAR keeps the mod list.",
-		"compatibility": "Use files compatible with this instance's version. Forge/NeoForge with ModLauncher does not support this customization.",
+		"compatibility": "Use files compatible with this container's version. Forge/NeoForge with ModLauncher does not support this customization.",
 		"running": "Close Minecraft before modifying the JAR.",
 		"loading": "Loading JAR configuration…",
 		"working": "Saving JAR changes…",
@@ -156,10 +156,10 @@
 		"players": "Players",
 		"ping": "Ping",
 		"version": "Server version",
-		"empty": "No servers saved in this instance. Add your first server.",
+		"empty": "No servers saved in this container. Add your first server.",
 		"noResults": "No servers match your search.",
 		"running": "Close Minecraft before editing the server list. Status checks remain available.",
-		"deleteConfirm": "Remove “{name}” from this instance's multiplayer list?"
+		"deleteConfirm": "Remove “{name}” from this container's multiplayer list?"
 	},
 	"worlds": {
 		"title": "Worlds",
@@ -196,7 +196,7 @@
 		"running": "Close Minecraft to import, export or modify its worlds.",
 		"metadataError": "Could not read level.dat. Data from level.dat_old is shown when available. You can open the folder or export the world to inspect it.",
 		"loading": "Loading worlds…",
-		"empty": "This instance has no worlds yet. Play a game or import a world from a folder or ZIP.",
+		"empty": "This container has no worlds yet. Play a game or import a world from a folder or ZIP.",
 		"noResults": "No worlds match your search.",
 		"importing": "Importing world…",
 		"exporting": "Exporting world…",
@@ -245,7 +245,7 @@
 		"broken": "Content is broken or missing",
 		"empty": "No content in this section",
 		"noResults": "No search results",
-		"running": "The instance is running; content cannot be edited",
+		"running": "The container is running; content cannot be edited",
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",
@@ -263,25 +263,16 @@
 		"warnings": {
 			"title": "Content warnings"
 		},
-		"adoptLocal": "Adopt as local",
 		"dialogError": "Could not open the content dialog.",
-		"destination": {
-			"title": "Download destination",
-			"local": "Download directly into a container",
-			"localHint": "The file stays in the chosen papi instance folder and is not shared.",
-			"global": "Global (shared)",
-			"globalHint": "It is published to the shared global folder and can be reused in other papi instances.",
-			"remember": "Remember my choice",
-			"selectContainer": "Target container",
-			"current": "current"
-		}
+		"downloadedToStore": "Downloaded to the global store",
+		"addToContainer": "Add to a container"
 	},
 	"papiInstances": {
-		"title": "Papi instances",
+		"title": "Containers",
 		"actions": "Actions",
-		"create": "Create papi instance",
+		"create": "Create container",
 		"refresh": "Refresh",
-		"search": "Search papi instances...",
+		"search": "Search containers...",
 		"sort": "Sort",
 		"sortManual": "Manual",
 		"sortAz": "A-Z",
@@ -289,7 +280,7 @@
 		"sortRecent": "Recent",
 		"sortOldest": "Oldest",
 		"sortMostMods": "Most mods",
-		"empty": "No papi instances yet",
+		"empty": "No containers yet",
 		"noResults": "No search results",
 		"worlds": "Worlds",
 		"minecraft": "Minecraft",
@@ -298,16 +289,16 @@
 		"stop": "Stop",
 		"openFolder": "Open folder",
 		"delete": "Delete",
-		"openInstance": "Open instance",
-		"back": "Papi instances",
+		"openInstance": "Advanced settings",
+		"back": "Containers",
 		"closePanel": "Close panel",
 		"date": "Date",
 		"name": "Name",
 		"description": "Description",
-		"descriptionPlaceholder": "Description of this papi instance...",
+		"descriptionPlaceholder": "Description of this container...",
 		"generalDetails": "General details",
-		"emptyCreateHint": "Create one from Tools > Create Instance.",
-		"viewInstances": "View instances",
+		"emptyCreateHint": "Create one from Tools > Create Container.",
+		"viewInstances": "View containers",
 		"favorites": "Favorites",
 		"favoritesEmpty": "No favorites yet. Star a card or drag it here.",
 		"favoriteAdd": "Add {name} to favorites",
@@ -403,28 +394,28 @@
 		},
 		"storage": {
 			"title": "Storage",
-			"instancesTitle": "Instances",
-			"description": "Choose where to store your instances. You can change the folder anytime.",
+			"instancesTitle": "Containers",
+			"description": "Choose where to store your containers. You can change the folder anytime.",
 			"currentDir": "Current location",
-			"instanceCount": "Instances",
+			"instanceCount": "Containers",
 			"defaultLocation": "Default",
 			"customLocation": "Custom",
 			"copyPath": "Copy path",
 			"copied": "Copied",
 			"change": "Change folder",
 			"reset": "Use default folder",
-			"pickTitle": "Choose the instances folder",
+			"pickTitle": "Choose the containers folder",
 			"preparing": "Getting ready…",
 			"linking": "Moving files…",
 			"copyingFallback": "Copying files…",
-			"progress": "Instance {index} of {count}",
+			"progress": "Container {index} of {count}",
 			"cancelling": "Cancelling…",
-			"done": "Instances moved: {count}",
+			"done": "Containers moved: {count}",
 			"partial": "Some files could not be moved ({failed}):"
 		},
 		"sharedStorage": {
 			"title": "Shared files",
-			"description": "Versions, libraries and resources used by all your instances. If deleted, they download again when you play.",
+			"description": "Versions, libraries and resources used by all your containers. If deleted, they download again when you play.",
 			"currentDir": "Current location",
 			"usage": "Disk usage",
 			"files": "{count} file(s)",
@@ -457,7 +448,7 @@
 			"autoUpdates": "Check for updates at startup",
 			"discordPresence": "Discord Rich Presence",
 			"hideOnLaunch": "Hide launcher while playing",
-			"openConsoleOnLaunch": "Open console when launching instances",
+			"openConsoleOnLaunch": "Open console when launching containers",
 			"prominentNotifications": "Prominent notifications",
 			"prominentNotificationsHint": "Large, centered notices with uppercase titles and easy-to-read messages. They last at least 8 seconds; click to dismiss.",
 			"testNotification": "Test notification",
@@ -540,7 +531,7 @@
 				"ramTooHigh": "Maximum is too high: leave at least 1 GB free for the system ({total} GB total).",
 				"ramTooLow": "Allocate at least 1 GB so Minecraft can start without issues.",
 				"jvmPresetsTitle": "JVM argument profile",
-				"jvmPresetsHint": "Applies garbage collection flags without touching RAM. Per-instance arguments are still appended afterwards.",
+				"jvmPresetsHint": "Applies garbage collection flags without touching RAM. Per-container arguments are still appended afterwards.",
 				"jvmPresets": {
 					"vanilla": {
 						"title": "Vanilla",
@@ -563,7 +554,7 @@
 			"showUnstableLoaders": "Show unstable loader versions",
 			"consoleTitle": "Console Options",
 			"consoleHistoryLimit": "History limit",
-			"consoleHistoryHint": "Maximum lines kept in each instance console (100-5000).",
+			"consoleHistoryHint": "Maximum lines kept in each container console (100-5000).",
 			"consoleShowLevelTags": "Show level tags",
 			"consoleShowLevelTagsHint": "Not recommended: hiding tags makes it harder to filter logs by level.",
 			"downloadProviderTitle": "Download provider",
@@ -571,11 +562,7 @@
 			"downloadProviderOfficial": "Official (Mojang)",
 			"downloadProviderOfficialHint": "Official servers. Recommended outside China.",
 			"downloadProviderBmclapi": "BMCLAPI (China)",
-			"downloadProviderBmclapiHint": "Mirror for players in China with slow downloads. Falls back to the official servers if it fails.",
-			"contentDestinationTitle": "Downloaded content destination",
-			"contentDestinationLabel": "When downloading mods and packs",
-			"contentDestinationAsk": "Always ask",
-			"contentDestinationAskHint": "Chosen on every download."
+			"downloadProviderBmclapiHint": "Mirror for players in China with slow downloads. Falls back to the official servers if it fails."
 		},
 		"about": {
 			"title": "About",
@@ -693,18 +680,18 @@
 		}
 	},
 	"main": {
-		"noInstanceTitle": "No instance selected",
-		"noInstanceDesc": "Choose an instance from the sidebar to begin"
+		"noInstanceTitle": "No container selected",
+		"noInstanceDesc": "Choose a container from the sidebar to begin"
 	},
 	"sidebar": {
-		"yourInstances": "Your Instances",
+		"yourInstances": "Your Containers",
 		"rename": "Rename",
 		"delete": "Delete",
 		"edit": "Edit",
 		"openFolder": "Open Folder",
-		"noInstances": "No instances",
-		"createInstance": "Create Instance",
-		"refreshInstances": "Refresh Instances",
+		"noInstances": "No containers",
+		"createInstance": "Create Container",
+		"refreshInstances": "Refresh Containers",
 		"settings": "Settings",
 		"tools": "Tools",
 		"downloading": "downloading",
@@ -718,29 +705,29 @@
 		"noDownloadsActiveDesc": "Versions you download will appear here",
 		"downloadingMods": "Downloading mods...",
 		"modals": {
-			"editTitle": "Edit Instance",
+			"editTitle": "Edit Container",
 			"nameLabel": "Name",
 			"versionLabel": "Version",
-			"iconLabel": "Instance Logo",
+			"iconLabel": "Container Logo",
 			"cancel": "Cancel",
 			"save": "Save",
-			"deleteTitle": "Delete Instance",
-			"deleteDesc1": "Are you sure you want to delete the instance",
+			"deleteTitle": "Delete Container",
+			"deleteDesc1": "Are you sure you want to delete the container",
 			"deleteDesc2": "? This action cannot be undone.",
 			"deleteBtn": "Delete"
 		},
 		"downloadVersions": "Download Versions",
 		"downloadContent": "Download content",
-		"installingIn": "Installing into: {name}",
-		"selectInstanceToDownload": "Choose an instance to download content to",
-		"downloadContentEmpty": "Create an instance from Tools > Create Instance to download content.",
+		"compatibleWith": "Compatible with: {name}",
+		"selectInstanceToDownload": "Choose a container to download content to",
+		"downloadContentEmpty": "Create a container from Tools > Create Container to download content.",
 		"collapse": "Collapse sidebar",
 		"expand": "Expand sidebar",
 		"export": "Export",
 		"createShortcut": "Create shortcut",
 		"pin": "Pin",
 		"unpin": "Unpin",
-		"pinned": "Pinned instance"
+		"pinned": "Pinned container"
 	},
 	"userMenu": {
 		"title": "User Profile",
@@ -943,7 +930,7 @@
 		}
 	},
 	"launch": {
-		"jreMissingBody": "Java {version} is not installed. Would you like to install it now to launch this instance?"
+		"jreMissingBody": "Java {version} is not installed. Would you like to install it now to launch this container?"
 	},
 	"instanceView": {
 		"playtime": "Played: {time}",
@@ -1003,7 +990,7 @@
 			"title": "Installed Mods",
 			"searchPlaceholder": "Search mods...",
 			"jarFile": ".JAR File",
-			"empty": "No mods installed in this instance",
+			"empty": "No mods installed in this container",
 			"bulkDelete": "Do you want to delete the selected mods?",
 			"authors": "Authors",
 			"noDescription": "No description available"
@@ -1043,7 +1030,7 @@
 			"toDownload": "to download"
 		},
 		"logs": {
-			"title": "Instance Logs",
+			"title": "Container Logs",
 			"empty": "No log files found",
 			"selectLog": "Select a log file to view its content"
 		},
@@ -1052,7 +1039,7 @@
 			"empty": "No screenshots found"
 		},
 		"console": {
-			"placeholder": "Launch the instance to see console output",
+			"placeholder": "Launch the container to see console output",
 			"waiting": "Waiting for output...",
 			"title": "Console"
 		},
@@ -1131,31 +1118,31 @@
 		"versionChangeWarning": "Changing the version or loader may damage the installation and make mods stop working.",
 		"useCustomConfig": "Use custom configuration",
 		"jvmArgs": "JVM Arguments",
-		"jvmArgsHint": "Extra JVM arguments for this instance, appended after the global ones. Separate arguments with spaces or new lines.",
+		"jvmArgsHint": "Extra JVM arguments for this container, appended after the global ones. Separate arguments with spaces or new lines.",
 		"options": {
 			"title": "options.txt",
 			"profile": "Profile",
 			"none": "None",
 			"autoApply": "Apply automatically on launch",
-			"autoApplyHint": "Replaces the instance's options.txt with the profile every time you launch it. Any changes you make in-game will be lost.",
+			"autoApplyHint": "Replaces the container's options.txt with the profile every time you launch it. Any changes you make in-game will be lost.",
 			"applyNow": "Apply now",
 			"applying": "Applying...",
 			"saveCurrent": "Save current options as profile",
 			"saveCurrentPrompt": "New profile name",
-			"saveCurrentDefault": "{instance} options",
+			"saveCurrentDefault": "{container} options",
 			"overwriteTitle": "Overwrite options.txt",
-			"overwriteDesc": "This instance already has an options.txt. A backup will be saved before replacing it. Continue?",
+			"overwriteDesc": "This container already has an options.txt. A backup will be saved before replacing it. Continue?",
 			"applied": "options.txt applied",
 			"appliedNoChange": "The options.txt already matched the profile",
 			"applyError": "Could not apply the profile",
-			"savedFromInstance": "Profile created from the instance",
+			"savedFromInstance": "Profile created from the container",
 			"saveFromInstanceError": "Could not save the current options",
-			"noOptionsFile": "This instance does not have an options.txt yet"
+			"noOptionsFile": "This container does not have an options.txt yet"
 		}
 	},
 	"optionsProfiles": {
 		"title": "options.txt profiles",
-		"description": "Save options.txt configurations and apply them to your instances, manually or on launch.",
+		"description": "Save options.txt configurations and apply them to your containers, manually or on launch.",
 		"empty": "No saved profiles yet.",
 		"newProfile": "New profile",
 		"name": "Name",
@@ -1316,16 +1303,16 @@
 		}
 	},
 	"createInstance": {
-		"title": "Create New Instance",
+		"title": "Create New Container",
 		"emptyNameErr": "Name cannot be empty",
 		"nameTooLong": "Name cannot be longer than 16 characters",
-		"nameExists": "An instance with that name already exists",
-		"createErr": "Error creating instance",
-		"nameLabel": "Instance Name",
-		"namePlaceholder": "E.g. My Instance",
+		"nameExists": "A container with that name already exists",
+		"createErr": "Error creating container",
+		"nameLabel": "Container Name",
+		"namePlaceholder": "E.g. My Container",
 		"versionLabel": "Version",
 		"detailsTitle": "Details",
-		"iconLabel": "Instance Logo",
+		"iconLabel": "Container Logo",
 		"noVersionsErr": "No downloaded versions found",
 		"cancel": "Cancel",
 		"createBtn": "Create",
@@ -1333,7 +1320,7 @@
 		"manualTab": "Manual",
 		"localTab": "Local",
 		"localModpackTab": "Modpack",
-		"localInstanceTab": "Instance",
+		"localInstanceTab": "Container",
 		"importTab": "From Modpack",
 		"curseforgeTab": "CurseForge",
 		"importBtn": "Import Modpack",
@@ -1371,21 +1358,21 @@
 		"uploadIcon": "Upload logo",
 		"iconFilter": "Images",
 		"customNameNeeded": "This modpack name contains unsupported characters. Please enter a custom name:",
-		"customNamePlaceholder": "Instance name",
+		"customNamePlaceholder": "Container name",
 		"nameInvalidChars": "The name contains invalid characters. Use only ASCII letters, numbers, and basic punctuation.",
 		"nameInvalidNonAscii": "The name can only contain ASCII characters (a-z, 0-9, -, _).",
-		"importInstanceTab": "Import Instance",
+		"importInstanceTab": "Import Container",
 		"importInstanceHint": "Select a .zip file exported from MultiMC, Prism Launcher, PineconeMC, Freesm Launcher or a compatible launcher.",
 		"importInstanceSelect": "Select .zip",
 		"importInstanceAnalyzing": "Analyzing...",
 		"importInstanceChangeFile": "Change file",
 		"importInstanceDetected": "Detected format: {format}",
-		"importInstanceImportBtn": "Import instance",
+		"importInstanceImportBtn": "Import container",
 		"importInstanceImporting": "Importing...",
-		"importInstanceSuccessTitle": "Instance imported",
-		"importInstanceSuccessMessage": "The instance has been imported successfully.",
-		"importInstanceError": "Could not import the instance. The file may not be supported.",
-		"importInstanceDetectErr": "Could not detect a valid instance in the selected file.",
+		"importInstanceSuccessTitle": "Container imported",
+		"importInstanceSuccessMessage": "The container has been imported successfully.",
+		"importInstanceError": "Could not import the container. The file may not be supported.",
+		"importInstanceDetectErr": "Could not detect a valid container in the selected file.",
 		"nextBtn": "Next",
 		"backBtn": "Back",
 		"stepInfo": "Info",
@@ -1429,7 +1416,7 @@
 		"finish": "Start",
 		"slide1": {
 			"title": "Welcome to Papi Launcher Prime!",
-			"desc": "A modern, fast Minecraft launcher. Manage multiple instances, mods, Java configurations and more. Let's take a quick tour!"
+			"desc": "A modern, fast Minecraft launcher. Manage multiple containers, mods, Java configurations and more. Let's take a quick tour!"
 		},
 		"slide2": {
 			"title": "Which account would you like to use?",
@@ -1440,16 +1427,16 @@
 			"later": "You can also click Next and set up your account later."
 		},
 		"slide3": {
-			"title": "Your Instances",
-			"desc": "Instances are separate Minecraft installations. View and select your instances here. Each one can have its own version, mods and configuration."
+			"title": "Your Containers",
+			"desc": "Containers are separate Minecraft installations. View and select your containers here. Each one can have its own version, mods and configuration."
 		},
 		"slide4": {
-			"title": "Create Instance",
-			"desc": "Use this button to create a new instance. Choose a name, version, loader (Fabric, Forge, NeoForge) and a custom icon."
+			"title": "Create Container",
+			"desc": "Use this button to create a new container. Choose a name, version, loader (Fabric, Forge, NeoForge) and a custom icon."
 		},
 		"slide5": {
 			"title": "Download Versions",
-			"desc": "Download Minecraft versions here. Get official releases, snapshots, alphas and Fabric versions to use in your instances."
+			"desc": "Download Minecraft versions here. Get official releases, snapshots, alphas and Fabric versions to use in your containers."
 		},
 		"slide6": {
 			"title": "Settings",
@@ -1477,7 +1464,7 @@
 	},
 	"shortcut": {
 		"title": "Create shortcut",
-		"description": "Choose where to place the shortcut that launches this instance without opening the launcher.",
+		"description": "Choose where to place the shortcut that launches this container without opening the launcher.",
 		"desktop": "Desktop",
 		"desktopHint": "Adds a shortcut to your desktop.",
 		"applications": "Applications menu",
@@ -1487,7 +1474,7 @@
 		"existing": "Existing shortcuts",
 		"loading": "Loading…",
 		"count": "{count} shortcut(s)",
-		"none": "This instance has no shortcuts yet.",
+		"none": "This container has no shortcuts yet.",
 		"delete": "Delete shortcut",
 		"createdTitle": "Shortcut created",
 		"createdMessage": "Created a shortcut for {name}.",
@@ -1495,9 +1482,9 @@
 		"deletedMessage": "Deleted the shortcut {name}."
 	},
 	"notifications": {
-		"exportTitle": "Export instance",
-		"exportSuccess": "Instance exported to {path}",
-		"exportingTitle": "Exporting instance",
+		"exportTitle": "Export container",
+		"exportSuccess": "Container exported to {path}",
+		"exportingTitle": "Exporting container",
 		"exportingMessage": "Compressing {name}..."
 	},
 	"errors": {
@@ -1506,20 +1493,20 @@
 		"SERVERS_WRITE": "Could not save the server list. {detail}",
 		"SERVERS_INVALID": "Enter a valid server name and address, with a port between 1 and 65535.",
 		"SERVERS_CONFLICT": "The server list changed. Close the editor and refresh before trying again.",
-		"SERVERS_BUSY": "Close Minecraft and wait for instance file operations to finish.",
-		"SERVERS_NOT_FOUND": "The instance could not be found.",
+		"SERVERS_BUSY": "Close Minecraft and wait for container file operations to finish.",
+		"SERVERS_NOT_FOUND": "The container could not be found.",
 		"title": "Error",
 		"warningTitle": "Warning",
-		"INST_NOT_FOUND": "Instance not found",
+		"INST_NOT_FOUND": "Container not found",
 		"INST_VERSION_NOT_FOUND": "Version {version} is not installed. It will be downloaded now.",
 		"INST_MOD_NOT_FOUND": "Mod not found",
-		"INST_ALREADY_STARTED": "Instance is already running",
-		"INST_FILES_BUSY": "Wait for this instance's file operation to finish",
-		"INST_OPTIONS_EXISTS": "This instance already has an options.txt",
-		"INST_EXISTS": "Instance '{name}' already exists",
+		"INST_ALREADY_STARTED": "Container is already running",
+		"INST_FILES_BUSY": "Wait for this container's file operation to finish",
+		"INST_OPTIONS_EXISTS": "This container already has an options.txt",
+		"INST_EXISTS": "Container '{name}' already exists",
 		"INST_LOG_NOT_FOUND": "Log file not found",
 		"INST_FILENAME_PARSE": "Error processing filename",
-		"INST_NAME_INVALID": "Invalid instance name: {error}",
+		"INST_NAME_INVALID": "Invalid container name: {error}",
 		"INST_SRC_INVALID": "Invalid source path",
 		"INST_JRE_MISSING": "Java {version} is not installed. Install it in Settings > Java.",
 		"INST_SHORTCUT_FAILED": "{error}",
@@ -1549,7 +1536,7 @@
 		"AUTH_TOKENS_DEL": "Could not delete tokens: {error}",
 		"AUTH_BLOCKED": "Internal error: {error}",
 		"AUTH_SESSION_EXPIRED": "Session expired. Sign in again: {error}",
-		"INST_BUSY": "Instance is running",
+		"INST_BUSY": "Container is running",
 		"GENERIC": "An unexpected error occurred: {error}"
 	},
 	"versionDownloader": {
@@ -1573,7 +1560,7 @@
 		"emptyHint": "Try another search or adjust the version filters.",
 		"clearSearch": "Clear search",
 		"retry": "Retry",
-		"installHint": "Installed versions will be available when creating or editing an instance.",
+		"installHint": "Installed versions will be available when creating or editing a container.",
 		"title": "Download Versions",
 		"searchPlaceholder": "Search version...",
 		"loading": "Loading versions...",
@@ -1595,13 +1582,13 @@
 		"quickInstall": {
 			"installing": "Installing…",
 			"retry": "Retry",
-			"noCompatibleVersion": "No version supports this instance's Minecraft version and loader.",
+			"noCompatibleVersion": "No version supports this container's Minecraft version and loader.",
 			"noDownload": "Could not resolve the download for {name}.",
 			"fileExists": "{name} already exists. Refresh the list or review the installed versions.",
 			"disabledDependency": "The dependency {name} is disabled. Enable it before installing.",
 			"conflict": "This mod is incompatible with {name}, which is already installed.",
 			"dependencyConflict": "Dependencies request conflicting versions. Review the mod's details.",
-			"instanceChanged": "The instance version changed. Try installing again."
+			"instanceChanged": "The container version changed. Try installing again."
 		},
 		"modVersions": {
 			"update": "Update",
@@ -1623,7 +1610,7 @@
 			"change": "Apply selected version",
 			"replaceHint": "Replaces the current version and preserves its enabled or disabled state.",
 			"unidentified": "This file has not been linked to Modrinth or CurseForge yet. Its versions cannot be checked.",
-			"incompatible": "This version is not compatible with the instance's Minecraft version and loader.",
+			"incompatible": "This version is not compatible with the container's Minecraft version and loader.",
 			"busy": "Wait for the current mod operation to finish.",
 			"missingTarget": "The selection does not include a valid version of the mod.",
 			"previewTitle": "Change version of {title}",
@@ -1649,7 +1636,7 @@
 			"enableSelected": "Enable selected",
 			"disableSelected": "Disable selected",
 			"deleteSelected": "Delete selected",
-			"deleteConfirm": "Delete these {count} files from this instance? This action cannot be undone.",
+			"deleteConfirm": "Delete these {count} files from this container? This action cannot be undone.",
 			"instanceBusy": "Close Minecraft before modifying installed files.",
 			"packHint": "These packs are installed. Configure their activation inside Minecraft.",
 			"unknownVersion": "No version",
@@ -1663,7 +1650,7 @@
 		},
 		"browse": {
 			"title": "Explore content",
-			"compatibility": "Instance compatibility",
+			"compatibility": "Container compatibility",
 			"search": "Search",
 			"searching": "Searching for content…",
 			"results": "{count} results",
@@ -1690,7 +1677,7 @@
 			"localTitle": "No content installed yet",
 			"localSubtitle": "Content you install from the market or add manually will appear here.",
 			"marketTitle": "No content available",
-			"marketSubtitle": "No content compatible with this instance was found on this source.",
+			"marketSubtitle": "No content compatible with this container was found on this source.",
 			"searchTitle": "No results found",
 			"searchSubtitle": "Try a different search term or category."
 		},
@@ -1733,6 +1720,7 @@
 			"doubleClickInstall": "Double click the card to install"
 		},
 		"detail": {
+			"gallery": "Gallery",
 			"projectInfo": "Project information",
 			"selectedVersion": "Selected version",
 			"modSource": "Mod source",
@@ -1814,24 +1802,24 @@
 	},
 	"diagnostics": {
 		"title": "Diagnostics",
-		"run": "Check instance",
-		"running": "Checking instance…",
+		"run": "Check container",
+		"running": "Checking container…",
 		"loading": "Loading diagnostics…",
 		"allGood": "Everything looks correct.",
 		"issues": "{errors} errors · {warnings} warnings",
 		"checks": {
 			"version_missing": "Missing version files for {version}",
 			"java_missing": "Java is not installed (Java {version} is required)",
-			"java_outdated": "This instance uses Java {current}, but this version needs Java {required}",
+			"java_outdated": "This container uses Java {current}, but this version needs Java {required}",
 			"worlds_metadata_error": "{count} worlds have an unreadable level.dat",
 			"mods_duplicate_project": "{count} mod projects are installed twice",
 			"mods_duplicate_sha1": "{count} mods are duplicated by content",
 			"memory_low": "Memory limits are unusual ({min} MB min / {max} MB max)",
-			"instance_busy": "The instance is busy, so file checks were skipped",
+			"instance_busy": "The container is busy, so file checks were skipped",
 			"recovery_pending": "A modpack update is pending recovery",
-			"crash_recent": "The instance exited with a crash ({cause})",
-			"crash_repeated": "The instance crashed {runs} launches in a row ({cause})",
-			"crash_without_report": "The instance exited with a crash but no crash report",
+			"crash_recent": "The container exited with a crash ({cause})",
+			"crash_repeated": "The container crashed {runs} launches in a row ({cause})",
+			"crash_without_report": "The container exited with a crash but no crash report",
 			"crash_launch_error": "The launcher caused this crash, not the game"
 		},
 		"actions": {
@@ -1854,11 +1842,11 @@
 					"title": "Delete the native libraries"
 				},
 				"repairInstance": {
-					"title": "Repair the instance"
+					"title": "Repair the container"
 				},
 				"steps": {
 					"update": "Install Papi Launcher Prime 38.0.2 or newer: from that version the native libraries are extracted again on launch.",
-					"repairOpen": "Open the instance settings and press Repair.",
+					"repairOpen": "Open the container settings and press Repair.",
 					"repairRun": "Version {version} is deleted and downloaded again; the native libraries are extracted once more.",
 					"nativesPath": "Close the game and open the folder {nativesDir}.",
 					"deleteFolder": "Delete the folder for version {version} inside natives.",
@@ -1868,7 +1856,7 @@
 		},
 		"reports": {
 			"title": "Crash reports",
-			"empty": "No crash reports have been saved for this instance.",
+			"empty": "No crash reports have been saved for this container.",
 			"analyze": "Analyze",
 			"openFolder": "Open folder",
 			"unknownDate": "Unknown date"
@@ -1921,7 +1909,7 @@
 			}
 		},
 		"subview": {
-			"crashOriginLauncher": "The last launch never opened the game; the problem is in the instance files (see the warnings above)."
+			"crashOriginLauncher": "The last launch never opened the game; the problem is in the container files (see the warnings above)."
 		}
 	}
 }

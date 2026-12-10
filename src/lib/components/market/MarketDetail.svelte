@@ -55,7 +55,6 @@
 		onClose: () => void;
 		localActionsDisabled?: boolean;
 		localActionError?: string;
-		destinationPromptOpen?: boolean;
 	}
 
 	let {
@@ -76,7 +75,6 @@
 		onClose,
 		localActionsDisabled = false,
 		localActionError,
-		destinationPromptOpen = false,
 	}: Props = $props();
 
 	let installing = $state(false);
@@ -703,27 +701,25 @@
 	</div>
 </div>
 
-{#if !destinationPromptOpen}
-	<MarketDependenciesModal
-		bind:open={modalOpen}
-		projectTitle={project.title}
-		replacing={canManageVersions}
-		tree={depTree}
-		conflicts={depConflicts}
-		{installedProjectIds}
-		resolving={resolvingDeps}
-		downloading={installing}
-		error={modalError}
-		onConfirm={handleConfirmInstall}
-		onForce={(queue) => handleConfirmInstall(queue, true)}
-		onOpenDependency={(dep) => {
-			handleCancelInstall();
-			onOpenProject?.(dep.source, dep.project_id);
-		}}
-		onCancel={handleCancelInstall}
-		onclose={handleCancelInstall}
-	/>
-{/if}
+<MarketDependenciesModal
+	bind:open={modalOpen}
+	projectTitle={project.title}
+	replacing={canManageVersions}
+	tree={depTree}
+	conflicts={depConflicts}
+	{installedProjectIds}
+	resolving={resolvingDeps}
+	downloading={installing}
+	error={modalError}
+	onConfirm={handleConfirmInstall}
+	onForce={(queue) => handleConfirmInstall(queue, true)}
+	onOpenDependency={(dep) => {
+		handleCancelInstall();
+		onOpenProject?.(dep.source, dep.project_id);
+	}}
+	onCancel={handleCancelInstall}
+	onclose={handleCancelInstall}
+/>
 
 <style>
 	.version-management {

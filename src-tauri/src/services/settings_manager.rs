@@ -6,7 +6,6 @@ use launchwerk::auth::MinecraftUser;
 use parking_lot::{Mutex, RwLock, RwLockReadGuard};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::OnceLock;
@@ -200,13 +199,9 @@ pub struct SettingsManager {
     /// Proveedor de descargas: `official` (Mojang) o `bmclapi` (espejo China).
     #[serde(default = "default_download_provider")]
     pub download_provider: CompactString,
-    /// Orden manual de "Papi instancias" (uuids); vacío = orden por nombre.
+    /// Orden manual de los contenedores (uuids); vacío = orden por nombre.
     #[serde(default)]
     pub instance_order: Vec<String>,
-    /// Destino por defecto al descargar contenido: `local`, `global` o
-    /// ninguno (se pregunta cada vez).
-    #[serde(default)]
-    pub content_download_destination: Option<String>,
     /// Favoritos mostrados en la barra lateral (uuids).
     #[serde(default)]
     pub favorite_instances: Vec<String>,
@@ -309,7 +304,6 @@ impl Default for SettingsManager {
             custom_shared_dir: PathBuf::new(),
             download_provider: default_download_provider(),
             instance_order: Vec::new(),
-            content_download_destination: None,
             favorite_instances: Vec::new(),
             dirty: true,
             revision: 0,
@@ -475,16 +469,28 @@ impl SettingsManager {
             return Self::default();
         }
 
-        let file = match std::fs::File::open(&path) {
-            Ok(f) => f,
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
             Err(e) => {
                 error!("Error al leer la configuración desde {:?}: {}", path, e);
                 return Self::default();
             }
         };
 
-        let reader = BufReader::new(file);
-        match serde_json::from_reader::<_, Self>(reader) {
+        // Clave obsoleta de versiones previas: se ignora sin romper la carga.
+        if serde_json::from_slice::<serde_json::Value>(&bytes)
+            .map(|v| {
+                v.get("content_download_destination")
+                    .is_some_and(|d| !d.is_null())
+            })
+            .unwrap_or(false)
+        {
+            warn!(
+                "Se ignora content_download_destination (obsoleto) en {:?}",
+                path
+            );
+        }
+        match serde_json::from_slice::<Self>(&bytes) {
             Ok(mut settings) => {
                 settings.migrate();
                 info!("Configuración cargada desde {:?}", path);

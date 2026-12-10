@@ -91,12 +91,12 @@ test("filterAvailable restricts to the kind, searches and sorts by name", () => 
 });
 
 // Datos tal como llegan al diálogo tras abrirlo: store, legacy propio
-// (adoptable) y legacy de otra instancia; el manifiesto ya trae una
-// entrada local. Nada de esto debe lanzar.
+// sin agregar y legacy de otra instancia; el manifiesto ya trae una
+// entrada legacy antigua. Nada de esto debe lanzar.
 test("dialog data flow handles store, legacy and local entries", () => {
 	const localId = "c".repeat(40);
 	const manifestEntries = [
-		{ ...entry("local.jar", "mod", 1, localId), linkKind: "local" },
+		{ ...entry("local.jar", "mod", 1, localId), linkKind: "legacy" },
 	];
 	const available = [
 		{
@@ -154,7 +154,7 @@ test("dialog data flow handles store, legacy and local entries", () => {
 	expect(
 		filterAvailable(available, "mod", "store").map((i) => i.fileName),
 	).toEqual(["del-store.jar"]);
-	// La fila local ya está en el manifiesto; la suelta propia es adoptable.
+	// La fila legacy ya está en el manifiesto; la suelta propia no.
 	expect(isAlreadyAdded(rows[2], manifestEntries)).toBe(true);
 	const adoptable = rows.filter(
 		(i) =>

@@ -2,7 +2,7 @@
 	import { onDestroy } from "svelte";
 	import { fade } from "svelte/transition";
 	import { ask } from "@tauri-apps/plugin-dialog";
-	import { launcherStore, showErrorParsed } from "#lib/state/state.svelte.js";
+	import { showErrorParsed } from "#lib/state/state.svelte.js";
 	import { t } from "#lib/i18n/index.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import { createMarketState } from "#lib/state/marketState.svelte.js";
@@ -14,8 +14,12 @@
 	import type { ModDownloadInfo } from "#lib/api/cubicApi.js";
 	import MarketFilterPanel from "#lib/components/market/MarketFilterPanel.svelte";
 	import MarketDependenciesModal from "#lib/components/market/MarketDependenciesModal.svelte";
-	import ContentDestinationModal from "#lib/components/market/ContentDestinationModal.svelte";
 	import MarketItem from "#lib/components/market/MarketItem.svelte";
+	import AddContentDialog from "#lib/components/instances/InstanceView/AddContentDialog.svelte";
+	import {
+		getContainerManifest,
+		type ContainerContentEntry,
+	} from "#lib/api/containerContent.js";
 	import MarketDetail from "#lib/components/market/MarketDetail.svelte";
 	import MarketEmptyState from "#lib/components/market/MarketEmptyState.svelte";
 	import MarketLayout from "#lib/components/market/MarketLayout.svelte";
@@ -51,6 +55,22 @@
 	}
 
 	let installMenu = $state<InstallMenu | null>(null);
+	let storeDialogOpen = $state(false);
+	let storeEntries = $state<ContainerContentEntry[]>([]);
+
+	async function refreshStoreEntries() {
+		const m = await getContainerManifest(instance.uuid);
+		storeEntries = m.entries;
+	}
+
+	async function openStoreDialog() {
+		try {
+			await refreshStoreEntries();
+			if (!disposed) storeDialogOpen = true;
+		} catch (e) {
+			if (!disposed) showErrorParsed(e);
+		}
+	}
 	let installMenuGeneration = 0;
 	const installMenuBusy = $derived(
 		installMenu !== null &&
@@ -108,9 +128,7 @@
 	async function confirmInstallMenu(queue: ModDownloadInfo[], force = false) {
 		const current = installMenu;
 		if (!current || current.downloading) return;
-		// El diálogo de descarga se cierra antes de que confirmInstall pueda
-		// abrir el de destino: dos ModalBase a la vez se bloquean (mismo
-		// z-index; el último en el DOM tapa y captura todo al primero).
+		// El diálogo se cierra mientras descarga; si falla se reabre con el error.
 		installMenu = {
 			...current,
 			downloading: true,
@@ -206,6 +224,22 @@
 </script>
 
 <div class="market-root" in:fade={{ duration: entryDuration }}>
+	{#if market.storeDownloadNotice}
+		<div class="store-notice" role="status">
+			<span>{t("containerContent.downloadedToStore")}</span>
+			<button type="button" onclick={openStoreDialog}>
+				{t("containerContent.addToContainer")}
+			</button>
+			<button
+				type="button"
+				class="store-notice-close"
+				aria-label={t("common.close")}
+				onclick={() => market.closeStoreDownloadNotice()}
+			>
+				×
+			</button>
+		</div>
+	{/if}
 	<MarketLayout
 		listView={market.filters.source === "local" && installedView === "list"}
 		items={market.items}
@@ -345,7 +379,6 @@
 					onInstallQueue={(queue, force) =>
 						market.confirmInstall(project, queue, force)}
 					localActionsDisabled={localBusy}
-					destinationPromptOpen={market.destinationPromptOpen}
 					localActionError={market.localOperationReport?.failures[0]
 						?.error}
 					onUninstall={() =>
@@ -363,18 +396,29 @@
 		{/snippet}
 	</MarketLayout>
 
-	<ContentDestinationModal
-		open={market.destinationPromptOpen}
-		instances={launcherStore.loadedInstances.some(
-			(i) => i.uuid === instance.uuid,
-		)
-			? launcherStore.loadedInstances
-			: [instance, ...launcherStore.loadedInstances]}
-		currentInstanceId={instance.uuid}
-		onchoose={(destination, remember, instanceId) =>
-			market.chooseDestination(destination, remember, instanceId)}
-		oncancel={() => market.cancelDestinationPrompt()}
-	/>
+	<svelte:boundary
+		onerror={(e) => {
+			console.error("AddContentDialog failed to mount", e);
+		}}
+	>
+		<AddContentDialog
+			bind:open={storeDialogOpen}
+			instanceId={instance.uuid}
+			entries={storeEntries}
+			onadded={async () => {
+				await refreshStoreEntries();
+			}}
+		/>
+		{#snippet failed(error: unknown, reset: () => void)}
+			<p class="store-notice" role="alert">
+				{t("containerContent.dialogError")}
+				{error instanceof Error ? error.message : String(error)}
+				<button type="button" onclick={reset}>
+					{t("common.retry")}
+				</button>
+			</p>
+		{/snippet}
+	</svelte:boundary>
 
 	{#if installMenu}
 		<MarketDependenciesModal
@@ -422,6 +466,33 @@
 	}
 	.empty-actions button:hover {
 		border-color: var(--accent);
+	}
+	.store-notice {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 14px;
+		font-size: 0.82rem;
+		color: var(--text-primary);
+		background: var(--bg-item-active);
+		border-bottom: 1px solid var(--border);
+	}
+	.store-notice button {
+		font: inherit;
+		font-size: 0.8rem;
+		padding: 5px 10px;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		background: var(--bg-main);
+		color: var(--text-primary);
+		cursor: pointer;
+	}
+	.store-notice button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.store-notice-close {
+		margin-left: auto;
 	}
 	.market-root {
 		position: absolute;

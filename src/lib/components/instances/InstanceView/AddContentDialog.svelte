@@ -6,7 +6,6 @@
 	import { t } from "#lib/i18n/index.js";
 	import { showError } from "#lib/state/state.svelte.js";
 	import {
-		adoptLocalContent,
 		addContainerContent,
 		listAvailableContent,
 		type AvailableContent,
@@ -89,20 +88,6 @@
 		}
 	}
 
-	async function adopt(item: AvailableContent) {
-		if (adding) return;
-		adding = true;
-		try {
-			await adoptLocalContent(instanceId, item.kind, item.fileName);
-			onadded();
-			open = false;
-		} catch (e) {
-			showError(t("errors.title"), String(e));
-		} finally {
-			adding = false;
-		}
-	}
-
 	function originLabel(item: AvailableContent) {
 		return item.instanceName
 			? t("containerContent.originInstance", {
@@ -175,20 +160,6 @@
 							<span class="badge"
 								>{t("containerContent.dialog.legacy")}</span
 							>
-						{/if}
-						{#if item.legacy && item.instanceId === instanceId && !added}
-							<button
-								type="button"
-								class="adopt-btn"
-								disabled={adding}
-								onclick={(e) => {
-									e.preventDefault();
-									e.stopPropagation();
-									void adopt(item);
-								}}
-							>
-								{t("containerContent.adoptLocal")}
-							</button>
 						{/if}
 						<span class="origin">{originLabel(item)}</span>
 						{#if added}
@@ -306,11 +277,6 @@
 		padding: 2px 7px;
 		border-radius: var(--border-radius-sm);
 		font-size: 0.7rem;
-		white-space: nowrap;
-	}
-	.adopt-btn {
-		padding: 4px 8px;
-		font-size: 0.72rem;
 		white-space: nowrap;
 	}
 	.hint {

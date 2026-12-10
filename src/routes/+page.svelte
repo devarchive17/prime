@@ -724,7 +724,7 @@
 					<InstanceView
 						{selectedInstance}
 						initialSection={downloadSection ?? "detalles"}
-						installingInName={downloadSection
+						compatibleWithName={downloadSection
 							? selectedInstance.name
 							: null}
 					/>

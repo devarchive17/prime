@@ -172,7 +172,7 @@ const api = {
 };
 mock.module(`${lib}/api/cubicApi`, () => api);
 const launcherStoreMock = {
-	settings: { content_download_destination: "global" },
+	settings: {},
 };
 const saveSettings = mock(async () => {});
 mock.module(`${lib}/api/modpackApi`, () => ({ getInstanceModpack }));
@@ -238,7 +238,6 @@ function snapshot(value) {
 beforeEach(() => {
 	instance.status = InstState.Off;
 	instance.version = "1.21.1";
-	launcherStoreMock.settings.content_download_destination = "global";
 	saveSettings.mockClear();
 	unregisterRefresh.mockClear();
 	getInstanceModpack.mockReset().mockResolvedValue(null);
@@ -467,8 +466,7 @@ test("install confirmation checks fresh pack metadata including dependency targe
 	}
 });
 
-test("sin destino guardado pregunta, y recordar lo guarda sin volver a preguntar", async () => {
-	launcherStoreMock.settings.content_download_destination = null;
+test("la descarga va siempre al almacén global, sin prompt de destino", async () => {
 	disk = [];
 	await start();
 	const project = state.items[0];
@@ -479,78 +477,12 @@ test("sin destino guardado pregunta, y recordar lo guarda sin volver a preguntar
 			project_id: "shared",
 		},
 	];
-	const pending = state.confirmInstall(project, queue);
-	await Bun.sleep(20);
-	await settle();
-	expect(state.destinationPromptOpen).toBe(true);
-	expect(api.downloadMods).not.toHaveBeenCalled();
-	state.chooseDestination("local", true);
-	expect(state.destinationPromptOpen).toBe(false);
-	await pending;
-	expect(api.downloadMods).toHaveBeenCalledTimes(1);
-	expect(api.downloadMods.mock.calls[0][2]).toBe("local");
-	expect(launcherStoreMock.settings.content_download_destination).toBe(
-		"local",
-	);
-	expect(saveSettings).toHaveBeenCalledTimes(1);
-
 	await state.confirmInstall(project, queue);
-	expect(state.destinationPromptOpen).toBe(false);
-	expect(api.downloadMods).toHaveBeenCalledTimes(2);
-	expect(api.downloadMods.mock.calls[1][2]).toBe("local");
-});
-
-test("elegir otro contenedor descarga en ese contenedor", async () => {
-	launcherStoreMock.settings.content_download_destination = null;
-	disk = [];
-	await start();
-	const project = state.items[0];
-	const pending = state.confirmInstall(project, [
-		{
-			url: "https://example.test/mod.jar",
-			filename: "new.jar",
-			project_id: "shared",
-		},
-	]);
-	await Bun.sleep(20);
-	await settle();
-	expect(state.destinationPromptOpen).toBe(true);
-	state.chooseDestination("local", false, "other-instance");
-	await pending;
 	expect(api.downloadMods).toHaveBeenCalledTimes(1);
-	expect(api.downloadMods.mock.calls[0][0]).toBe("other-instance");
-	expect(api.downloadMods.mock.calls[0][2]).toBe("local");
-	expect(launcherStoreMock.settings.content_download_destination).toBeNull();
-});
-
-test("cancelar la elección de destino aborta la descarga", async () => {
-	launcherStoreMock.settings.content_download_destination = null;
-	disk = [];
-	await start();
-	const project = state.items[0];
-	const log = spyOn(console, "error").mockImplementation(() => {});
-	try {
-		const pending = state
-			.confirmInstall(project, [
-				{
-					url: "https://example.test/mod.jar",
-					filename: "new.jar",
-					project_id: "shared",
-				},
-			])
-			.catch((e) => e);
-		await Bun.sleep(20);
-		await settle();
-		expect(state.destinationPromptOpen).toBe(true);
-		state.cancelDestinationPrompt();
-		const result = await pending;
-		expect(result).toBeInstanceOf(DOMException);
-		expect(result.name).toBe("AbortError");
-		expect(state.destinationPromptOpen).toBe(false);
-		expect(api.downloadMods).not.toHaveBeenCalled();
-	} finally {
-		log.mockRestore();
-	}
+	expect(api.downloadMods.mock.calls[0][0]).toBe("instance");
+	expect(api.downloadMods.mock.calls[0][1]).toEqual(queue);
+	expect(api.downloadMods.mock.calls[0].length).toBe(2);
+	expect(state.storeDownloadNotice).toBe(true);
 });
 
 test("resource and shader pack lists are not filtered by mod ownership", async () => {

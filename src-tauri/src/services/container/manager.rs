@@ -5,7 +5,7 @@ use tracing::warn;
 
 use crate::services::{InstanceHandle, InstanceManager};
 
-use super::model::{ContainerContentEntry, ContainerManifest, ContentKind};
+use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, LinkKind};
 use super::store::{self, AvailableContent, InstanceScan, Linker};
 
 /// Ajusta `resourcePacks` en el `options.txt` de `game_dir` según el manifiesto.
@@ -27,7 +27,7 @@ pub fn sync_options_txt(
     crate::services::options_profiles::sync_resource_packs(game_dir, &enabled, &disabled)
 }
 
-/// Punto único de gestión del contenido de las Papi instancias.
+/// Punto único de gestión del contenido de los contenedores.
 pub struct ContainerManager;
 
 impl ContainerManager {
@@ -35,12 +35,18 @@ impl ContainerManager {
         let handle = InstanceManager::get()
             .get_handle(id)
             .await
-            .ok_or_else(|| "Papi instancia no encontrada".to_string())?;
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
         let mut manifest = handle.get_content_manifest().await;
         let root = store::content_root();
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
         for entry in &mut manifest.entries {
+            if entry.link_kind == Some(LinkKind::Legacy) {
+                warn!(
+                    "Entrada legacy antigua en el manifiesto de {}; se trata como archivo suelto",
+                    entry.file_name
+                );
+            }
             entry.broken = store::entry_broken(&root, &game_dir, &version, entry);
         }
         Ok(manifest)
@@ -54,13 +60,12 @@ impl ContainerManager {
         let handle = InstanceManager::get()
             .get_handle(id)
             .await
-            .ok_or_else(|| "Papi instancia no encontrada".to_string())?;
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
 
         let guard = handle.try_lock_files()?;
         if handle.is_busy() {
             return Err(
-                "No se puede editar el contenido mientras la Papi instancia está en ejecución"
-                    .into(),
+                "No se puede editar el contenido mientras el contenedor está en ejecución".into(),
             );
         }
         handle.set_content_manifest(manifest).await;
@@ -79,12 +84,11 @@ impl ContainerManager {
         let handle = InstanceManager::get()
             .get_handle(id)
             .await
-            .ok_or_else(|| "Papi instancia no encontrada".to_string())?;
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
         let guard = handle.try_lock_files()?;
         if handle.is_busy() {
             return Err(
-                "No se puede editar el contenido mientras la Papi instancia está en ejecución"
-                    .into(),
+                "No se puede editar el contenido mientras el contenedor está en ejecución".into(),
             );
         }
 
@@ -95,7 +99,7 @@ impl ContainerManager {
             .any(|e| e.kind == kind && e.file_name == file_name)
         {
             return Err(format!(
-                "Ya hay contenido '{}' en el manifiesto de esta Papi instancia",
+                "Ya hay contenido '{}' en el manifiesto de este contenedor",
                 file_name
             ));
         }
@@ -133,90 +137,15 @@ impl ContainerManager {
         Ok(added)
     }
 
-    /// Adopta un archivo legacy ya suelto en el gameDir como entrada local,
-    /// sin moverlo ni publicar blob.
-    pub async fn adopt_local(
-        id: &str,
-        kind: ContentKind,
-        file_name: String,
-    ) -> Result<ContainerContentEntry, String> {
-        let handle = InstanceManager::get()
-            .get_handle(id)
-            .await
-            .ok_or_else(|| "Papi instancia no encontrada".to_string())?;
-        let guard = handle.try_lock_files()?;
-        if handle.is_busy() {
-            return Err(
-                "No se puede editar el contenido mientras la Papi instancia está en ejecución"
-                    .into(),
-            );
-        }
-        let mut manifest = handle.get_content_manifest().await;
-        if manifest
-            .entries
-            .iter()
-            .any(|e| e.kind == kind && e.file_name == file_name)
-        {
-            return Err(format!(
-                "Ya hay contenido '{}' en el manifiesto de esta Papi instancia",
-                file_name
-            ));
-        }
-        let game_dir = handle.get_game_dir().await;
-        let version = handle.get_version().await;
-        let added = tokio::task::spawn_blocking(move || {
-            store::register_local(&game_dir, &version, kind, &file_name)
-        })
-        .await
-        .map_err(|e| format!("La tarea de adopción falló: {e}"))??;
-        manifest.entries.push(added.clone());
-        handle.set_content_manifest(manifest).await;
-        guard
-            .save_if_dirty()
-            .await
-            .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))?;
-        Ok(added)
-    }
-
-    /// Suma entradas recién descargadas al manifiesto (con el guard ya
-    /// tomado por el llamador). Un mismo kind+fileName se reemplaza.
-    pub async fn register_entries(
-        handle: &InstanceHandle,
-        guard: &crate::services::InstanceFilesGuard,
-        new_entries: Vec<ContainerContentEntry>,
-    ) -> Result<(), String> {
-        if new_entries.is_empty() {
-            return Ok(());
-        }
-        let mut manifest = handle.get_content_manifest().await;
-        for entry in new_entries {
-            if let Some(existing) = manifest
-                .entries
-                .iter_mut()
-                .find(|e| e.kind == entry.kind && e.file_name == entry.file_name)
-            {
-                *existing = entry;
-            } else {
-                manifest.entries.push(entry);
-            }
-        }
-        handle.set_content_manifest(manifest).await;
-        guard
-            .save_if_dirty()
-            .await
-            .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))
-    }
-
     pub async fn remove_content(id: &str, content_id: &str, file_name: &str) -> Result<(), String> {
         let handle = InstanceManager::get()
             .get_handle(id)
             .await
-            .ok_or_else(|| "Papi instancia no encontrada".to_string())?;
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
         let guard = handle.try_lock_files()?;
         if handle.is_busy() {
             return Err(
-                "No se puede editar el contenido mientras la Papi instancia está en ejecución"
-                    .into(),
+                "No se puede editar el contenido mientras el contenedor está en ejecución".into(),
             );
         }
 

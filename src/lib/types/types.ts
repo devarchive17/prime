@@ -117,10 +117,8 @@ export interface Settings {
 	reduce_skin3d_quality: boolean;
 	/** Proveedor de descargas: "official" (Mojang) o "bmclapi" (espejo China). */
 	download_provider: string;
-	/** Orden manual de "Papi instancias" (uuids). */
+	/** Orden manual de los contenedores (uuids). */
 	instance_order: string[];
-	/** Destino por defecto al descargar contenido: "local", "global" o null (preguntar). */
-	content_download_destination: string | null;
 	/** Favoritos de la barra lateral (uuids). */
 	favorite_instances: string[];
 }

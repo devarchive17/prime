@@ -161,6 +161,7 @@
 			class="btn-secondary"
 			onclick={() => onopenfull(instance)}
 		>
+			<Icon name="nav:settings" size={14} />
 			{t("papiInstances.openInstance")}
 		</button>
 	</div>

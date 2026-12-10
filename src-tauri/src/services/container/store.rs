@@ -92,15 +92,15 @@ pub fn is_broken(root: &Path, entry: &ContainerContentEntry) -> bool {
     }
 }
 
-/// Como `is_broken`, pero para entradas locales mira el archivo del gameDir.
+/// Como `is_broken`, pero para entradas legacy mira el archivo del gameDir.
 pub fn entry_broken(
     root: &Path,
     game_dir: &Path,
     version: &str,
     entry: &ContainerContentEntry,
 ) -> bool {
-    if entry.link_kind == Some(LinkKind::Local) {
-        return match local_target(game_dir, version, entry) {
+    if entry.link_kind == Some(LinkKind::Legacy) {
+        return match legacy_target(game_dir, version, entry) {
             Ok(target) => !is_regular(&target),
             Err(_) => true,
         };
@@ -114,9 +114,9 @@ fn is_regular(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Ruta real de una entrada local: el nombre tal cual o con `.disabled`
+/// Ruta real de una entrada legacy: el nombre tal cual o con `.disabled`
 /// (lo deja el toggle de Cubic para mods).
-fn local_target(
+fn legacy_target(
     game_dir: &Path,
     version: &str,
     entry: &ContainerContentEntry,
@@ -269,44 +269,15 @@ pub fn add_entry(
     Ok(entry)
 }
 
-/// Registra un archivo ya presente en el gameDir como local (descarga local
-/// o adopción de un legacy): no se mueve ni se publica blob.
-pub fn register_local(
-    game_dir: &Path,
-    version: &str,
-    kind: ContentKind,
-    file_name: &str,
-) -> Result<ContainerContentEntry, String> {
-    let probe = ContainerContentEntry {
-        id: "0".repeat(40),
-        file_name: file_name.to_string(),
-        kind,
-        enabled: true,
-        added_at: now_secs(),
-        link_kind: Some(LinkKind::Local),
-        broken: false,
-    };
-    let target = link_path(game_dir, version, kind, file_name)?;
-    let meta =
-        fs::symlink_metadata(&target).map_err(|e| format!("No se pudo leer {:?}: {e}", target))?;
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err(format!("{:?} no es un archivo regular", target));
-    }
-    let mut entry = probe;
-    entry.id = compute_file_sha1(&target)?;
-    entry.validate()?;
-    Ok(entry)
-}
-
-/// Publica en el store un archivo recién descargado al gameDir y lo
-/// reemplaza por el enlace (symlink → hardlink → copia).
-pub fn register_global(
+/// Publica en el store un archivo recién descargado y retira la copia
+/// temporal del gameDir: no crea enlace ni entrada en ningún manifiesto;
+/// el usuario lo agrega a mano a un contenedor.
+pub fn publish_download(
     game_dir: &Path,
     version: &str,
     root: &Path,
     kind: ContentKind,
     file_name: &str,
-    linker: Linker,
 ) -> Result<ContainerContentEntry, String> {
     let target = link_path(game_dir, version, kind, file_name)?;
     let meta =
@@ -324,38 +295,9 @@ pub fn register_global(
         broken: false,
     };
     entry.validate()?;
-    let blob = publish_blob(root, &target, &entry)?;
-    fs::remove_file(&target).map_err(|e| format!("No se pudo reemplazar {:?}: {e}", target))?;
-    entry.link_kind = Some(linker.create(&blob, &target)?);
+    publish_blob(root, &target, &entry)?;
+    fs::remove_file(&target).map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
     Ok(entry)
-}
-
-fn remove_local(
-    game_dir: &Path,
-    version: &str,
-    entry: &ContainerContentEntry,
-) -> Result<bool, String> {
-    let target = local_target(game_dir, version, entry)?;
-    let meta = match fs::symlink_metadata(&target) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(format!("No se pudo leer {:?}: {e}", target)),
-    };
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err(format!(
-            "{:?} no es un archivo regular; no se borra",
-            target
-        ));
-    }
-    let actual = compute_file_sha1(&target)?;
-    if actual != entry.id {
-        return Err(format!(
-            "El archivo {:?} cambió desde que se agregó; no se borra",
-            target
-        ));
-    }
-    fs::remove_file(&target).map_err(|e| format!("No se pudo borrar {:?}: {e}", target))?;
-    Ok(true)
 }
 
 pub fn remove_entry(
@@ -364,8 +306,9 @@ pub fn remove_entry(
     root: &Path,
     entry: &ContainerContentEntry,
 ) -> Result<bool, String> {
-    if entry.link_kind == Some(LinkKind::Local) {
-        return remove_local(game_dir, version, entry);
+    // Entrada legacy antigua: quitarla del manifiesto no toca el archivo suelto.
+    if entry.link_kind == Some(LinkKind::Legacy) {
+        return Ok(false);
     }
     let target = link_path(game_dir, version, entry.kind, &entry.file_name)?;
     let meta = match fs::symlink_metadata(&target) {
@@ -426,13 +369,12 @@ pub fn deploy(
         if entry.kind == ContentKind::Unknown {
             continue;
         }
-        // Lo local ya vive en el gameDir: deploy no lo crea, mueve ni borra.
-        // Activar/desactivar es el rename `.disabled` de Cubic (mods) y el
-        // options.txt (resourcepacks); acá solo se avisa si el archivo falta.
-        if entry.link_kind == Some(LinkKind::Local) {
+        // Lo legacy ya vive suelto en el gameDir: deploy no lo crea, mueve ni borra;
+        // acá solo se avisa si el archivo falta.
+        if entry.link_kind == Some(LinkKind::Legacy) {
             if entry.enabled && entry_broken(root, game_dir, version, entry) {
                 warnings.push(format!(
-                    "Falta el archivo local {:?} en el gameDir",
+                    "Falta el archivo legacy {:?} en el gameDir",
                     entry.file_name
                 ));
             }

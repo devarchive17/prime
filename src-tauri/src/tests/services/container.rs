@@ -669,7 +669,7 @@ async fn deploy_patches_options_txt_in_the_configured_game_dir() {
 }
 
 #[test]
-fn downloaded_global_registers_blob_link_and_entry() {
+fn download_publishes_to_the_global_store_without_linking_a_container() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("content");
     let game_dir = temp.path().join("game");
@@ -677,112 +677,55 @@ fn downloaded_global_registers_blob_link_and_entry() {
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, b"mod-bytes").unwrap();
 
-    let entry = store::register_global(
-        &game_dir,
-        "1.21",
-        &root,
-        ContentKind::Mod,
-        "sodium.jar",
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
-    )
-    .unwrap();
-    assert_eq!(entry.link_kind, Some(LinkKind::Copy));
+    let entry =
+        store::publish_download(&game_dir, "1.21", &root, ContentKind::Mod, "sodium.jar").unwrap();
+    assert_eq!(entry.link_kind, None, "sin enlace a ningún contenedor");
     let blob = root.join("mods").join(format!("{}.jar", entry.id));
-    assert!(blob.is_file(), "blob publicado");
-    assert_eq!(std::fs::read(&target).unwrap(), b"mod-bytes");
-
-    store::remove_entry(&game_dir, "1.21", &root, &entry).unwrap();
-    assert!(!target.exists());
-    assert!(blob.is_file(), "quitar una global no borra el blob");
-}
-
-#[test]
-fn downloaded_local_registers_entry_without_blob() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("content");
-    let game_dir = temp.path().join("game");
-    let target = game_dir.join("texturepacks").join("pack.zip");
-    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-    std::fs::write(&target, b"pack-bytes").unwrap();
-
-    // b1.7.3 usa texturepacks: physical_pack_dir manda en la ruta.
-    let entry =
-        store::register_local(&game_dir, "b1.7.3", ContentKind::ResourcePack, "pack.zip").unwrap();
-    assert_eq!(entry.link_kind, Some(LinkKind::Local));
-    assert_eq!(entry.id, compute_file_sha1(&target).unwrap());
-    assert!(!root.exists(), "lo local no publica blob");
-
-    store::remove_entry(&game_dir, "b1.7.3", &root, &entry).unwrap();
-    assert!(!target.exists(), "quitar una local borra el archivo");
-}
-
-#[test]
-fn adopting_a_legacy_file_creates_a_local_entry_in_place() {
-    let temp = tempfile::tempdir().unwrap();
-    let game_dir = temp.path().join("game");
-    let target = game_dir.join("shaderpacks").join("cool.zip");
-    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-    std::fs::write(&target, b"shader-bytes").unwrap();
-
-    let entry =
-        store::register_local(&game_dir, "1.21", ContentKind::ShaderPack, "cool.zip").unwrap();
-    assert_eq!(entry.link_kind, Some(LinkKind::Local));
     assert_eq!(
-        std::fs::read(&target).unwrap(),
-        b"shader-bytes",
-        "no se mueve"
+        std::fs::read(&blob).unwrap(),
+        b"mod-bytes",
+        "blob global publicado"
     );
+    assert!(!target.exists(), "la copia temporal del gameDir se retira");
+
+    // Descargar lo mismo otra vez no reescribe el blob existente.
+    std::fs::write(&target, b"mod-bytes").unwrap();
+    let again =
+        store::publish_download(&game_dir, "1.21", &root, ContentKind::Mod, "sodium.jar").unwrap();
+    assert_eq!(again.id, entry.id);
+    assert_eq!(std::fs::read(&blob).unwrap(), b"mod-bytes");
 }
 
 #[test]
-fn deploy_ignores_local_entries_and_warns_when_missing() {
+fn legacy_local_entries_load_and_are_left_untouched() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("content");
     let game_dir = temp.path().join("game");
     let target = game_dir.join("mods").join("local.jar");
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, b"local-bytes").unwrap();
+    let id = compute_file_sha1(&target).unwrap();
 
-    let mut entry =
-        store::register_local(&game_dir, "1.21", ContentKind::Mod, "local.jar").unwrap();
-    entry.enabled = false;
-    let warnings = store::deploy(&game_dir, "1.21", &root, &[entry.clone()]).unwrap();
+    // Manifiesto de una versión previa, con linkKind "local".
+    let json = format!(
+        r#"{{"schema_version":1,"entries":[{{"id":"{id}","fileName":"local.jar","kind":"mod","enabled":true,"addedAt":1,"linkKind":"local"}}]}}"#
+    );
+    let manifest: ContainerManifest = serde_json::from_str(&json).unwrap();
+    assert_eq!(manifest.entries[0].link_kind, Some(LinkKind::Legacy));
+
+    let warnings = store::deploy(&game_dir, "1.21", &root, &manifest.entries).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert!(target.is_file(), "deploy no borra lo local al deshabilitar");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"local-bytes",
+        "deploy no toca el archivo"
+    );
 
-    entry.enabled = true;
+    // Quitar la entrada del manifiesto tampoco borra el archivo suelto.
+    assert!(!store::remove_entry(&game_dir, "1.21", &root, &manifest.entries[0]).unwrap());
+    assert_eq!(std::fs::read(&target).unwrap(), b"local-bytes");
+
     std::fs::remove_file(&target).unwrap();
-    let warnings = store::deploy(&game_dir, "1.21", &root, &[entry]).unwrap();
+    let warnings = store::deploy(&game_dir, "1.21", &root, &manifest.entries).unwrap();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(!target.exists(), "deploy no recrea lo local");
-}
-
-#[test]
-fn removing_a_local_never_follows_a_symlink() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("content");
-    let game_dir = temp.path().join("game");
-    let outside = temp.path().join("outside.jar");
-    std::fs::write(&outside, b"outside").unwrap();
-    let target = game_dir.join("mods").join("local.jar");
-    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&outside, &target).unwrap();
-    #[cfg(not(unix))]
-    return;
-
-    let entry = ContainerContentEntry {
-        id: compute_file_sha1(&outside).unwrap(),
-        file_name: "local.jar".into(),
-        kind: ContentKind::Mod,
-        enabled: true,
-        added_at: 1,
-        link_kind: Some(LinkKind::Local),
-        broken: false,
-    };
-    assert!(store::remove_entry(&game_dir, "1.21", &root, &entry).is_err());
-    assert_eq!(std::fs::read(&outside).unwrap(), b"outside");
 }

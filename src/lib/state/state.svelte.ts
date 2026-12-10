@@ -86,7 +86,6 @@ export const launcherStore = $state<LauncherState>({
 		reduce_skin3d_quality: false,
 		download_provider: "official",
 		instance_order: [],
-		content_download_destination: null,
 		favorite_instances: [],
 	},
 });

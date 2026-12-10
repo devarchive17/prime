@@ -48,8 +48,10 @@ pub enum LinkKind {
     Symlink,
     Hardlink,
     Copy,
-    /// Archivo suelto en el gameDir, sin blob en el store.
-    Local,
+    /// Entrada antigua (`local`) de versiones previas: el archivo vive
+    /// suelto en el gameDir y ya no se gestiona; se conserva al cargar.
+    #[serde(other)]
+    Legacy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

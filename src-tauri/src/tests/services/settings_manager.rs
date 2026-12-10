@@ -1,6 +1,13 @@
 use super::*;
 
 #[test]
+fn obsolete_content_download_destination_is_ignored_on_load() {
+    let settings: SettingsManager =
+        serde_json::from_str(r#"{"content_download_destination":"local"}"#).unwrap();
+    assert_eq!(settings.min_memory, SettingsManager::default().min_memory);
+}
+
+#[test]
 fn changes_during_a_save_remain_dirty_and_are_saved_by_the_next_writer() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.cub");

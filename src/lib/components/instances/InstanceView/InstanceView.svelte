@@ -27,11 +27,11 @@
 	let {
 		selectedInstance,
 		initialSection = "detalles",
-		installingInName = null,
+		compatibleWithName = null,
 	}: {
 		selectedInstance: InstanceDto;
 		initialSection?: string;
-		installingInName?: string | null;
+		compatibleWithName?: string | null;
 	} = $props();
 	// The store entry is the live copy; the prop can be a snapshot taken before
 	// a launch (stale status, playtime and icon).
@@ -269,10 +269,10 @@
 		{:else}
 			<div class="subview-section" in:fade={{ duration: 400 }}>
 				{#if marketContentType}
-					{#if installingInName}
-						<p class="installing-in" role="status">
-							{t("sidebar.installingIn", {
-								name: installingInName,
+					{#if compatibleWithName}
+						<p class="compatible-with" role="status">
+							{t("sidebar.compatibleWith", {
+								name: compatibleWithName,
 							})}
 						</p>
 					{/if}
@@ -368,7 +368,7 @@
 		position: relative;
 	}
 
-	.installing-in {
+	.compatible-with {
 		margin: 0 0 12px;
 		font-size: 0.82rem;
 		color: var(--text-secondary);

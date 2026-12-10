@@ -15,7 +15,6 @@
 		type ContainerManifest,
 		type ContentKind,
 	} from "#lib/api/containerContent.js";
-	import { toggleInstanceMod } from "#lib/api/cubicApi.js";
 	import {
 		CONTENT_KINDS,
 		filterEntries,
@@ -123,37 +122,6 @@
 	}
 
 	async function toggle(entry: ContainerContentEntry) {
-		// Un mod local se activa/desactiva con el rename `.disabled` de Cubic;
-		// el manifiesto solo refleja ese estado.
-		if (entry.linkKind === "local" && entry.kind === "mod") {
-			if (busy) return;
-			busy = true;
-			error = "";
-			try {
-				await toggleInstanceMod(
-					instance.uuid,
-					entry.enabled
-						? entry.fileName
-						: `${entry.fileName}.disabled`,
-					!entry.enabled,
-				);
-				await setContainerManifest(instance.uuid, {
-					schema_version: manifest?.schema_version ?? 1,
-					entries: entries.map((e) =>
-						e.id === entry.id && e.fileName === entry.fileName
-							? { ...e, enabled: !e.enabled }
-							: e,
-					),
-				});
-				if (alive) await load();
-				if (alive) onchanged?.();
-			} catch (err) {
-				if (alive) showError(t("errors.title"), String(err));
-			} finally {
-				if (alive) busy = false;
-			}
-			return;
-		}
 		void persist(
 			entries.map((e) =>
 				e.id === entry.id && e.fileName === entry.fileName

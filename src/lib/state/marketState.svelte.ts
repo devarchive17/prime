@@ -21,10 +21,7 @@ import {
 	resolveModDependencies,
 	type ModDownloadInfo,
 } from "#lib/api/cubicApi.js";
-import {
-	registerModsRefreshCallback,
-	saveSettings,
-} from "#lib/api/launcherService.js";
+import { registerModsRefreshCallback } from "#lib/api/launcherService.js";
 import { getInstanceModpack } from "#lib/api/modpackApi.js";
 import {
 	replaceInstanceMod,
@@ -53,7 +50,7 @@ import type {
 	DependencyResolutionResult,
 	DependencySource,
 } from "#lib/types/dependency.js";
-import { launcherStore, showWarning } from "#lib/state/state.svelte.js";
+import { showWarning } from "#lib/state/state.svelte.js";
 import { t } from "#lib/i18n/index.js";
 import { createLocalModIcons } from "#lib/state/localModIcons.js";
 import { requiredDownloadQueue } from "#lib/utils/marketQuickInstall.js";
@@ -122,12 +119,6 @@ const CURSEFORGE_CLASS_IDS: Record<ContentType, number> = {
 	resourcepacks: 12,
 	shaderpacks: 6552,
 };
-
-export type ContentDestination = "local" | "global";
-export interface ContentDestinationChoice {
-	destination: ContentDestination;
-	instanceId: string;
-}
 
 export interface MarketFilters {
 	source: MarketSource;
@@ -225,9 +216,7 @@ export function createMarketState(
 	);
 	let quickInstallPromise: Promise<void> | undefined;
 	let quickInstallController: AbortController | undefined;
-	let destinationPromptOpen = $state(false);
-	let destinationResolver:
-		((choice: ContentDestinationChoice | null) => void) | null = null;
+	let storeDownloadNotice = $state(false);
 	let installPreviewController: AbortController | undefined;
 	let localOperationReport = $state<LocalOperationReport | null>(null);
 	let selectedId = $state<string | null>(null);
@@ -1144,46 +1133,6 @@ export function createMarketState(
 		return `${project.source}:${project.modrinthProjectId ?? project.curseforgeProjectId ?? project.id}`;
 	}
 
-	// Sin destino guardado se pregunta una vez por descarga; el modal lo
-	// resuelve con choose/cancelDestinationPrompt.
-	function askDestination(): Promise<ContentDestinationChoice | null> {
-		if (disposed) return Promise.resolve(null);
-		const saved = launcherStore.settings.content_download_destination;
-		if (saved === "local" || saved === "global")
-			return Promise.resolve({
-				destination: saved,
-				instanceId: instance.uuid,
-			});
-		if (destinationResolver) return Promise.resolve(null);
-		destinationPromptOpen = true;
-		return new Promise((resolve) => {
-			destinationResolver = resolve;
-		});
-	}
-
-	function settleDestinationPrompt(choice: ContentDestinationChoice | null) {
-		destinationPromptOpen = false;
-		const resolve = destinationResolver;
-		destinationResolver = null;
-		resolve?.(choice);
-	}
-
-	function chooseDestination(
-		destination: ContentDestination,
-		remember: boolean,
-		instanceId: string = instance.uuid,
-	) {
-		if (remember) {
-			launcherStore.settings.content_download_destination = destination;
-			void saveSettings();
-		}
-		settleDestinationPrompt({ destination, instanceId });
-	}
-
-	function cancelDestinationPrompt() {
-		settleDestinationPrompt(null);
-	}
-
 	/**
 	 * Resolves what an install of `project` would download so the catalog can
 	 * preview it in the install menu without opening the project's detail pane.
@@ -1399,14 +1348,9 @@ export function createMarketState(
 				}
 				quickInstallState = { key, status: "installing", error: null };
 				if (queue.length) {
-					const choice = await askDestination();
+					await downloadFn(instance.uuid, queue);
 					if (abandoned()) return;
-					if (!choice) return;
-					await downloadFn(
-						choice.instanceId,
-						queue,
-						choice.destination,
-					);
+					storeDownloadNotice = true;
 				}
 				if (!abandoned()) await scanLocalItems(true);
 			} catch (cause) {
@@ -1698,15 +1642,9 @@ export function createMarketState(
 		}
 
 		try {
-			const choice = await askDestination();
+			await downloadFn(instance.uuid, queue);
 			if (disposed) return;
-			if (!choice)
-				throw new DOMException(
-					"Download destination cancelled",
-					"AbortError",
-				);
-			await downloadFn(choice.instanceId, queue, choice.destination);
-			if (disposed) return;
+			storeDownloadNotice = true;
 			await scanLocalItems(true);
 			if (disposed) return;
 
@@ -2098,7 +2036,7 @@ export function createMarketState(
 		quickInstallController?.abort();
 		quickInstallController = undefined;
 		quickInstallState = null;
-		cancelDestinationPrompt();
+		storeDownloadNotice = false;
 		installPreviewController?.abort();
 		installPreviewController = undefined;
 		detailController?.abort();
@@ -2150,11 +2088,12 @@ export function createMarketState(
 			return modUpdateReport;
 		},
 		installQuick,
-		get destinationPromptOpen() {
-			return destinationPromptOpen;
+		get storeDownloadNotice() {
+			return storeDownloadNotice;
 		},
-		chooseDestination,
-		cancelDestinationPrompt,
+		closeStoreDownloadNotice: () => {
+			storeDownloadNotice = false;
+		},
 		resolveInstallPreview,
 		get quickInstallBusy() {
 			return quickInstallBusy;

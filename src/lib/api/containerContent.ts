@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type ContentKind = "mod" | "resourcepack" | "shaderpack" | "unknown";
-export type LinkKind = "symlink" | "hardlink" | "copy" | "local";
+export type LinkKind = "symlink" | "hardlink" | "copy" | "legacy";
 
 export interface ContainerContentEntry {
 	id: string;
@@ -61,14 +61,6 @@ export function addContainerContent(
 		kind,
 		fileName,
 	});
-}
-
-export function adoptLocalContent(
-	instanceId: string,
-	kind: ContentKind,
-	fileName: string,
-): Promise<ContainerContentEntry> {
-	return invoke("adopt_local_content", { instanceId, kind, fileName });
 }
 
 export function removeContainerContent(

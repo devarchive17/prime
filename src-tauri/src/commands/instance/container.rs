@@ -30,7 +30,7 @@ pub async fn sync_container_content(instance_id: String) -> Result<Vec<String>, 
     let handle = InstanceManager::get()
         .get_handle(&instance_id)
         .await
-        .ok_or_else(|| "Papi instancia no encontrada".to_string())?;
+        .ok_or_else(|| "Contenedor no encontrado".to_string())?;
     let game_dir = handle.get_game_dir().await;
     ContainerManager::deploy(&handle, game_dir).await
 }
@@ -49,16 +49,6 @@ pub async fn add_container_content(
 ) -> Result<ContainerContentEntry, String> {
     validate_uuid(&instance_id)?;
     ContainerManager::add_content(&instance_id, source_path, kind, file_name).await
-}
-
-#[tauri::command]
-pub async fn adopt_local_content(
-    instance_id: String,
-    kind: ContentKind,
-    file_name: String,
-) -> Result<ContainerContentEntry, String> {
-    validate_uuid(&instance_id)?;
-    ContainerManager::adopt_local(&instance_id, kind, file_name).await
 }
 
 #[tauri::command]

@@ -13,7 +13,7 @@
 		"selectNone": "Desmarcar todo",
 		"selection": "{count} archivos seleccionados · {size}",
 		"empty": "No hay archivos exportables. Puedes exportar igualmente los metadatos de Minecraft y del cargador.",
-		"loading": "Leyendo archivos de la instancia…",
+		"loading": "Leyendo archivos del contenedor…",
 		"exporting": "Preparando archivos, resolviendo descargas exactas y escribiendo .mrpack…",
 		"retry": "Reintentar",
 		"cancel": "Cancelar",
@@ -25,7 +25,7 @@
 		"needsInventory": "Hay que recuperar el inventario original para identificar los mods de este pack",
 		"restoreInventory": "Recuperar inventario",
 		"fromScratch": "Desde cero",
-		"fromScratchHint": "Elige Minecraft y el cargador para crear tu propia instancia.",
+		"fromScratchHint": "Elige Minecraft y el cargador para crear tu propia contenedor.",
 		"basedOnPack": "Basada en modpack",
 		"basedOnPackHint": "Explora Modrinth, CurseForge o importa un archivo local.",
 		"changeMethod": "Cambiar método de creación",
@@ -69,42 +69,42 @@
 	"id": "es-ES",
 	"migration": {
 		"title": "Migrar",
-		"description": "Trae tus instancias a Papi Launcher Prime: mundos, mods, configuraciones y packs. Se copiarán los datos conservando los originales. Inicia sesión en tus cuentas desde Papi Launcher Prime.",
+		"description": "Trae tus contenedores a Papi Launcher Prime: mundos, mods, configuraciones y packs. Se copiarán los datos conservando los originales. Inicia sesión en tus cuentas desde Papi Launcher Prime.",
 		"official": "Launcher oficial",
 		"officialHint": "Perfiles de Minecraft: Java Edition",
 		"xmcl": "X Minecraft Launcher",
-		"xmclHint": "Instancias de x-minecraft-launcher (XMCL)",
+		"xmclHint": "Contenedores de x-minecraft-launcher (XMCL)",
 		"sklauncher": "SKLauncher",
-		"sklauncherHint": "Instancias de SKLauncher 4",
+		"sklauncherHint": "Contenedores de SKLauncher 4",
 		"detect": "Buscar instalaciones",
 		"browse": "Elegir carpeta",
-		"scanning": "Buscando instancias…",
+		"scanning": "Buscando contenedores…",
 		"officialFolder": "Selecciona la carpeta .minecraft que contiene launcher_profiles.json.",
-		"multimcFolder": "Selecciona la carpeta del launcher, su carpeta instances o una instancia individual.",
+		"multimcFolder": "Selecciona la carpeta del launcher, su carpeta instances o un contenedor individual.",
 		"xmclFolder": "Selecciona la carpeta de datos de XMCL (la que contiene instances.json o instances).",
 		"sklauncherFolder": "Selecciona la carpeta de datos de SKLauncher (la que contiene instances.json).",
-		"empty": "No se encontraron instancias. Prueba seleccionando la carpeta de tu launcher manualmente.",
-		"selected": "{count} de {total} instancias seleccionadas",
+		"empty": "No se encontraron contenedores. Prueba seleccionando la carpeta de tu launcher manualmente.",
+		"selected": "{count} de {total} contenedores seleccionadas",
 		"toggleAll": "Seleccionar / desmarcar todas",
-		"shared": "Este perfil comparte la carpeta de juego con otros perfiles. Cada instancia seleccionada recibirá una copia de esos mismos datos.",
+		"shared": "Este perfil comparte la carpeta de juego con otros perfiles. Cada contenedor seleccionada recibirá una copia de esos mismos datos.",
 		"targetName": "Nombre en Papi Launcher Prime",
 		"reinstallsComponents": "Se reinstalarán las versiones publicadas de los componentes detectados. Los ajustes locales de bibliotecas y argumentos de sus parches no se copiarán.",
-		"invalidNames": "Usa nombres válidos y únicos, distintos de tus instancias existentes.",
-		"import": "Migrar {count} instancias",
-		"progress": "Instancia {index} de {count}",
+		"invalidNames": "Usa nombres válidos y únicos, distintos de tus contenedores existentes.",
+		"import": "Migrar {count} contenedores",
+		"progress": "Contenedor {index} de {count}",
 		"preparing": "Preparando archivos…",
 		"copying": "Copiando datos…",
-		"installing": "Guardando instancia…",
+		"installing": "Guardando contenedor…",
 		"cancelling": "Cancelando y limpiando…",
-		"summary": "{success} de {total} instancias migradas",
+		"summary": "{success} de {total} contenedores migradas",
 		"success": "Migrada",
 		"error": "No se pudo migrar",
 		"cancelled": "Cancelada",
-		"downloadHint": "Las versiones y loaders de las instancias migradas se añaden a la cola de descargas. Puedes revisar su instalación allí.",
+		"downloadHint": "Las versiones y loaders de los contenedores migradas se añaden a la cola de descargas. Puedes revisar su instalación allí.",
 		"done": "Listo"
 	},
 	"minecraftJar": {
-		"description": "Agrega mods al contenido de minecraft.jar o selecciona un JAR completo personalizado para esta instancia.",
+		"description": "Agrega mods al contenido de minecraft.jar o selecciona un JAR completo personalizado para este contenedor.",
 		"add": "Agregar a Minecraft.jar",
 		"replace": "Reemplazar Minecraft.jar",
 		"restore": "Restaurar JAR original",
@@ -117,7 +117,7 @@
 		"moveDown": "Bajar {name}",
 		"orderHint": "Los mods se aplican de arriba hacia abajo. Los últimos tienen prioridad al reemplazar archivos.",
 		"savedHint": "Los cambios se guardan automáticamente. Restaurar el JAR base conserva la lista de mods.",
-		"compatibility": "Usa archivos compatibles con la versión de esta instancia. Forge/NeoForge con ModLauncher no admite esta personalización.",
+		"compatibility": "Usa archivos compatibles con la versión de este contenedor. Forge/NeoForge con ModLauncher no admite esta personalización.",
 		"running": "Cierra Minecraft antes de modificar el JAR.",
 		"loading": "Cargando configuración del JAR…",
 		"working": "Guardando cambios del JAR…",
@@ -156,10 +156,10 @@
 		"players": "Jugadores",
 		"ping": "Ping",
 		"version": "Versión del servidor",
-		"empty": "Esta instancia no tiene servidores guardados. Añade tu primer servidor.",
+		"empty": "Este contenedor no tiene servidores guardados. Añade tu primer servidor.",
 		"noResults": "Ningún servidor coincide con la búsqueda.",
 		"running": "Cierra Minecraft antes de editar la lista de servidores. Puedes seguir consultando su estado.",
-		"deleteConfirm": "¿Eliminar «{name}» de la lista multijugador de esta instancia?"
+		"deleteConfirm": "¿Eliminar «{name}» de la lista multijugador de este contenedor?"
 	},
 	"worlds": {
 		"title": "Mundos",
@@ -196,7 +196,7 @@
 		"running": "Cierra Minecraft para importar, exportar o modificar sus mundos.",
 		"metadataError": "No se pudo leer level.dat. Se muestran los datos de level.dat_old si están disponibles. Puedes abrir la carpeta o exportar el mundo para revisarlo.",
 		"loading": "Cargando mundos…",
-		"empty": "Esta instancia todavía no tiene mundos. Juega una partida o importa un mundo desde una carpeta o un ZIP.",
+		"empty": "Este contenedor todavía no tiene mundos. Juega una partida o importa un mundo desde una carpeta o un ZIP.",
 		"noResults": "No hay mundos que coincidan con la búsqueda.",
 		"importing": "Importando mundo…",
 		"exporting": "Exportando mundo…",
@@ -245,7 +245,7 @@
 		"broken": "Contenido roto o ausente",
 		"empty": "No hay contenido en esta sección",
 		"noResults": "Sin resultados para la búsqueda",
-		"running": "La instancia está en ejecución; el contenido no se puede editar",
+		"running": "El contenedor está en ejecución; el contenido no se puede editar",
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",
@@ -263,25 +263,16 @@
 		"warnings": {
 			"title": "Advertencias de contenido"
 		},
-		"adoptLocal": "Adoptar como local",
 		"dialogError": "No se pudo abrir el diálogo de contenido.",
-		"destination": {
-			"title": "Destino de la descarga",
-			"local": "Descargar directamente en un contenedor",
-			"localHint": "El archivo queda en la carpeta de la papi instancia elegida y no se comparte.",
-			"global": "Global (compartido)",
-			"globalHint": "Se publica en la carpeta global compartida y puede reutilizarse en otras papi instancias.",
-			"remember": "Recordar mi elección",
-			"selectContainer": "Contenedor destino",
-			"current": "actual"
-		}
+		"downloadedToStore": "Descargado en el almacén global",
+		"addToContainer": "Agregar a un contenedor"
 	},
 	"papiInstances": {
-		"title": "Papi instancias",
+		"title": "Contenedores",
 		"actions": "Acciones",
-		"create": "Crear papi instancia",
+		"create": "Crear contenedor",
 		"refresh": "Refrescar",
-		"search": "Buscar papi instancias...",
+		"search": "Buscar contenedores...",
 		"sort": "Ordenar",
 		"sortManual": "Manual",
 		"sortAz": "A-Z",
@@ -289,7 +280,7 @@
 		"sortRecent": "Recientes",
 		"sortOldest": "Antiguos",
 		"sortMostMods": "Más mods",
-		"empty": "No hay papi instancias todavía",
+		"empty": "No hay contenedores todavía",
 		"noResults": "Sin resultados para la búsqueda",
 		"worlds": "Mundos",
 		"minecraft": "Minecraft",
@@ -298,16 +289,16 @@
 		"stop": "Detener",
 		"openFolder": "Abrir carpeta",
 		"delete": "Borrar",
-		"openInstance": "Abrir instancia",
-		"back": "Papi instancias",
+		"openInstance": "Ajustes avanzados",
+		"back": "Contenedores",
 		"closePanel": "Cerrar panel",
 		"date": "Fecha",
 		"name": "Nombre",
 		"description": "Descripción",
-		"descriptionPlaceholder": "Descripción de esta papi instancia...",
+		"descriptionPlaceholder": "Descripción de este contenedor...",
 		"generalDetails": "Detalles generales",
-		"emptyCreateHint": "Crea una desde Herramientas > Crear Instancia.",
-		"viewInstances": "Ver instancias",
+		"emptyCreateHint": "Crea uno desde Herramientas > Crear Contenedor.",
+		"viewInstances": "Ver contenedores",
 		"favorites": "Favoritos",
 		"favoritesEmpty": "Sin favoritos todavía. Marca la estrella en una tarjeta o arrástrala hasta aquí.",
 		"favoriteAdd": "Añadir {name} a favoritos",
@@ -403,28 +394,28 @@
 		},
 		"storage": {
 			"title": "Almacenamiento",
-			"instancesTitle": "Instancias",
-			"description": "Elige dónde guardar tus instancias. Puedes cambiar la carpeta cuando quieras.",
+			"instancesTitle": "Contenedores",
+			"description": "Elige dónde guardar tus contenedores. Puedes cambiar la carpeta cuando quieras.",
 			"currentDir": "Ubicación actual",
-			"instanceCount": "Instancias",
+			"instanceCount": "Contenedores",
 			"defaultLocation": "Predeterminada",
 			"customLocation": "Personalizada",
 			"copyPath": "Copiar ruta",
 			"copied": "Copiada",
 			"change": "Cambiar carpeta",
 			"reset": "Predeterminada",
-			"pickTitle": "Elige la carpeta de instancias",
+			"pickTitle": "Elige la carpeta de contenedores",
 			"preparing": "Preparando…",
 			"linking": "Moviendo archivos…",
 			"copyingFallback": "Copiando archivos…",
-			"progress": "Instancia {index} de {count}",
+			"progress": "Contenedor {index} de {count}",
 			"cancelling": "Cancelando…",
-			"done": "Instancias movidas: {count}",
+			"done": "Contenedores movidas: {count}",
 			"partial": "Algunos archivos no se pudieron mover ({failed}):"
 		},
 		"sharedStorage": {
 			"title": "Archivos compartidos",
-			"description": "Versiones, librerías y recursos que usan todas tus instancias. Si los borras, se descargarán de nuevo al jugar.",
+			"description": "Versiones, librerías y recursos que usan todas tus contenedores. Si los borras, se descargarán de nuevo al jugar.",
 			"currentDir": "Ubicación actual",
 			"usage": "Espacio en disco",
 			"files": "{count} archivo(s)",
@@ -457,7 +448,7 @@
 			"autoUpdates": "Buscar actualizaciones al iniciar",
 			"discordPresence": "Presencia de Discord",
 			"hideOnLaunch": "Ocultar el launcher al jugar",
-			"openConsoleOnLaunch": "Abrir la consola al iniciar instancias",
+			"openConsoleOnLaunch": "Abrir la consola al iniciar contenedores",
 			"prominentNotifications": "Notificaciones destacadas",
 			"prominentNotificationsHint": "Avisos grandes y centrados, con títulos en mayúsculas y mensajes fáciles de leer. Duran al menos 8 segundos; haz clic para cerrarlos.",
 			"testNotification": "Probar notificación",
@@ -540,7 +531,7 @@
 				"ramTooHigh": "Máxima demasiado alta: deja al menos 1 GB libre para el sistema (tienes {total} GB).",
 				"ramTooLow": "Asigna al menos 1 GB para que Minecraft pueda iniciar sin problemas.",
 				"jvmPresetsTitle": "Perfil de argumentos JVM",
-				"jvmPresetsHint": "Aplica banderas de recolección de basura sin tocar la RAM. Los argumentos de cada instancia se siguen añadiendo después.",
+				"jvmPresetsHint": "Aplica banderas de recolección de basura sin tocar la RAM. Los argumentos de cada contenedor se siguen añadiendo después.",
 				"jvmPresets": {
 					"vanilla": {
 						"title": "Vanilla",
@@ -563,7 +554,7 @@
 			"showUnstableLoaders": "Mostrar versiones inestables de los loaders",
 			"consoleTitle": "Opciones de Consola",
 			"consoleHistoryLimit": "Límite del historial",
-			"consoleHistoryHint": "Máximo de líneas que se conservarán en la consola de cada instancia (100-5000).",
+			"consoleHistoryHint": "Máximo de líneas que se conservarán en la consola de cada contenedor (100-5000).",
 			"consoleShowLevelTags": "Mostrar etiquetas de nivel",
 			"consoleShowLevelTagsHint": "No recomendado: ocultar las etiquetas dificulta filtrar el log por nivel.",
 			"downloadProviderTitle": "Proveedor de descargas",
@@ -571,11 +562,7 @@
 			"downloadProviderOfficial": "Oficial (Mojang)",
 			"downloadProviderOfficialHint": "Servidores oficiales. Recomendado fuera de China.",
 			"downloadProviderBmclapi": "BMCLAPI (China)",
-			"downloadProviderBmclapiHint": "Espejo para jugadores en China con descargas lentas. Si falla, usa los servidores oficiales como respaldo.",
-			"contentDestinationTitle": "Destino del contenido descargado",
-			"contentDestinationLabel": "Al descargar mods y paquetes",
-			"contentDestinationAsk": "Preguntar siempre",
-			"contentDestinationAskHint": "Se elige en cada descarga."
+			"downloadProviderBmclapiHint": "Espejo para jugadores en China con descargas lentas. Si falla, usa los servidores oficiales como respaldo."
 		},
 		"about": {
 			"title": "Sobre Nosotros",
@@ -693,18 +680,18 @@
 		}
 	},
 	"main": {
-		"noInstanceTitle": "No se ha seleccionado ninguna instancia",
-		"noInstanceDesc": "Elige una instancia de la barra lateral para comenzar"
+		"noInstanceTitle": "No se ha seleccionado ningun contenedor",
+		"noInstanceDesc": "Elige un contenedor de la barra lateral para comenzar"
 	},
 	"sidebar": {
-		"yourInstances": "Tus Instancias",
+		"yourInstances": "Tus Contenedores",
 		"rename": "Renombrar",
 		"delete": "Eliminar",
 		"edit": "Editar",
 		"openFolder": "Abrir carpeta",
-		"noInstances": "Sin instancias",
-		"createInstance": "Crear Instancia",
-		"refreshInstances": "Refrescar Instancias",
+		"noInstances": "Sin contenedores",
+		"createInstance": "Crear Contenedor",
+		"refreshInstances": "Refrescar Contenedores",
 		"settings": "Ajustes",
 		"tools": "Herramientas",
 		"downloading": "descargando",
@@ -718,29 +705,29 @@
 		"noDownloadsActiveDesc": "Las versiones que descargues aparecerán aquí",
 		"downloadingMods": "Descargando mods...",
 		"modals": {
-			"editTitle": "Editar Instancia",
+			"editTitle": "Editar Contenedor",
 			"nameLabel": "Nombre",
 			"versionLabel": "Versión",
-			"iconLabel": "Logo de la Instancia",
+			"iconLabel": "Logo del contenedor",
 			"cancel": "Cancelar",
 			"save": "Guardar",
-			"deleteTitle": "Eliminar Instancia",
-			"deleteDesc1": "¿Estás seguro de que deseas eliminar la instancia",
+			"deleteTitle": "Eliminar Contenedor",
+			"deleteDesc1": "¿Estás seguro de que deseas eliminar el contenedor",
 			"deleteDesc2": "? Esta acción no se puede deshacer.",
 			"deleteBtn": "Eliminar"
 		},
 		"downloadVersions": "Descargar Versiones",
 		"downloadContent": "Descargar contenido",
-		"installingIn": "Instalando en: {name}",
-		"selectInstanceToDownload": "Elige una instancia para descargar contenido",
-		"downloadContentEmpty": "Crea una instancia desde Herramientas > Crear Instancia para descargar contenido.",
+		"compatibleWith": "Compatible con: {name}",
+		"selectInstanceToDownload": "Elige un contenedor para descargar contenido",
+		"downloadContentEmpty": "Crea un contenedor desde Herramientas > Crear Contenedor para descargar contenido.",
 		"collapse": "Colapsar barra lateral",
 		"expand": "Expandir barra lateral",
 		"export": "Exportar",
 		"createShortcut": "Crear acceso directo",
 		"pin": "Anclar",
 		"unpin": "Desanclar",
-		"pinned": "Instancia anclada"
+		"pinned": "Contenedor anclada"
 	},
 	"userMenu": {
 		"title": "Perfil de Usuario",
@@ -943,7 +930,7 @@
 		}
 	},
 	"launch": {
-		"jreMissingBody": "Java {version} no está instalado. ¿Quieres instalarlo ahora para iniciar esta instancia?"
+		"jreMissingBody": "Java {version} no está instalado. ¿Quieres instalarlo ahora para iniciar este contenedor?"
 	},
 	"instanceView": {
 		"playtime": "Tiempo jugado: {time}",
@@ -1003,7 +990,7 @@
 			"title": "Mods Instalados",
 			"searchPlaceholder": "Buscar mods...",
 			"jarFile": "Archivo .JAR",
-			"empty": "No hay mods instalados en esta instancia",
+			"empty": "No hay mods instalados en este contenedor",
 			"bulkDelete": "Quieres eliminar los mods seleccionados?",
 			"authors": "Autores",
 			"noDescription": "Sin descripción disponible"
@@ -1043,7 +1030,7 @@
 			"toDownload": "para descargar"
 		},
 		"logs": {
-			"title": "Registros de la Instancia",
+			"title": "Registros del contenedor",
 			"empty": "No hay archivos de registro",
 			"selectLog": "Selecciona un archivo para ver su contenido"
 		},
@@ -1052,7 +1039,7 @@
 			"empty": "No hay capturas de pantalla"
 		},
 		"console": {
-			"placeholder": "Inicia la instancia para ver la salida de la consola",
+			"placeholder": "Inicial contenedor para ver la salida de la consola",
 			"waiting": "Esperando salida...",
 			"title": "Consola"
 		},
@@ -1131,31 +1118,31 @@
 		"versionChangeWarning": "Cambiar la versión o el cargador puede dañar la instalación y hacer que los mods dejen de funcionar.",
 		"useCustomConfig": "Usar configuración personalizada",
 		"jvmArgs": "Argumentos JVM",
-		"jvmArgsHint": "Argumentos JVM extra para esta instancia, se añaden después de los globales. Separa cada argumento con espacios o saltos de línea.",
+		"jvmArgsHint": "Argumentos JVM extra para este contenedor, se añaden después de los globales. Separa cada argumento con espacios o saltos de línea.",
 		"options": {
 			"title": "options.txt",
 			"profile": "Perfil",
 			"none": "Ninguno",
 			"autoApply": "Aplicar automáticamente al lanzar",
-			"autoApplyHint": "Reemplaza el options.txt de la instancia con el perfil cada vez que la lanzas. Los cambios que hagas dentro del juego se perderán.",
+			"autoApplyHint": "Reemplaza el options.txt del contenedor con el perfil cada vez que la lanzas. Los cambios que hagas dentro del juego se perderán.",
 			"applyNow": "Aplicar ahora",
 			"applying": "Aplicando...",
 			"saveCurrent": "Guardar opciones actuales como perfil",
 			"saveCurrentPrompt": "Nombre del nuevo perfil",
 			"saveCurrentDefault": "Opciones de {instance}",
 			"overwriteTitle": "Sobrescribir options.txt",
-			"overwriteDesc": "Esta instancia ya tiene un options.txt. Se guardará un respaldo antes de reemplazarlo. ¿Continuar?",
+			"overwriteDesc": "Este contenedor ya tiene un options.txt. Se guardará un respaldo antes de reemplazarlo. ¿Continuar?",
 			"applied": "options.txt aplicado",
 			"appliedNoChange": "El options.txt ya coincidía con el perfil",
 			"applyError": "No se pudo aplicar el perfil",
-			"savedFromInstance": "Perfil creado desde la instancia",
+			"savedFromInstance": "Perfil creado desdel contenedor",
 			"saveFromInstanceError": "No se pudieron guardar las opciones actuales",
-			"noOptionsFile": "Esta instancia todavía no tiene un options.txt"
+			"noOptionsFile": "Este contenedor todavía no tiene un options.txt"
 		}
 	},
 	"optionsProfiles": {
 		"title": "Perfiles de options.txt",
-		"description": "Guarda configuraciones de options.txt y aplícalas a tus instancias, manualmente o al lanzar.",
+		"description": "Guarda configuraciones de options.txt y aplícalas a tus contenedores, manualmente o al lanzar.",
 		"empty": "Todavía no hay perfiles guardados.",
 		"newProfile": "Nuevo perfil",
 		"name": "Nombre",
@@ -1316,16 +1303,16 @@
 		}
 	},
 	"createInstance": {
-		"title": "Crear Nueva Instancia",
+		"title": "Crear un nuevo contenedor",
 		"emptyNameErr": "El nombre no puede estar vacío",
 		"nameTooLong": "El nombre no puede tener más de 16 caracteres",
-		"nameExists": "Ya existe una instancia con ese nombre",
-		"createErr": "Error al crear la instancia",
-		"nameLabel": "Nombre de la Instancia",
-		"namePlaceholder": "Ej. Mi instancia",
+		"nameExists": "Ya existe un contenedor con ese nombre",
+		"createErr": "Error al crear el contenedor",
+		"nameLabel": "Nombre del contenedor",
+		"namePlaceholder": "Ej. Mi contenedor",
 		"versionLabel": "Versión",
 		"detailsTitle": "Detalles",
-		"iconLabel": "Logo de la Instancia",
+		"iconLabel": "Logo del contenedor",
 		"noVersionsErr": "No hay versiones descargadas",
 		"cancel": "Cancelar",
 		"createBtn": "Crear",
@@ -1333,7 +1320,7 @@
 		"manualTab": "Manual",
 		"localTab": "Local",
 		"localModpackTab": "Modpack",
-		"localInstanceTab": "Instancia",
+		"localInstanceTab": "Contenedor",
 		"importTab": "Desde Modpack",
 		"curseforgeTab": "CurseForge",
 		"importBtn": "Importar Modpack",
@@ -1371,21 +1358,21 @@
 		"uploadIcon": "Subir logo",
 		"iconFilter": "Imágenes",
 		"customNameNeeded": "El nombre de este modpack contiene caracteres no soportados. Ingresa un nombre personalizado:",
-		"customNamePlaceholder": "Nombre de la instancia",
+		"customNamePlaceholder": "Nombre del contenedor",
 		"nameInvalidChars": "El nombre contiene caracteres no válidos. Usa solo letras ASCII, números y puntuación básica.",
 		"nameInvalidNonAscii": "El nombre solo puede contener caracteres ASCII (a-z, 0-9, -, _).",
-		"importInstanceTab": "Importar instancia",
+		"importInstanceTab": "Importar contenedor",
 		"importInstanceHint": "Selecciona un archivo .zip exportado desde MultiMC, Prism Launcher, PineconeMC, Freesm Launcher u otro launcher compatible.",
 		"importInstanceSelect": "Seleccionar .zip",
 		"importInstanceAnalyzing": "Analizando...",
 		"importInstanceChangeFile": "Cambiar archivo",
 		"importInstanceDetected": "Formato detectado: {format}",
-		"importInstanceImportBtn": "Importar instancia",
+		"importInstanceImportBtn": "Importar contenedor",
 		"importInstanceImporting": "Importando...",
-		"importInstanceSuccessTitle": "Instancia importada",
-		"importInstanceSuccessMessage": "La instancia se importó correctamente.",
-		"importInstanceError": "No se pudo importar la instancia. El archivo podría no ser compatible.",
-		"importInstanceDetectErr": "No se detectó una instancia válida en el archivo seleccionado.",
+		"importInstanceSuccessTitle": "Contenedor importada",
+		"importInstanceSuccessMessage": "El contenedor se importó correctamente.",
+		"importInstanceError": "No se pudo importar el contenedor. El archivo podría no ser compatible.",
+		"importInstanceDetectErr": "No se detectó un contenedor válida en el archivo seleccionado.",
 		"nextBtn": "Siguiente",
 		"backBtn": "Volver",
 		"stepInfo": "Información",
@@ -1429,7 +1416,7 @@
 		"finish": "Comenzar",
 		"slide1": {
 			"title": "¡Bienvenido a Papi Launcher Prime!",
-			"desc": "Es un launcher moderno y rápido para Minecraft. Te permite gestionar múltiples instancias, mods, configuraciones de Java y mucho más. ¡Hagamos un recorrido rápido!"
+			"desc": "Es un launcher moderno y rápido para Minecraft. Te permite gestionar múltiples contenedores, mods, configuraciones de Java y mucho más. ¡Hagamos un recorrido rápido!"
 		},
 		"slide2": {
 			"title": "¿Qué cuenta querés usar?",
@@ -1440,16 +1427,16 @@
 			"later": "También podés pulsar Siguiente y configurar tu cuenta más tarde."
 		},
 		"slide3": {
-			"title": "Tus Instancias",
-			"desc": "Las instancias son instalaciones separadas de Minecraft. Aquí puedes ver y seleccionar tus instancias. Cada una puede tener su propia versión, mods y configuración."
+			"title": "Tus Contenedores",
+			"desc": "Los contenedores son instalaciones separadas de Minecraft. Aquí puedes ver y seleccionar tus contenedores. Cada una puede tener su propia versión, mods y configuración."
 		},
 		"slide4": {
-			"title": "Crear Instancia",
-			"desc": "Usa este botón para crear una nueva instancia. Puedes elegir nombre, versión, loader (Fabric, Forge, NeoForge) y un icono personalizado."
+			"title": "Crear Contenedor",
+			"desc": "Usa este botón para crear un nuevo contenedor. Puedes elegir nombre, versión, loader (Fabric, Forge, NeoForge) y un icono personalizado."
 		},
 		"slide5": {
 			"title": "Descargar Versiones",
-			"desc": "Descarga versiones de Minecraft aquí. Puedes obtener lanzamientos oficiales, snapshots, alphas y versiones de Fabric para usar en tus instancias."
+			"desc": "Descarga versiones de Minecraft aquí. Puedes obtener lanzamientos oficiales, snapshots, alphas y versiones de Fabric para usar en tus contenedores."
 		},
 		"slide6": {
 			"title": "Ajustes",
@@ -1477,7 +1464,7 @@
 	},
 	"shortcut": {
 		"title": "Crear acceso directo",
-		"description": "Elegí dónde querés el acceso directo para iniciar esta instancia sin abrir el launcher.",
+		"description": "Elegí dónde querés el acceso directo para iniciar este contenedor sin abrir el launcher.",
 		"desktop": "Escritorio",
 		"desktopHint": "Agrega un acceso directo en el escritorio.",
 		"applications": "Menú de aplicaciones",
@@ -1487,7 +1474,7 @@
 		"existing": "Accesos directos existentes",
 		"loading": "Cargando…",
 		"count": "{count} acceso(s) directo(s)",
-		"none": "Esta instancia todavía no tiene accesos directos.",
+		"none": "Este contenedor todavía no tiene accesos directos.",
 		"delete": "Eliminar acceso directo",
 		"createdTitle": "Acceso directo creado",
 		"createdMessage": "Se creó el acceso directo para {name}.",
@@ -1495,9 +1482,9 @@
 		"deletedMessage": "Se eliminó el acceso directo {name}."
 	},
 	"notifications": {
-		"exportTitle": "Exportar instancia",
-		"exportSuccess": "Instancia exportada a {path}",
-		"exportingTitle": "Exportando instancia",
+		"exportTitle": "Exportar contenedor",
+		"exportSuccess": "Contenedor exportada a {path}",
+		"exportingTitle": "Exportando contenedor",
 		"exportingMessage": "Comprimiendo {name}..."
 	},
 	"errors": {
@@ -1506,20 +1493,20 @@
 		"SERVERS_WRITE": "No se pudo guardar la lista de servidores. {detail}",
 		"SERVERS_INVALID": "Introduce un nombre y una dirección válidos, con un puerto entre 1 y 65535.",
 		"SERVERS_CONFLICT": "La lista de servidores cambió. Cierra el editor y actualiza antes de volver a intentarlo.",
-		"SERVERS_BUSY": "Cierra Minecraft y espera a que terminen las operaciones de archivos de la instancia.",
-		"SERVERS_NOT_FOUND": "No se encontró la instancia.",
+		"SERVERS_BUSY": "Cierra Minecraft y espera a que terminen las operaciones de archivos del contenedor.",
+		"SERVERS_NOT_FOUND": "No se encontró el contenedor.",
 		"title": "Error",
 		"warningTitle": "Advertencia",
-		"INST_NOT_FOUND": "Instancia no encontrada",
+		"INST_NOT_FOUND": "Contenedor no encontrada",
 		"INST_VERSION_NOT_FOUND": "La versión {version} no está instalada. Se descargará ahora.",
 		"INST_MOD_NOT_FOUND": "Mod no encontrado",
-		"INST_ALREADY_STARTED": "La instancia ya está en ejecución",
-		"INST_FILES_BUSY": "Espera a que termine la operación de archivos de esta instancia",
-		"INST_OPTIONS_EXISTS": "Esta instancia ya tiene un options.txt",
-		"INST_EXISTS": "La instancia '{name}' ya existe",
+		"INST_ALREADY_STARTED": "El contenedor ya está en ejecución",
+		"INST_FILES_BUSY": "Espera a que termine la operación de archivos de este contenedor",
+		"INST_OPTIONS_EXISTS": "Este contenedor ya tiene un options.txt",
+		"INST_EXISTS": "El contenedor '{name}' ya existe",
 		"INST_LOG_NOT_FOUND": "Archivo de registro no encontrado",
 		"INST_FILENAME_PARSE": "Error al procesar nombre de archivo",
-		"INST_NAME_INVALID": "Nombre de instancia inválido: {error}",
+		"INST_NAME_INVALID": "Nombre de contenedor inválido: {error}",
 		"INST_SRC_INVALID": "Ruta de origen inválida",
 		"INST_JRE_MISSING": "Java {version} no está instalado. Instálalo en Ajustes > Java.",
 		"INST_SHORTCUT_FAILED": "{error}",
@@ -1550,7 +1537,7 @@
 		"AUTH_BLOCKED": "Error interno: {error}",
 		"AUTH_SESSION_EXPIRED": "Sesión expirada. Inicia sesión de nuevo: {error}",
 		"GENERIC": "Ocurrió un error inesperado: {error}",
-		"INST_BUSY": "La instancia se está ejecutando"
+		"INST_BUSY": "El contenedor se está ejecutando"
 	},
 	"versionDownloader": {
 		"descriptions": {
@@ -1573,7 +1560,7 @@
 		"emptyHint": "Prueba otra búsqueda o ajusta los filtros de versiones.",
 		"clearSearch": "Limpiar búsqueda",
 		"retry": "Reintentar",
-		"installHint": "Las versiones instaladas estarán disponibles al crear o editar una instancia.",
+		"installHint": "Las versiones instaladas estarán disponibles al crear o editar un contenedor.",
 		"title": "Descargar Versiones",
 		"searchPlaceholder": "Buscar versión...",
 		"loading": "Cargando versiones...",
@@ -1595,13 +1582,13 @@
 		"quickInstall": {
 			"installing": "Instalando…",
 			"retry": "Reintentar",
-			"noCompatibleVersion": "No hay una versión compatible con el Minecraft y el loader de esta instancia.",
+			"noCompatibleVersion": "No hay una versión compatible con el Minecraft y el loader de este contenedor.",
 			"noDownload": "No se pudo obtener la descarga de {name}.",
 			"fileExists": "Ya existe {name}. Actualizá la lista o revisá las versiones instaladas.",
 			"disabledDependency": "La dependencia {name} está desactivada. Activala antes de instalar.",
 			"conflict": "Este mod es incompatible con {name}, que ya está instalado.",
 			"dependencyConflict": "Las dependencias solicitan versiones incompatibles. Revisá el detalle del mod.",
-			"instanceChanged": "La versión de la instancia cambió. Volvé a intentar la instalación."
+			"instanceChanged": "La versión del contenedor cambió. Volvé a intentar la instalación."
 		},
 		"modVersions": {
 			"update": "Actualizar",
@@ -1623,7 +1610,7 @@
 			"change": "Aplicar versión seleccionada",
 			"replaceHint": "Reemplaza la versión actual y conserva su estado activado o desactivado.",
 			"unidentified": "Este archivo todavía no está vinculado a Modrinth o CurseForge. No se pueden consultar sus versiones.",
-			"incompatible": "Esta versión no es compatible con el Minecraft y el loader de la instancia.",
+			"incompatible": "Esta versión no es compatible con el Minecraft y el loader del contenedor.",
 			"busy": "Esperá a que termine la operación de mods en curso.",
 			"missingTarget": "La selección no incluye una versión válida del mod.",
 			"previewTitle": "Cambiar versión de {title}",
@@ -1649,7 +1636,7 @@
 			"enableSelected": "Habilitar selección",
 			"disableSelected": "Deshabilitar selección",
 			"deleteSelected": "Eliminar selección",
-			"deleteConfirm": "¿Eliminar estos {count} archivos de la instancia? Esta acción no se puede deshacer.",
+			"deleteConfirm": "¿Eliminar estos {count} archivos del contenedor? Esta acción no se puede deshacer.",
 			"instanceBusy": "Cierra Minecraft antes de modificar los archivos instalados.",
 			"packHint": "Estos paquetes están instalados. Su activación se configura dentro de Minecraft.",
 			"unknownVersion": "Sin versión",
@@ -1663,7 +1650,7 @@
 		},
 		"browse": {
 			"title": "Explorar contenido",
-			"compatibility": "Compatibilidad de la instancia",
+			"compatibility": "Compatibilidad del contenedor",
 			"search": "Buscar",
 			"searching": "Buscando contenido…",
 			"results": "{count} resultados",
@@ -1690,7 +1677,7 @@
 			"localTitle": "Todavía no hay contenido instalado",
 			"localSubtitle": "El contenido que instales desde la market o añadas manualmente aparecerá aquí.",
 			"marketTitle": "No hay contenido disponible",
-			"marketSubtitle": "No se encontró contenido compatible con esta instancia en esta fuente.",
+			"marketSubtitle": "No se encontró contenido compatible con este contenedor en esta fuente.",
 			"searchTitle": "No se encontraron resultados",
 			"searchSubtitle": "Prueba con otra búsqueda o categoría."
 		},
@@ -1815,24 +1802,24 @@
 	},
 	"diagnostics": {
 		"title": "Diagnóstico",
-		"run": "Comprobar instancia",
-		"running": "Comprobando instancia…",
+		"run": "Comprobar contenedor",
+		"running": "Comprobando contenedor…",
 		"loading": "Cargando diagnóstico…",
 		"allGood": "Todo parece correcto.",
 		"issues": "{errors} errores · {warnings} advertencias",
 		"checks": {
 			"version_missing": "Faltan archivos de la versión {version}",
 			"java_missing": "Java no está instalado (se necesita Java {version})",
-			"java_outdated": "La instancia usa Java {current}, pero esta versión necesita Java {required}",
+			"java_outdated": "El contenedor usa Java {current}, pero esta versión necesita Java {required}",
 			"worlds_metadata_error": "{count} mundos tienen un level.dat ilegible",
 			"mods_duplicate_project": "{count} proyectos de mods están instalados dos veces",
 			"mods_duplicate_sha1": "{count} mods están duplicados por contenido",
 			"memory_low": "Los límites de memoria son inusuales (mín. {min} MB / máx. {max} MB)",
-			"instance_busy": "La instancia está ocupada, se omitieron las comprobaciones de archivos",
+			"instance_busy": "El contenedor está ocupada, se omitieron las comprobaciones de archivos",
 			"recovery_pending": "Hay una actualización de modpack pendiente de recuperar",
-			"crash_recent": "La instancia se cerró por un crash ({cause})",
-			"crash_repeated": "La instancia lleva {runs} arranques seguidos terminando en crash ({cause})",
-			"crash_without_report": "La instancia se cerró por un crash sin crash report",
+			"crash_recent": "El contenedor se cerró por un crash ({cause})",
+			"crash_repeated": "El contenedor lleva {runs} arranques seguidos terminando en crash ({cause})",
+			"crash_without_report": "El contenedor se cerró por un crash sin crash report",
 			"crash_launch_error": "Este crash lo provocó el launcher, no el juego"
 		},
 		"actions": {
@@ -1855,11 +1842,11 @@
 					"title": "Borrar las librerías nativas"
 				},
 				"repairInstance": {
-					"title": "Reparar la instancia"
+					"title": "Reparar el contenedor"
 				},
 				"steps": {
 					"update": "Instalá Papi Launcher Prime 38.0.2 o superior: desde esa versión las librerías nativas se vuelven a extraer solas al arrancar.",
-					"repairOpen": "Abrí Ajustes de la instancia y pulsá Reparar.",
+					"repairOpen": "Abrí Ajustes del contenedor y pulsá Reparar.",
 					"repairRun": "Se borra y se descarga de nuevo la versión {version}; las librerías nativas se extraen otra vez.",
 					"nativesPath": "Cerrá el juego y abrí la carpeta {nativesDir}.",
 					"deleteFolder": "Borrá la carpeta de la versión {version} dentro de natives.",
@@ -1869,7 +1856,7 @@
 		},
 		"reports": {
 			"title": "Crash reports",
-			"empty": "No hay crash reports guardados para esta instancia.",
+			"empty": "No hay crash reports guardados para este contenedor.",
 			"analyze": "Analizar",
 			"openFolder": "Abrir carpeta",
 			"unknownDate": "Fecha desconocida"
@@ -1922,7 +1909,7 @@
 			}
 		},
 		"subview": {
-			"crashOriginLauncher": "El último arranque ni llegó a abrir el juego; el problema está en los archivos de la instancia (mira los avisos de arriba)."
+			"crashOriginLauncher": "El último arranque ni llegó a abrir el juego; el problema está en los archivos del contenedor (mira los avisos de arriba)."
 		}
 	}
 }

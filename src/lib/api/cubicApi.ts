@@ -602,37 +602,22 @@ export interface ModDownloadInfo {
 export async function downloadMods(
 	instanceId: string,
 	mods: ModDownloadInfo[],
-	destination?: string | null,
 ): Promise<void> {
-	return invokeThrowing("download_mods", {
-		instanceId,
-		mods,
-		destination: destination ?? null,
-	});
+	return invokeThrowing("download_mods", { instanceId, mods });
 }
 
 export async function downloadResourcePacks(
 	instanceId: string,
 	packs: ModDownloadInfo[],
-	destination?: string | null,
 ): Promise<void> {
-	return invokeThrowing("download_resourcepacks", {
-		instanceId,
-		packs,
-		destination: destination ?? null,
-	});
+	return invokeThrowing("download_resourcepacks", { instanceId, packs });
 }
 
 export async function downloadShaderPacks(
 	instanceId: string,
 	packs: ModDownloadInfo[],
-	destination?: string | null,
 ): Promise<void> {
-	return invokeThrowing("download_shaderpacks", {
-		instanceId,
-		packs,
-		destination: destination ?? null,
-	});
+	return invokeThrowing("download_shaderpacks", { instanceId, packs });
 }
 
 // ─────────────────────────────────────────────────────────────
