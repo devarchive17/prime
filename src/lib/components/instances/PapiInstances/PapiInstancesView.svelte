@@ -19,6 +19,7 @@
 	import Select from "#lib/components/layout/Select.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import Lupa from "#lib/icons/Lupa.svelte";
+	import Icon from "#lib/icons/Icon.svelte";
 	import ContentWarningsModal from "#lib/components/instances/InstanceView/ContentWarningsModal.svelte";
 	import PapiCard from "./PapiCard.svelte";
 	import PapiDetailPanel from "./PapiDetailPanel.svelte";
@@ -29,6 +30,7 @@
 		onrefreshingchange,
 		onedit,
 		onopenfull,
+		oncloseview,
 	}: {
 		selectedInstance: InstanceDto | null;
 		refreshTick?: number;
@@ -38,6 +40,7 @@
 			instance: InstanceDto,
 			target?: { section: string; source: "local" },
 		) => void;
+		oncloseview?: () => void;
 	} = $props();
 
 	let cards = $state<ContainerCard[]>([]);
@@ -281,6 +284,20 @@
 					aria-label={t("papiInstances.search")}
 				/>
 			</div>
+			{#if oncloseview}
+				<button
+					type="button"
+					class="view-close"
+					onclick={() => {
+						selectedInstance = null;
+						oncloseview?.();
+					}}
+					aria-label={t("papiInstances.closeView")}
+					title={t("common.close")}
+				>
+					<Icon name="ui:close" size={16} />
+				</button>
+			{/if}
 			<Select
 				bind:value={sortMode}
 				label={t("papiInstances.sort")}
@@ -379,6 +396,28 @@
 		border: 1px solid var(--border);
 		border-radius: var(--border-radius-sm);
 		color: var(--text-tertiary);
+	}
+	.view-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 40px;
+		height: 40px;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		background: var(--surface-input);
+		color: var(--text-secondary);
+		cursor: pointer;
+	}
+	.view-close:hover {
+		background: var(--surface-hover);
+		color: var(--text-primary);
+	}
+	.view-close:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
 	}
 	.search-field input {
 		flex: 1;

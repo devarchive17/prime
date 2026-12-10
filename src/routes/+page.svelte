@@ -81,6 +81,7 @@
 	let openCreateModal = $state(false);
 	let showProfileView = $state(false);
 	let showPapiInstances = $state(true);
+	let showCleanHome = $state(false);
 	let createBaseline = $state<string[] | null>(null);
 
 	function openCreateInstance() {
@@ -152,6 +153,7 @@
 		() => showPapiInstances && !showProfileView,
 		(error) => {
 			showPapiInstances = false;
+			showCleanHome = false;
 			showError(t("errors.title"), String(error));
 		},
 	);
@@ -180,6 +182,7 @@
 		downloadSection = kind;
 		showProfileView = false;
 		showPapiInstances = false;
+		showCleanHome = false;
 		if (target.status === "selected") {
 			pickingDownloadInstance = false;
 			downloadNonce++;
@@ -403,6 +406,7 @@
 			selectedInstance = fresh;
 			showProfileView = false;
 			showPapiInstances = true;
+			showCleanHome = false;
 			pendingModpackName = null;
 			if (pendingInstall) {
 				void (async () => {
@@ -641,11 +645,13 @@
 						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
+						showCleanHome = false;
 					}}
 					onviewinstances={() => {
 						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
+						showCleanHome = false;
 					}}
 					papiActive={showPapiInstances && !showProfileView}
 					ondownloadcontent={openDownloadContent}
@@ -669,11 +675,13 @@
 						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
+						showCleanHome = false;
 					}}
 					onviewinstances={() => {
 						clearDownloadContent();
 						showProfileView = false;
 						showPapiInstances = true;
+						showCleanHome = false;
 					}}
 					papiActive={showPapiInstances && !showProfileView}
 					ondownloadcontent={openDownloadContent}
@@ -705,6 +713,11 @@
 							instanceEditorOpen = true;
 							editingInstance = inst;
 						}}
+						oncloseview={() => {
+							clearDownloadContent();
+							showPapiInstances = false;
+							showCleanHome = true;
+						}}
 						onopenfull={(_inst, target) => {
 							clearDownloadContent();
 							if (target) {
@@ -714,6 +727,7 @@
 								downloadNonce++;
 							}
 							showPapiInstances = false;
+							showCleanHome = false;
 						}}
 					/>
 				{:else}
@@ -748,6 +762,8 @@
 						</div>
 					{/if}
 				</div>
+			{:else if showCleanHome}
+				<!-- Pantalla limpia intencional tras cerrar Contenedores -->
 			{:else if selectedInstance}
 				<button
 					type="button"
@@ -755,6 +771,7 @@
 					onclick={() => {
 						clearDownloadContent();
 						showPapiInstances = true;
+						showCleanHome = false;
 					}}
 				>
 					← {t("papiInstances.back")}
