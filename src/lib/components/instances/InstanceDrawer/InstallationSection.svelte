@@ -55,7 +55,9 @@
 			onclick={onRepair}
 			disabled={repairing || loading || !canRepair}
 		>
-			{installed ? "Repair" : t("versionDownloader.downloadBtn")}
+			{installed
+				? t("versionDownloader.repairBtn")
+				: t("versionDownloader.downloadBtn")}
 		</button>
 		{#if installed}
 			<span class="repair-hint">

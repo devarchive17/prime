@@ -58,6 +58,7 @@
 		mod: "market",
 		resourcepack: "resources",
 		shaderpack: "shaderpacks",
+		world: "worlds",
 		unknown: "detalles",
 	};
 	const loaderLabel = $derived(
@@ -195,6 +196,8 @@
 		{instance}
 		withWorlds
 		onchanged={onrefresh}
+		onmanageworlds={() =>
+			onopenfull(instance, { section: "worlds", source: "local" })}
 		onviewinstalled={(kind) =>
 			onopenfull(instance, {
 				section: sectionByKind[kind] ?? "detalles",

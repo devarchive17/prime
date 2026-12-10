@@ -59,6 +59,16 @@ fn zip_fixture(path: &Path, files: &[(&str, &[u8])]) {
     zip.finish().unwrap();
 }
 
+/// Importa a `saves/` vía stage + publish (el camino que usaba `import_world`).
+fn import_into(source: &Path, saves: &Path, progress: &mut Progress<'_>) -> Result<String> {
+    let stage = tempfile::Builder::new()
+        .prefix(".cubic-world-")
+        .tempdir_in(saves)
+        .map_err(io)?;
+    let name = stage_world(source, stage.path(), progress)?;
+    publish(stage.path(), saves, &name)
+}
+
 #[test]
 fn rename_preserves_all_unknown_nbt_types_and_existing_backup() {
     let temp = tempfile::tempdir().unwrap();
@@ -192,8 +202,8 @@ fn duplicate_export_import_roundtrip_preserves_data_without_overwrite() {
     let exported = fs::read(&zip).unwrap();
     assert!(export_zip(&original, &zip, &mut progress).is_err());
     assert_eq!(fs::read(&zip).unwrap(), exported);
-    let imported = import_world(&zip, &saves, &mut progress).unwrap();
-    let copied_folder = import_world(&original, &saves, &mut progress).unwrap();
+    let imported = import_into(&zip, &saves, &mut progress).unwrap();
+    let copied_folder = import_into(&original, &saves, &mut progress).unwrap();
     assert_eq!(copied_folder, "world (2)");
     assert_eq!(
         fs::read(
@@ -232,7 +242,7 @@ fn imports_wrapped_zip_and_rejects_ambiguous_or_escaping_archives() {
             ("readme.txt", b"outside"),
         ],
     );
-    let imported = import_world(&zip, &saves, &mut progress).unwrap();
+    let imported = import_into(&zip, &saves, &mut progress).unwrap();
     assert_eq!(imported, "My world");
     assert!(!saves.join(&imported).join("readme.txt").exists());
     assert!(saves.join(&imported).join("region/r.mca").is_file());
@@ -247,12 +257,12 @@ fn imports_wrapped_zip_and_rejects_ambiguous_or_escaping_archives() {
     ] {
         zip_fixture(&zip, &[("level.dat", b"world"), (bad, b"evil")]);
         assert!(
-            import_world(&zip, &saves, &mut progress).is_err(),
+            import_into(&zip, &saves, &mut progress).is_err(),
             "accepted {bad}"
         );
     }
     zip_fixture(&zip, &[("A/level.dat", b"a"), ("B/level.dat", b"b")]);
-    assert!(import_world(&zip, &saves, &mut progress).is_err());
+    assert!(import_into(&zip, &saves, &mut progress).is_err());
     // A directory conflicting with a previously extracted file must roll back the entire import.
     zip_fixture(
         &zip,
@@ -262,7 +272,7 @@ fn imports_wrapped_zip_and_rejects_ambiguous_or_escaping_archives() {
             ("region/r.mca", b"region"),
         ],
     );
-    assert!(import_world(&zip, &saves, &mut progress).is_err());
+    assert!(import_into(&zip, &saves, &mut progress).is_err());
     assert_eq!(fs::read_dir(&saves).unwrap().count(), 1);
     assert!(!temp.path().join("escape").exists());
 }
@@ -335,7 +345,7 @@ fn world_performance_fixture() {
     export_zip(&world, &zip, &mut progress).unwrap();
     let export = started.elapsed();
     let started = Instant::now();
-    let imported = import_world(&zip, &saves, &mut progress).unwrap();
+    let imported = import_into(&zip, &saves, &mut progress).unwrap();
     let import = started.elapsed();
     assert_eq!(
         fs::metadata(saves.join(imported).join("region/r.0.0.mca"))

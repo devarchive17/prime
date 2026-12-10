@@ -186,6 +186,9 @@
 		"resetIcon": "Restablecer icono",
 		"resettingIcon": "Restableciendo icono…",
 		"renameHint": "Cambia el nombre que aparece en Minecraft. La carpeta conserva su nombre.",
+		"deleteManagedConfirm": "¿Quitar «{name}» de este contenedor? Se borra la copia local; la base global se conserva y puedes volver a agregarla.",
+		"managedHint": "Copia independiente del mundo global. Actívala o desactívala desde el panel del contenedor.",
+		"importedToStore": "Mundo publicado en el almacén global. Agrégalo a un contenedor desde «Agregar contenido».",
 		"deleteConfirm": "¿Eliminar «{name}» (carpeta: {folder}) y todos sus archivos? Esta acción no se puede deshacer.",
 		"unknown": "Desconocido",
 		"survival": "Supervivencia",
@@ -249,7 +252,8 @@
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",
-			"shaderpack": "Shader packs"
+			"shaderpack": "Shader packs",
+			"world": "Mundos"
 		},
 		"originStore": "Store",
 		"originInstance": "De {name}",
@@ -265,6 +269,7 @@
 			"title": "Advertencias de contenido"
 		},
 		"dialogError": "No se pudo abrir el diálogo de contenido.",
+		"worldCopyNotice": "Los mundos se copian al contenedor y se vuelven independientes: lo que juegues en este contenedor no afecta al mundo global ni a otros contenedores.",
 		"downloadedToStore": "Descargado en el almacén global",
 		"addToContainer": "Agregar a un contenedor",
 		"putInContainer": "Poner en un contenedor",
@@ -289,6 +294,7 @@
 		"empty": "No hay contenedores todavía",
 		"noResults": "Sin resultados para la búsqueda",
 		"worlds": "Mundos",
+		"manageWorlds": "Administrar mundos",
 		"minecraft": "Minecraft",
 		"modify": "Modificar",
 		"play": "Jugar",
@@ -1601,6 +1607,11 @@
 		"installedTag": "Instalado",
 		"stableTooltip": "Versión estable recomendada",
 		"downloadBtn": "Descargar",
+		"repairBtn": "Reparar",
+		"repairing": "Reparando...",
+		"deleteBtn": "Eliminar",
+		"deleting": "Eliminando...",
+		"deleteConfirmBtn": "Confirmar",
 		"refreshBtn": "Actualizar caché",
 		"showAll": "Mostrar todas las versiones",
 		"browseAll": "Explorar todas las versiones MC",

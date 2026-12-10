@@ -94,14 +94,19 @@
 	async function resolveDownloadBlobs() {
 		const available = await listAvailableContent();
 		const byId = new Map(
-			available.filter((i) => i.origin === "store").map((i) => [i.id, i]),
+			available
+				.filter((i) => i.origin === "store" && i.kind !== "world")
+				.map((i) => [i.id, i]),
 		);
 		const out: { path: string; fileName: string }[] = [];
 		for (const item of market.lastDownloaded) {
 			const found =
 				(item.sha1 ? byId.get(item.sha1.toLowerCase()) : undefined) ??
 				available.find(
-					(i) => i.origin === "store" && i.fileName === item.filename,
+					(i) =>
+						i.origin === "store" &&
+						i.kind !== "world" &&
+						i.fileName === item.filename,
 				);
 			if (!found || out.some((o) => o.path === found.path)) continue;
 			out.push({ path: found.path, fileName: found.fileName });

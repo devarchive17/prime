@@ -698,3 +698,25 @@ pub async fn reinstall_version(version: String) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn delete_version(version: String) -> Result<(), String> {
+    zellkern::path_security::validate_version(&version).map_err(|e| e.to_string())?;
+    let exclusive = crate::services::shared_storage::try_exclusive()?;
+    tokio::spawn(async move {
+        let _exclusive = exclusive;
+        info!("Eliminando versión: {}", version);
+        let shared_dir = PathManager::get().get_shared_dir();
+        let remove_version = version.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::services::version_installation::remove_version_dir(&shared_dir, &remove_version)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+        info!("Versión {} eliminada", version);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

@@ -11,6 +11,7 @@
 		getContainerManifest,
 		removeContainerContent,
 		setContainerManifest,
+		syncContainerContent,
 		type ContainerContentEntry,
 		type ContainerManifest,
 		type ContentKind,
@@ -28,11 +29,13 @@
 		withWorlds = false,
 		onchanged,
 		onviewinstalled,
+		onmanageworlds,
 	}: {
 		instance: InstanceDto;
 		withWorlds?: boolean;
 		onchanged?: () => void;
 		onviewinstalled?: (kind: ContentKind) => void;
+		onmanageworlds?: () => void;
 	} = $props();
 
 	let manifest = $state<ContainerManifest | null>(null);
@@ -51,24 +54,41 @@
 			instance.status === InstState.Starting,
 	);
 	const entries = $derived(manifest?.entries ?? []);
-	type Section =
-		| { kind: ContentKind; rows: ContainerContentEntry[]; count: number }
-		| { kind: "worlds"; rows: WorldDto[]; count: number };
-	const sections = $derived.by<Section[]>(() => {
-		const list: Section[] = CONTENT_KINDS.map((kind) => ({
-			kind,
-			rows: filterEntries(entries, kind, search, sort),
-			count: entries.filter((e) => e.kind === kind).length,
-		}));
-		if (withWorlds) {
-			const q = search.trim().toLocaleLowerCase();
-			const rows = worlds.filter(
-				(w) => !q || w.name.toLocaleLowerCase().includes(q),
-			);
-			list.push({ kind: "worlds", rows, count: worlds.length });
-		}
-		return list;
+	type Section = {
+		kind: ContentKind;
+		rows: ContainerContentEntry[];
+		count: number;
+	};
+	// Mundos sueltos en saves/ (creados jugando o anteriores a la gestión):
+	// se listan solo con nombre, sin toggle; los gestionados van con toggle.
+	const managedWorldNames = $derived(
+		new Set(
+			entries.filter((e) => e.kind === "world").map((e) => e.fileName),
+		),
+	);
+	const looseWorlds = $derived(
+		worlds.filter((w) => !managedWorldNames.has(w.folder)),
+	);
+	const looseWorldRows = $derived.by<WorldDto[]>(() => {
+		const q = search.trim().toLocaleLowerCase();
+		return looseWorlds.filter(
+			(w) => !q || w.name.toLocaleLowerCase().includes(q),
+		);
 	});
+	const worldNameByFolder = $derived(
+		new Map(worlds.map((w) => [w.folder, w.name])),
+	);
+	const sections = $derived.by<Section[]>(() =>
+		CONTENT_KINDS.filter((kind) => withWorlds || kind !== "world").map(
+			(kind) => ({
+				kind,
+				rows: filterEntries(entries, kind, search, sort),
+				count:
+					entries.filter((e) => e.kind === kind).length +
+					(kind === "world" ? looseWorlds.length : 0),
+			}),
+		),
+	);
 
 	onDestroy(() => {
 		alive = false;
@@ -124,13 +144,23 @@
 	}
 
 	async function toggle(entry: ContainerContentEntry) {
-		void persist(
+		await persist(
 			entries.map((e) =>
 				e.id === entry.id && e.fileName === entry.fileName
 					? { ...e, enabled: !e.enabled }
 					: e,
 			),
 		);
+		// El toggle de un mundo mueve su copia entre saves/ y la papelera
+		// interna al instante, en vez de esperar al deploy del próximo lanzamiento.
+		if (entry.kind === "world" && alive) {
+			try {
+				await syncContainerContent(instance.uuid);
+				await load();
+			} catch (err) {
+				showError(t("errors.title"), String(err));
+			}
+		}
 	}
 
 	async function remove(entry: ContainerContentEntry) {
@@ -200,22 +230,106 @@
 		{#each sections as section (section.kind)}
 			{#if section.count > 0 || !search}
 				<div class="section-block">
-					<h3>
-						{section.kind === "worlds"
-							? t("papiInstances.worlds")
-							: t(`containerContent.kinds.${section.kind}`)}
-						<span>{section.count}</span>
-					</h3>
-					{#if section.kind === "worlds"}
-						{#if section.rows.length === 0}
-							<p class="hint">
-								{section.count === 0
-									? t("containerContent.empty")
-									: t("containerContent.noResults")}
-							</p>
-						{:else}
+					<div class="section-head">
+						<h3>
+							{t(`containerContent.kinds.${section.kind}`)}
+							<span>{section.count}</span>
+						</h3>
+						{#if section.kind === "world" && onmanageworlds}
+							<button
+								type="button"
+								class="manage-btn"
+								disabled={running}
+								onclick={() => onmanageworlds?.()}
+							>
+								{t("papiInstances.manageWorlds")}
+							</button>
+						{/if}
+					</div>
+					{#if section.rows.length === 0 && !(section.kind === "world" && looseWorldRows.length > 0)}
+						<p class="hint">
+							{section.count === 0
+								? t("containerContent.empty")
+								: t("containerContent.noResults")}
+						</p>
+					{:else}
+						{#if section.rows.length > 0}
 							<ul class="rows">
-								{#each section.rows as world (world.folder)}
+								{#each section.rows as entry (entry.id + ":" + entry.fileName)}
+									<li
+										class="row"
+										class:disabled-entry={!entry.enabled}
+									>
+										<span
+											class="row-name"
+											title={section.kind === "world"
+												? (worldNameByFolder.get(
+														entry.fileName,
+													) ?? entry.fileName)
+												: entry.fileName}
+											>{section.kind === "world"
+												? (worldNameByFolder.get(
+														entry.fileName,
+													) ?? entry.fileName)
+												: entry.fileName}</span
+										>
+										<span class="row-date"
+											>{addedDate(entry)}</span
+										>
+										{#if entry.broken}
+											<span
+												class="broken-badge"
+												role="img"
+												title={t(
+													"containerContent.broken",
+												)}
+												aria-label={t(
+													"containerContent.broken",
+												)}>!</span
+											>
+										{/if}
+										<label class="content-toggle">
+											<input
+												type="checkbox"
+												checked={entry.enabled}
+												disabled={running || busy}
+												aria-label={t(
+													"containerContent.toggle",
+													{
+														name: entry.fileName,
+													},
+												)}
+												onchange={() =>
+													void toggle(entry)}
+											/>
+										</label>
+										<button
+											type="button"
+											class="remove-btn"
+											disabled={running || busy}
+											aria-label={t(
+												"containerContent.remove",
+												{
+													name: entry.fileName,
+												},
+											)}
+											title={t(
+												"containerContent.remove",
+												{
+													name: entry.fileName,
+												},
+											)}
+											onclick={() => void remove(entry)}
+										>
+											<TrashIcon width={15} height={15} />
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if section.kind === "world" && looseWorldRows.length > 0}
+							<ul class="rows loose-rows">
+								{#each looseWorldRows as world (world.folder)}
 									<li class="row">
 										<span
 											class="row-name"
@@ -226,72 +340,6 @@
 								{/each}
 							</ul>
 						{/if}
-					{:else if section.rows.length === 0}
-						<p class="hint">
-							{section.count === 0
-								? t("containerContent.empty")
-								: t("containerContent.noResults")}
-						</p>
-					{:else}
-						<ul class="rows">
-							{#each section.rows as entry (entry.id + ":" + entry.fileName)}
-								<li
-									class="row"
-									class:disabled-entry={!entry.enabled}
-								>
-									<span
-										class="row-name"
-										title={entry.fileName}
-									>
-										{entry.fileName}
-									</span>
-									<span class="row-date"
-										>{addedDate(entry)}</span
-									>
-									{#if entry.broken}
-										<span
-											class="broken-badge"
-											role="img"
-											title={t("containerContent.broken")}
-											aria-label={t(
-												"containerContent.broken",
-											)}>!</span
-										>
-									{/if}
-									<label class="content-toggle">
-										<input
-											type="checkbox"
-											checked={entry.enabled}
-											disabled={running || busy}
-											aria-label={t(
-												"containerContent.toggle",
-												{
-													name: entry.fileName,
-												},
-											)}
-											onchange={() => toggle(entry)}
-										/>
-									</label>
-									<button
-										type="button"
-										class="remove-btn"
-										disabled={running || busy}
-										aria-label={t(
-											"containerContent.remove",
-											{
-												name: entry.fileName,
-											},
-										)}
-										title={t("containerContent.remove", {
-											name: entry.fileName,
-										})}
-										onclick={() => void remove(entry)}
-									>
-										<TrashIcon width={15} height={15} />
-									</button>
-								</li>
-							{/each}
-						</ul>
 					{/if}
 				</div>
 			{/if}
@@ -388,6 +436,19 @@
 	input:focus-visible {
 		outline: 2px solid var(--accent-primary);
 		outline-offset: 2px;
+	}
+	.section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-bottom: 8px;
+	}
+	.section-head h3 {
+		margin: 0;
+	}
+	.loose-rows {
+		margin-top: 8px;
 	}
 	h3 {
 		margin: 0 0 8px;

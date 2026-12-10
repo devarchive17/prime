@@ -163,3 +163,28 @@ export function getInstalledLoaderVersions(
 
 	return result;
 }
+
+/** Una MC está instalada si está la base vanilla o algún loader para esa MC. */
+export function isMcVersionInstalled(
+	raw: string[],
+	loaderVersions: Map<string, Set<string>> | null,
+	loader: string,
+	mcVersion: string,
+): boolean {
+	if (raw.includes(mcVersion)) return true;
+	if (loader === "vanilla") return false;
+	return (loaderVersions?.get(`${loader}:${mcVersion}`)?.size ?? 0) > 0;
+}
+
+/** Un loader concreto está instalado solo si el mapa lo trae para esa MC. */
+export function isLoaderVersionInstalled(
+	loaderVersions: Map<string, Set<string>> | null,
+	loader: string,
+	mcVersion: string,
+	loaderVersion: string,
+): boolean {
+	return (
+		loaderVersions?.get(`${loader}:${mcVersion}`)?.has(loaderVersion) ??
+		false
+	);
+}

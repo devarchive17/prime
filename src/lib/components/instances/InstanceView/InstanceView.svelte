@@ -18,7 +18,6 @@
 	import InstanceModpack from "./InstanceModpack.svelte";
 	import ImageIcon from "#lib/icons/ImageIcon.svelte";
 	import ChevronRightIcon from "#lib/icons/ChevronRightIcon.svelte";
-	import WorldIcon from "#lib/icons/WorldIcon.svelte";
 	import Icon from "#lib/icons/Icon.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import PanelSkeleton from "#lib/components/ui/PanelSkeleton.svelte";
@@ -205,18 +204,6 @@
 						>
 					</span>
 					<div class="nav-items">
-						<button
-							type="button"
-							class="nav-item"
-							onclick={() => (activeSection = "worlds")}
-						>
-							<span class="nav-icon"><WorldIcon size={18} /></span
-							>
-							<span class="nav-label">{t("worlds.title")}</span>
-							<span class="nav-chevron"
-								><ChevronRightIcon size={14} /></span
-							>
-						</button>
 						<button
 							type="button"
 							class="nav-item"

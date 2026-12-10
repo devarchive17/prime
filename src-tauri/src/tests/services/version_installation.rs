@@ -178,6 +178,24 @@ fn repair_removes_the_loader_and_its_base_version() {
     assert!(!shared.join("natives/1.21").exists());
 }
 
+#[test]
+fn delete_removes_only_that_version_and_its_natives() {
+    let dir = tempfile::tempdir().unwrap();
+    let shared = dir.path();
+    let loader = "fabric-loader-0.16.0-1.21";
+    profile(shared, "1.21", serde_json::json!({}));
+    profile(shared, loader, serde_json::json!({"inheritsFrom": "1.21"}));
+    std::fs::create_dir_all(shared.join("natives/1.21/linux")).unwrap();
+    std::fs::create_dir_all(shared.join(format!("natives/{loader}/linux"))).unwrap();
+
+    remove_version_dir(shared, loader).unwrap();
+
+    assert!(!version_dir(shared, loader).exists());
+    assert!(!shared.join(format!("natives/{loader}")).exists());
+    assert!(version_dir(shared, "1.21").exists());
+    assert!(shared.join("natives/1.21").exists());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn receipts_do_not_follow_symlinked_version_directories() {

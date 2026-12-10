@@ -15,6 +15,8 @@
 		downloadQuilt,
 		refreshAvailableVersions,
 		downloadOptiFine,
+		reinstallVersion,
+		deleteVersion,
 	} from "#lib/api/cubicApi.js";
 	import {
 		versionsState,
@@ -69,6 +71,8 @@
 	let refreshing = $state(false);
 	let sourceError = $state<string | null>(null);
 	const enqueueing = new SvelteSet<string>();
+	const removing = new SvelteSet<string>();
+	let confirmingDeleteId = $state<string | null>(null);
 	let search = $state("");
 	const showUnstable = $derived(launcherStore.settings.show_unstable_loaders);
 	const showSnapshots = $derived(launcherStore.settings.show_snapshots);
@@ -268,6 +272,7 @@
 	}
 
 	async function handleDownload(item: CatalogItem) {
+		confirmingDeleteId = null;
 		if (enqueueing.has(item.id) || isVersionDownloading(item.id)) return;
 		enqueueing.add(item.id);
 		try {
@@ -290,6 +295,35 @@
 			// The API displays download errors and the button becomes available for retry.
 		} finally {
 			enqueueing.delete(item.id);
+		}
+	}
+
+	async function handleRepair(item: CatalogItem) {
+		confirmingDeleteId = null;
+		if (enqueueing.has(item.id) || isVersionDownloading(item.id)) return;
+		enqueueing.add(item.id);
+		try {
+			await reinstallVersion(item.id);
+			invalidateInstalledVersions();
+		} catch {
+			// Igual que en la descarga: el botón queda disponible para reintentar.
+		} finally {
+			enqueueing.delete(item.id);
+		}
+	}
+
+	async function handleDelete(item: CatalogItem) {
+		if (removing.has(item.id) || isVersionDownloading(item.id)) return;
+		removing.add(item.id);
+		confirmingDeleteId = null;
+		try {
+			await deleteVersion(item.id);
+			invalidateInstalledVersions();
+			await loadInstalledVersions(true);
+		} catch {
+			// Igual que en la descarga: el error ya se muestra y la fila queda para reintentar.
+		} finally {
+			removing.delete(item.id);
 		}
 	}
 
@@ -528,16 +562,15 @@
 											>{item.subtitle}</span
 										>
 									</div>
-									{#if installed}
-										<span class="installed-status"
-											><Icon
-												name="ui:check-circle"
-												size={16}
-											/><span
-												>{t(
-													"versionDownloader.installedTag",
-												)}</span
-											></span
+									{#if removing.has(item.id)}
+										<button
+											type="button"
+											class="download-btn"
+											disabled
+											><span class="loading-ring small"
+											></span>{t(
+												"versionDownloader.deleting",
+											)}</button
 										>
 									{:else if downloading}
 										<button
@@ -546,9 +579,63 @@
 											disabled
 											><span class="loading-ring small"
 											></span>{t(
-												"versionDownloader.downloading",
+												installed
+													? "versionDownloader.repairing"
+													: "versionDownloader.downloading",
 											)}</button
 										>
+									{:else if installed}
+										<span class="installed-actions">
+											<span class="installed-status"
+												><Icon
+													name="ui:check-circle"
+													size={16}
+												/><span
+													>{t(
+														"versionDownloader.installedTag",
+													)}</span
+												></span
+											>
+											<button
+												type="button"
+												class="download-btn"
+												onclick={() =>
+													handleRepair(item)}
+												aria-label={`${t("versionDownloader.repairBtn")} ${activeLoader.label} ${item.title}`}
+											>
+												<Icon
+													name="ui:refresh"
+													size={15}
+												/>{t(
+													"versionDownloader.repairBtn",
+												)}
+											</button>
+											<button
+												type="button"
+												class="download-btn delete-btn"
+												class:armed={confirmingDeleteId ===
+													item.id}
+												onclick={() =>
+													confirmingDeleteId ===
+													item.id
+														? void handleDelete(
+																item,
+															)
+														: (confirmingDeleteId =
+																item.id)}
+												aria-label={`${t("versionDownloader.deleteBtn")} ${activeLoader.label} ${item.title}`}
+											>
+												<Icon
+													name="ui:trash"
+													size={15}
+												/>{t(
+													confirmingDeleteId ===
+														item.id
+														? "versionDownloader.deleteConfirmBtn"
+														: "versionDownloader.deleteBtn",
+												)}
+											</button>
+										</span>
 									{:else}
 										<button
 											type="button"
@@ -838,6 +925,22 @@
 		color: var(--text-muted);
 		background: transparent;
 		cursor: default;
+	}
+	.delete-btn.armed {
+		background: var(--color-error);
+		border-color: var(--color-error);
+		color: #fff;
+	}
+	.delete-btn.armed:hover {
+		background: color-mix(in srgb, var(--color-error) 85%, black);
+		border-color: color-mix(in srgb, var(--color-error) 85%, black);
+		color: #fff;
+	}
+	.installed-actions {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-shrink: 0;
 	}
 	.installed-status {
 		display: flex;

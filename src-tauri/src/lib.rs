@@ -150,6 +150,7 @@ pub fn run() {
             commands::instance::delete_instance_file,
             commands::instance::add_instance_file,
             commands::instance::reinstall_version,
+            commands::instance::delete_version,
             commands::instance::instance_import::detect_instance_zip,
             commands::instance::instance_import::import_instance_zip,
             commands::instance::instance_import::cancel_instance_import,

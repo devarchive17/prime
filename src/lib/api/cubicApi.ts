@@ -323,6 +323,10 @@ export async function reinstallVersion(versionId: string): Promise<void> {
 	return invokeVoid("reinstall_version", { version: versionId });
 }
 
+export async function deleteVersion(versionId: string): Promise<void> {
+	return invokeVoid("delete_version", { version: versionId });
+}
+
 export async function resetInstanceIcon(instanceId: string): Promise<void> {
 	return invokeVoid("reset_instance_icon", { instanceId });
 }

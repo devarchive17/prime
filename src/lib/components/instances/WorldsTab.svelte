@@ -10,6 +10,11 @@
 		type WorldProgress,
 	} from "#lib/api/worlds.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
+	import {
+		getContainerManifest,
+		removeContainerContent,
+		type ContainerContentEntry,
+	} from "#lib/api/containerContent.js";
 	import { t } from "#lib/i18n/index.js";
 	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import WorldIcon from "#lib/icons/WorldIcon.svelte";
@@ -21,6 +26,7 @@
 
 	let { instance }: { instance: InstanceDto } = $props();
 	let worlds = $state<WorldDto[]>([]);
+	let manifestEntries = $state<ContainerContentEntry[]>([]);
 	let loading = $state(true);
 	let operation = $state<string | null>(null);
 	let error = $state("");
@@ -88,9 +94,14 @@
 			);
 		} catch (err) {
 			if (alive && token === request) error = String(err);
-		} finally {
-			if (alive && token === request) loading = false;
 		}
+		try {
+			const manifest = await getContainerManifest(instance.uuid);
+			if (alive && token === request) manifestEntries = manifest.entries;
+		} catch {
+			if (alive && token === request) manifestEntries = [];
+		}
+		if (alive && token === request) loading = false;
 	}
 
 	$effect(() => {
@@ -137,7 +148,8 @@
 				modalOpen = false;
 				await load();
 			}
-			if (!["open", "openDatapacks"].includes(action.type))
+			if (action.type === "import") notice = t("worlds.importedToStore");
+			else if (!["open", "openDatapacks"].includes(action.type))
 				notice = t("worlds.completed");
 		} catch (err) {
 			if (alive) error = String(err);
@@ -180,9 +192,43 @@
 		modalOpen = true;
 	}
 
+	const managedEntry = (world: WorldDto) =>
+		manifestEntries.find(
+			(e) => e.kind === "world" && e.fileName === world.folder,
+		);
+
+	// Un mundo gestionado es una copia local: quitarlo borra la copia y la
+	// entrada, nunca la base global del store.
+	async function removeManaged(world: WorldDto) {
+		const entry = managedEntry(world);
+		if (!entry || disabled) return;
+		operation = t("worlds.delete");
+		error = "";
+		notice = "";
+		try {
+			await removeContainerContent(
+				instance.uuid,
+				entry.id,
+				entry.fileName,
+			);
+			if (!alive) return;
+			modalOpen = false;
+			await load();
+			if (alive) notice = t("worlds.completed");
+		} catch (err) {
+			if (alive) error = String(err);
+		} finally {
+			if (alive) operation = null;
+		}
+	}
+
 	function submitModal() {
 		const world = modalWorld;
 		if (!world || running) return;
+		if (modalAction === "delete" && world.managed && managedEntry(world)) {
+			void removeManaged(world);
+			return;
+		}
 		void perform(t(`worlds.${modalAction}`), () =>
 			modalAction === "rename"
 				? { type: "rename", folder: world.folder, name: newName }
@@ -400,6 +446,9 @@
 					{#if selected.metadataError}<p class="hint">
 							{t("worlds.metadataError")}
 						</p>{/if}
+					{#if selected.managed}<p class="hint">
+							{t("worlds.managedHint")}
+						</p>{/if}
 					<div class="detail-actions">
 						<button
 							type="button"
@@ -504,10 +553,14 @@
 			<p class="hint">{t("worlds.renameHint")}</p>
 		{:else}
 			<p>
-				{t("worlds.deleteConfirm", {
-					name: modalWorld?.name ?? "",
-					folder: modalWorld?.folder ?? "",
-				})}
+				{modalWorld?.managed
+					? t("worlds.deleteManagedConfirm", {
+							name: modalWorld?.name ?? "",
+						})
+					: t("worlds.deleteConfirm", {
+							name: modalWorld?.name ?? "",
+							folder: modalWorld?.folder ?? "",
+						})}
 			</p>
 		{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}

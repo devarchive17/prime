@@ -87,9 +87,37 @@ pub fn content_root() -> PathBuf {
 /// `true` si el blob del store no existe (enlace roto o contenido sin desplegar).
 pub fn is_broken(root: &Path, entry: &ContainerContentEntry) -> bool {
     match blob_path(root, entry.kind, &entry.id, &entry.file_name) {
-        Ok(blob) => !blob.is_file(),
+        Ok(blob) => {
+            if entry.kind == ContentKind::World {
+                !blob.is_dir()
+            } else {
+                !blob.is_file()
+            }
+        }
         Err(_) => true,
     }
+}
+
+/// Papelera interna por contenedor: ahí vive la copia de un mundo desactivado,
+/// fuera de `saves/` para que Minecraft no lo liste. Nunca se copia: se mueve.
+pub fn world_stash_path(game_dir: &Path, file_name: &str) -> Result<PathBuf, String> {
+    Ok(game_dir.join(".papi-off").join("worlds").join(file_name))
+}
+
+fn world_local_copy(game_dir: &Path, version: &str, entry: &ContainerContentEntry) -> bool {
+    let live = link_path(game_dir, version, ContentKind::World, &entry.file_name)
+        .map(|p| is_real_dir(&p))
+        .unwrap_or(false);
+    let stashed = world_stash_path(game_dir, &entry.file_name)
+        .map(|p| is_real_dir(&p))
+        .unwrap_or(false);
+    live || stashed
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .map(|m| m.is_dir() && !m.file_type().is_symlink())
+        .unwrap_or(false)
 }
 
 /// Como `is_broken`, pero para entradas legacy mira el archivo del gameDir.
@@ -104,6 +132,11 @@ pub fn entry_broken(
             Ok(target) => !is_regular(&target),
             Err(_) => true,
         };
+    }
+    // Un mundo con copia local (activa o desactivada) sigue siendo jugable
+    // aunque falte la base del store; solo está roto si no queda ninguna.
+    if entry.kind == ContentKind::World {
+        return !world_local_copy(game_dir, version, entry) && is_broken(root, entry);
     }
     is_broken(root, entry)
 }
@@ -146,6 +179,12 @@ pub(super) fn blob_path(
     id: &str,
     file_name: &str,
 ) -> Result<PathBuf, String> {
+    // El blob de un mundo es una carpeta `<id>` sin extensión: el nombre de
+    // carpeta del mundo (con puntos y todo) no forma parte de su identidad.
+    // Ojo: en el store vive en `world/`, no en `saves/` como en el gameDir.
+    if kind == ContentKind::World {
+        return Ok(root.join("world").join(id));
+    }
     let extension = Path::new(file_name).extension().and_then(|e| e.to_str());
     let name = match extension {
         Some(ext) => format!("{id}.{ext}"),
@@ -221,6 +260,196 @@ fn publish_blob(
     Ok(dest)
 }
 
+/// `level.dat` (o su backup) de una carpeta de mundo, si es un archivo regular.
+fn level_dat_in(dir: &Path) -> Option<PathBuf> {
+    ["level.dat", "level.dat_old"]
+        .iter()
+        .map(|n| dir.join(n))
+        .find(|p| is_regular(p))
+}
+
+/// El id de un mundo es el sha1 de su `level.dat`: dos copias del mismo mundo
+/// comparten id, y al jugar la copia local el id del manifiesto no cambia.
+fn world_id(world_dir: &Path) -> Result<String, String> {
+    let level =
+        level_dat_in(world_dir).ok_or_else(|| format!("{:?} no contiene level.dat", world_dir))?;
+    compute_file_sha1(&level)
+}
+
+/// Copia recursiva de un árbol de mundo. Nunca sigue symlinks (un enlace
+/// dentro del mundo no se convierte en contenido del store) y salta el
+/// `session.lock` de la raíz, igual que `world_manager::copy_tree`.
+fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
+    let mut stack = vec![(source.to_path_buf(), target.to_path_buf())];
+    while let Some((src, dst)) = stack.pop() {
+        for entry in fs::read_dir(&src).map_err(|e| format!("No se pudo leer {:?}: {e}", src))? {
+            let entry = entry.map_err(|e| format!("No se pudo leer {:?}: {e}", src))?;
+            let path = entry.path();
+            let meta = fs::symlink_metadata(&path)
+                .map_err(|e| format!("No se pudo leer {:?}: {e}", path))?;
+            if meta.file_type().is_symlink() {
+                return Err(format!(
+                    "El mundo contiene un enlace que no se copia: {:?}",
+                    path
+                ));
+            }
+            let dest = dst.join(entry.file_name());
+            if meta.is_dir() {
+                fs::create_dir(&dest).map_err(|e| format!("No se pudo crear {:?}: {e}", dest))?;
+                stack.push((path, dest));
+            } else if meta.is_file() {
+                if src == source && entry.file_name() == "session.lock" {
+                    continue;
+                }
+                fs::copy(&path, &dest).map_err(|e| format!("No se pudo copiar {:?}: {e}", path))?;
+            } else {
+                return Err(format!("{:?} no es un archivo ni una carpeta", path));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Copia atómica de un árbol: temporal junto al destino y rename final. El
+/// destino no debe existir (nunca se sobrescribe una copia jugada).
+fn copy_tree_atomic(source: &Path, target: &Path) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", target))?;
+    fs::create_dir_all(parent).map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+    let stage = tempfile::Builder::new()
+        .prefix(".papi-world-")
+        .tempdir_in(parent)
+        .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
+    copy_tree(source, stage.path())?;
+    if fs::symlink_metadata(target).is_ok() {
+        return Err(format!("Ya existe '{:?}'", target));
+    }
+    fs::rename(stage.path(), target)
+        .map_err(|e| format!("No se pudo publicar {:?}: {e}", target))?;
+    Ok(())
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if meta.is_dir() && !meta.file_type().is_symlink() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                total += meta.len();
+            }
+        }
+    }
+    total
+}
+
+/// Publica una carpeta de mundo como base global en `content/world/<id>/`.
+/// Si esa base ya existe (mismo `level.dat`) no se reescribe: la base es lo
+/// que se importó la primera vez. Devuelve el id.
+pub fn publish_world(root: &Path, source: &Path, file_name: &str) -> Result<String, String> {
+    let id = world_id(source)?;
+    let dest = root.join("world").join(&id);
+    match fs::symlink_metadata(&dest) {
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+            if world_id(&dest)? != id {
+                return Err(format!(
+                    "La base existente no coincide con su level.dat; no se sobrescribe: {:?}",
+                    dest
+                ));
+            }
+        }
+        Ok(_) => {
+            return Err(format!(
+                "La base existente no es una carpeta regular: {:?}",
+                dest
+            ));
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let parent = dest
+                .parent()
+                .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", dest))?;
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+            let stage = tempfile::Builder::new()
+                .prefix(".papi-world-")
+                .tempdir_in(parent)
+                .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
+            copy_tree(source, stage.path())?;
+            if let Err(e) = fs::rename(stage.path(), &dest) {
+                // Otro proceso pudo publicarla; si ahora coincide, vale.
+                if fs::symlink_metadata(&dest).is_err()
+                    || world_id(&dest).ok().as_deref() != Some(&id)
+                {
+                    return Err(format!("No se pudo publicar la base {:?}: {e}", dest));
+                }
+            }
+        }
+        Err(e) => return Err(format!("No se pudo leer {:?}: {e}", dest)),
+    }
+    // Mismo sidecar `.name` que en los blobs de archivo: el nombre visible
+    // mientras el id es un sha1 hex.
+    let sidecar = format!("{}.name", dest.display());
+    if fs::symlink_metadata(&sidecar).is_err() {
+        let _ = fs::write(&sidecar, file_name);
+    }
+    Ok(id)
+}
+
+fn add_world_entry(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    source: &Path,
+    file_name: String,
+) -> Result<ContainerContentEntry, String> {
+    if !is_real_dir(source) {
+        return Err(format!(
+            "La fuente no es una carpeta de mundo: {:?}",
+            source
+        ));
+    }
+    let mut entry = ContainerContentEntry {
+        id: world_id(source)?,
+        file_name,
+        kind: ContentKind::World,
+        enabled: true,
+        added_at: now_secs(),
+        link_kind: Some(LinkKind::Copy),
+        broken: false,
+    };
+    entry.validate()?;
+
+    let target = link_path(game_dir, version, ContentKind::World, &entry.file_name)?;
+    // Adoptar un mundo suelto de este mismo contenedor: ya está en `saves/`,
+    // solo se publica la base global y la copia queda donde está.
+    let same_file = fs::canonicalize(source)
+        .ok()
+        .zip(fs::canonicalize(&target).ok())
+        .is_some_and(|(a, b)| a == b);
+    publish_world(root, source, &entry.file_name)?;
+    if same_file {
+        return Ok(entry);
+    }
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(format!(
+            "Ya existe una carpeta con el nombre '{}' en el gameDir",
+            entry.file_name
+        ));
+    }
+    // Copia independiente: lo que se juegue acá nunca toca la base global.
+    let blob = blob_path(root, ContentKind::World, &entry.id, &entry.file_name)?;
+    copy_tree_atomic(&blob, &target)?;
+    Ok(entry)
+}
+
 pub fn add_entry(
     game_dir: &Path,
     version: &str,
@@ -230,6 +459,9 @@ pub fn add_entry(
     file_name: String,
     linker: Linker,
 ) -> Result<ContainerContentEntry, String> {
+    if kind == ContentKind::World {
+        return add_world_entry(game_dir, version, root, source, file_name);
+    }
     if !source.is_file() {
         return Err(format!("La fuente no es un archivo: {:?}", source));
     }
@@ -315,6 +547,36 @@ pub fn publish_download(
     Ok(entry)
 }
 
+/// Quita un mundo de un contenedor: borra su copia local (activa y/o en la
+/// papelera). La base global del store nunca se toca.
+fn remove_world_entry(
+    game_dir: &Path,
+    version: &str,
+    entry: &ContainerContentEntry,
+) -> Result<bool, String> {
+    let target = link_path(game_dir, version, ContentKind::World, &entry.file_name)?;
+    let stash = world_stash_path(game_dir, &entry.file_name)?;
+    let mut removed = false;
+    for path in [&target, &stash] {
+        match fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+                fs::remove_dir_all(path)
+                    .map_err(|e| format!("No se pudo borrar {:?}: {e}", path))?;
+                removed = true;
+            }
+            Ok(_) => {
+                return Err(format!(
+                    "{:?} no es una carpeta de mundo regular; no se borra",
+                    path
+                ));
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("No se pudo leer {:?}: {e}", path)),
+        }
+    }
+    Ok(removed)
+}
+
 pub fn remove_entry(
     game_dir: &Path,
     version: &str,
@@ -324,6 +586,9 @@ pub fn remove_entry(
     // Entrada legacy antigua: quitarla del manifiesto no toca el archivo suelto.
     if entry.link_kind == Some(LinkKind::Legacy) {
         return Ok(false);
+    }
+    if entry.kind == ContentKind::World {
+        return remove_world_entry(game_dir, version, entry);
     }
     let target = link_path(game_dir, version, entry.kind, &entry.file_name)?;
     let meta = match fs::symlink_metadata(&target) {
@@ -392,6 +657,18 @@ pub fn deploy(
                     "Falta el archivo legacy {:?} en el gameDir",
                     entry.file_name
                 ));
+            }
+            continue;
+        }
+        if entry.kind == ContentKind::World {
+            let result = if entry.enabled {
+                ensure_world_active(game_dir, version, root, entry)
+            } else {
+                stash_world(game_dir, version, entry)
+            };
+            match result? {
+                LinkCheck::Ready => {}
+                LinkCheck::Warning(w) => warnings.push(w),
             }
             continue;
         }
@@ -475,6 +752,95 @@ fn ensure_link(
         .create(&blob, &target)
         .map_err(|e| format!("No se pudo escribir en el gameDir: {e}"))?;
     Ok(LinkCheck::Ready)
+}
+
+/// Mundo activado: su copia debe estar en `saves/`. Se mueve desde la
+/// papelera si estaba desactivado; si no hay copia local, se copia desde la
+/// base global. Una copia ya presente nunca se sobrescribe (es lo jugado).
+fn ensure_world_active(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    entry: &ContainerContentEntry,
+) -> Result<LinkCheck, String> {
+    let target = link_path(game_dir, version, ContentKind::World, &entry.file_name)?;
+    let stash = world_stash_path(game_dir, &entry.file_name)?;
+    if is_real_dir(&target) {
+        return Ok(LinkCheck::Ready);
+    }
+    if fs::symlink_metadata(&target).is_ok() {
+        return Ok(LinkCheck::Warning(format!(
+            "{:?} no es una carpeta de mundo regular; no se toca",
+            target
+        )));
+    }
+    if is_real_dir(&stash) {
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+        }
+        fs::rename(&stash, &target)
+            .map_err(|e| format!("No se pudo reactivar {:?}: {e}", target))?;
+        return Ok(LinkCheck::Ready);
+    }
+    let blob = blob_path(root, ContentKind::World, &entry.id, &entry.file_name)?;
+    if !is_real_dir(&blob) {
+        return Ok(LinkCheck::Warning(format!(
+            "Falta el mundo del store para {:?}",
+            target
+        )));
+    }
+    copy_tree_atomic(&blob, &target)
+        .map_err(|e| format!("No se pudo escribir en el gameDir: {e}"))?;
+    Ok(LinkCheck::Ready)
+}
+
+/// Mundo desactivado: su copia se mueve a la papelera interna para que
+/// Minecraft no lo liste, conservando el progreso de este contenedor.
+fn stash_world(
+    game_dir: &Path,
+    version: &str,
+    entry: &ContainerContentEntry,
+) -> Result<LinkCheck, String> {
+    let target = link_path(game_dir, version, ContentKind::World, &entry.file_name)?;
+    let stash = world_stash_path(game_dir, &entry.file_name)?;
+    match fs::symlink_metadata(&target) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LinkCheck::Ready),
+        Err(e) => {
+            return Ok(LinkCheck::Warning(format!(
+                "No se pudo leer {:?}: {e}",
+                target
+            )));
+        }
+        Ok(meta) if !meta.is_dir() || meta.file_type().is_symlink() => {
+            return Ok(LinkCheck::Warning(format!(
+                "{:?} no es una carpeta de mundo regular; no se toca",
+                target
+            )));
+        }
+        Ok(_) => {}
+    }
+    if fs::symlink_metadata(&stash).is_ok() {
+        return Ok(LinkCheck::Warning(format!(
+            "Ya hay una copia desactivada de {:?}; no se toca",
+            target
+        )));
+    }
+    if let Some(parent) = stash.parent()
+        && let Err(e) = fs::create_dir_all(parent)
+    {
+        return Ok(LinkCheck::Warning(format!(
+            "No se pudo crear {:?}: {e}",
+            parent
+        )));
+    }
+    match fs::rename(&target, &stash) {
+        Ok(()) => Ok(LinkCheck::Ready),
+        Err(e) => Ok(LinkCheck::Warning(format!(
+            "No se pudo desactivar {:?}: {e}",
+            target
+        ))),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -578,6 +944,41 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
         }
     }
 
+    // Bases de mundos del store: carpetas `<sha1>` junto a su sidecar `.name`.
+    if let Ok(entries) = fs::read_dir(root.join("world")) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !is_real_dir(&entry.path()) {
+                continue;
+            }
+            let Some(id) = store_id(&name) else {
+                continue;
+            };
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let original_name = fs::read_to_string(format!("{}.name", entry.path().display()))
+                .ok()
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty());
+            out.push(AvailableContent {
+                file_name: display_names
+                    .get(&id)
+                    .cloned()
+                    .or(original_name)
+                    .unwrap_or_else(|| name.clone()),
+                id,
+                kind: ContentKind::World,
+                size: dir_size(&entry.path()),
+                origin: ContentOrigin::Store,
+                instance_id: None,
+                instance_name: None,
+                legacy: false,
+                path: entry.path(),
+            });
+        }
+    }
+
     for instance in &instances {
         for kind in [
             ContentKind::Mod,
@@ -643,6 +1044,50 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                     path: entry.path(),
                 });
             }
+        }
+    }
+
+    for instance in &instances {
+        let saves = instance.game_dir.join("saves");
+        let Ok(entries) = fs::read_dir(&saves) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if is_ignored(&name) || name.starts_with(".cubic-world-") {
+                continue;
+            }
+            if !is_real_dir(&entry.path()) {
+                continue;
+            }
+            if instance
+                .manifest
+                .entries
+                .iter()
+                .any(|e| e.kind == ContentKind::World && e.file_name == name)
+            {
+                continue;
+            }
+            let Some(level) = level_dat_in(&entry.path()) else {
+                continue;
+            };
+            let Ok(id) = compute_file_sha1_cached(&level) else {
+                continue;
+            };
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            out.push(AvailableContent {
+                id,
+                file_name: name,
+                kind: ContentKind::World,
+                size: dir_size(&entry.path()),
+                origin: ContentOrigin::Instance,
+                instance_id: Some(instance.id.clone()),
+                instance_name: Some(instance.name.clone()),
+                legacy: true,
+                path: entry.path(),
+            });
         }
     }
 

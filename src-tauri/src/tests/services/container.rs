@@ -743,3 +743,177 @@ fn legacy_local_entries_load_and_are_left_untouched() {
     let warnings = store::deploy(&game_dir, "1.21", &root, &manifest.entries).unwrap();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
+
+fn make_world(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("level.dat"), b"level-bytes").unwrap();
+    std::fs::write(dir.join("data.txt"), b"original").unwrap();
+    dir.to_path_buf()
+}
+
+#[test]
+fn world_add_copies_independently_and_remove_keeps_the_base() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = make_world(&temp.path().join("src-world"));
+
+    let entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::World,
+        "Mi mundo".into(),
+        Linker::default(),
+    )
+    .unwrap();
+    assert_eq!(entry.kind, ContentKind::World);
+    assert_eq!(entry.link_kind, Some(LinkKind::Copy));
+
+    let copy = game_dir.join("saves").join("Mi mundo");
+    let blob = root.join("world").join(&entry.id);
+    assert_eq!(std::fs::read(copy.join("data.txt")).unwrap(), b"original");
+    assert!(blob.join("level.dat").is_file());
+
+    // Jugar la copia no toca la base global.
+    std::fs::write(copy.join("data.txt"), b"played").unwrap();
+    assert_eq!(std::fs::read(blob.join("data.txt")).unwrap(), b"original");
+
+    // Quitar del contenedor borra solo la copia local.
+    store::remove_entry(&game_dir, "1.21", &root, &entry).unwrap();
+    assert!(!copy.exists());
+    assert!(blob.is_dir(), "la base global no se borra");
+
+    // Re-agregarlo copia la base otra vez, independiente.
+    let again = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &blob,
+        ContentKind::World,
+        "Mi mundo".into(),
+        Linker::default(),
+    )
+    .unwrap();
+    assert_eq!(again.id, entry.id);
+    assert_eq!(std::fs::read(copy.join("data.txt")).unwrap(), b"original");
+}
+
+#[test]
+fn world_deploy_toggle_stashes_and_restores_the_same_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = make_world(&temp.path().join("src-world"));
+    let mut entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::World,
+        "Mi mundo".into(),
+        Linker::default(),
+    )
+    .unwrap();
+
+    let copy = game_dir.join("saves").join("Mi mundo");
+    std::fs::write(copy.join("progress.txt"), b"farmed diamonds").unwrap();
+
+    entry.enabled = false;
+    let warnings = store::deploy(&game_dir, "1.21", &root, std::slice::from_ref(&entry)).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(!copy.exists(), "desactivado sale de saves/");
+    let stash = store::world_stash_path(&game_dir, "Mi mundo").unwrap();
+    assert_eq!(
+        std::fs::read(stash.join("progress.txt")).unwrap(),
+        b"farmed diamonds"
+    );
+
+    entry.enabled = true;
+    let warnings = store::deploy(&game_dir, "1.21", &root, std::slice::from_ref(&entry)).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(
+        std::fs::read(copy.join("progress.txt")).unwrap(),
+        b"farmed diamonds",
+        "el progreso de este contenedor se conserva"
+    );
+    assert!(!stash.exists());
+}
+
+#[test]
+fn world_deploy_recopies_from_the_base_when_the_local_copy_is_gone() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = make_world(&temp.path().join("src-world"));
+    let entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::World,
+        "Mi mundo".into(),
+        Linker::default(),
+    )
+    .unwrap();
+
+    let copy = game_dir.join("saves").join("Mi mundo");
+    std::fs::remove_dir_all(&copy).unwrap();
+
+    let warnings = store::deploy(&game_dir, "1.21", &root, std::slice::from_ref(&entry)).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(std::fs::read(copy.join("data.txt")).unwrap(), b"original");
+}
+
+#[test]
+fn world_add_rejects_a_name_collision_without_overwriting() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let existing = make_world(&game_dir.join("saves").join("Mi mundo"));
+    let source = temp.path().join("other-world");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("level.dat"), b"other-level").unwrap();
+
+    let result = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::World,
+        "Mi mundo".into(),
+        Linker::default(),
+    );
+    assert!(result.is_err());
+    assert_eq!(
+        std::fs::read(existing.join("data.txt")).unwrap(),
+        b"original"
+    );
+}
+
+#[test]
+fn scan_available_lists_store_worlds_with_their_sidecar_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let source = make_world(&temp.path().join("src-world"));
+
+    let id = store::publish_world(&root, &source, "Nombre visible").unwrap();
+    // Publicar lo mismo otra vez no reescribe la base.
+    std::fs::write(source.join("data.txt"), b"changed").unwrap();
+    assert_eq!(
+        store::publish_world(&root, &source, "Otro nombre").unwrap(),
+        id
+    );
+    assert_eq!(
+        std::fs::read(root.join("world").join(&id).join("data.txt")).unwrap(),
+        b"original"
+    );
+
+    let found = store::scan_available(&root, vec![]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].kind, ContentKind::World);
+    assert_eq!(found[0].id, id);
+    assert_eq!(found[0].file_name, "Nombre visible");
+    assert_eq!(found[0].origin, ContentOrigin::Store);
+}

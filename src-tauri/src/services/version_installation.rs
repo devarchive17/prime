@@ -62,21 +62,35 @@ fn freetype_needs_patch(local: &VersionManifest, remote: &VersionManifest) -> bo
         && local_name != remote_name
 }
 
+fn remove_dir_and_natives(shared: &Path, version: &str) -> io::Result<()> {
+    let dir = version_dir(shared, version);
+    if dir.exists() {
+        info!("Eliminando directorio de versión: {:?}", dir);
+        std::fs::remove_dir_all(&dir)?;
+    }
+    // `extract_jar` compara solo el tamaño antes de sobrescribir una native
+    // ya extraída, así que una reparación debe forzar la re-extracción.
+    let natives = shared.join("natives").join(version);
+    if natives.exists() {
+        info!("Eliminando nativos de versión: {:?}", natives);
+        std::fs::remove_dir_all(&natives)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn remove_version_dirs(shared: &Path, version: &str) -> io::Result<()> {
     for dependency in zellkern::resolve_dependencies(version) {
-        let dir = version_dir(shared, &dependency);
-        if dir.exists() {
-            info!("Eliminando directorio de versión: {:?}", dir);
-            std::fs::remove_dir_all(&dir)?;
-        }
-        // `extract_jar` compara solo el tamaño antes de sobrescribir una native
-        // ya extraída, así que una reparación debe forzar la re-extracción.
-        let natives = shared.join("natives").join(&dependency);
-        if natives.exists() {
-            info!("Eliminando nativos de versión: {:?}", natives);
-            std::fs::remove_dir_all(&natives)?;
-        }
+        remove_dir_and_natives(shared, &dependency)?;
     }
+    invalidate_installed_versions_cache();
+    Ok(())
+}
+
+/// Borra solo esa versión (su directorio y sus natives), sin tocar la base de
+/// la que depende ni las librerías compartidas con otras versiones.
+pub(crate) fn remove_version_dir(shared: &Path, version: &str) -> io::Result<()> {
+    zellkern::path_security::validate_version(version)?;
+    remove_dir_and_natives(shared, version)?;
     invalidate_installed_versions_cache();
     Ok(())
 }

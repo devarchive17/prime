@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type ContentKind = "mod" | "resourcepack" | "shaderpack" | "unknown";
+export type ContentKind =
+	"mod" | "resourcepack" | "shaderpack" | "world" | "unknown";
 export type LinkKind = "symlink" | "hardlink" | "copy" | "legacy";
 
 export interface ContainerContentEntry {

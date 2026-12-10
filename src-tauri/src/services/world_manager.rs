@@ -32,6 +32,8 @@ pub struct WorldDto {
     pub icon: Option<String>,
     pub icon_revision: Option<String>,
     pub metadata_error: bool,
+    /// True si la carpeta es la copia de una entrada `world` del manifiesto.
+    pub managed: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -196,6 +198,7 @@ pub fn list_worlds(saves: &Path) -> Result<Vec<WorldDto>> {
                 .map(|_| icon.to_string_lossy().into_owned()),
             icon_revision: icon_stamp.map(|s| format!("{:?}-{}", s.0, s.1)),
             metadata_error: cached.error,
+            managed: false,
         });
     }
     worlds.sort_by(|a, b| {
@@ -477,26 +480,21 @@ fn zip_path(name: &str) -> Result<PathBuf> {
     Ok(result)
 }
 
-pub fn import_world(source: &Path, saves: &Path, progress: &mut Progress<'_>) -> Result<String> {
+/// Extrae o copia el mundo de `source` dentro de `stage` (ya creado) y
+/// devuelve el nombre de carpeta sugerido. No publica en ningún destino.
+pub fn stage_world(source: &Path, stage: &Path, progress: &mut Progress<'_>) -> Result<String> {
     let source = source.canonicalize().map_err(io)?;
-    let stage = tempfile::Builder::new()
-        .prefix(".cubic-world-")
-        .tempdir_in(saves)
-        .map_err(io)?;
     if source.is_dir() {
-        if saves.starts_with(&source) {
-            return Err("El origen contiene la carpeta de destino".into());
-        }
         if !regular_file(&source.join("level.dat")) && !regular_file(&source.join("level.dat_old"))
         {
             return Err("Selecciona la carpeta que contiene level.dat".into());
         }
-        copy_tree(&source, stage.path(), progress)?;
-        return publish(
-            stage.path(),
-            saves,
-            &source.file_name().unwrap_or_default().to_string_lossy(),
-        );
+        copy_tree(&source, stage, progress)?;
+        return Ok(source
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned());
     }
     let mut archive = ZipArchive::new(File::open(&source).map_err(io)?).map_err(io)?;
     let mut roots = std::collections::HashSet::new();
@@ -530,7 +528,7 @@ pub fn import_world(source: &Path, saves: &Path, progress: &mut Progress<'_>) ->
         if relative.as_os_str().is_empty() || relative == Path::new("session.lock") {
             continue;
         }
-        let dest = stage.path().join(relative);
+        let dest = stage.join(relative);
         if file.is_dir() {
             fs::create_dir_all(dest).map_err(io)?;
         } else {
@@ -543,12 +541,12 @@ pub fn import_world(source: &Path, saves: &Path, progress: &mut Progress<'_>) ->
             transfer(&mut file, &mut output, progress)?;
         }
     }
-    let name = root
+    Ok(root
         .file_name()
         .or_else(|| source.file_stem())
         .unwrap_or_default()
-        .to_string_lossy();
-    publish(stage.path(), saves, &name)
+        .to_string_lossy()
+        .into_owned())
 }
 
 #[cfg(test)]

@@ -130,6 +130,9 @@
 			aria-label={t("containerContent.search")}
 		/>
 	</div>
+	{#if kind === "world"}
+		<p class="hint">{t("containerContent.worldCopyNotice")}</p>
+	{/if}
 	{#if loading}
 		<p class="hint" role="status">{t("common.loading")}</p>
 	{:else if filtered.length === 0}

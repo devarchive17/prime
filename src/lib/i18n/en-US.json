@@ -186,6 +186,9 @@
 		"resetIcon": "Reset icon",
 		"resettingIcon": "Resetting icon…",
 		"renameHint": "Changes the name displayed in Minecraft. The folder keeps its name.",
+		"deleteManagedConfirm": "Remove “{name}” from this container? The local copy is deleted; the global base is kept and you can add it again.",
+		"managedHint": "Independent copy of the global world. Enable or disable it from the container panel.",
+		"importedToStore": "World published to the global store. Add it to a container from “Add content”.",
 		"deleteConfirm": "Delete “{name}” (folder: {folder}) and all its files? This cannot be undone.",
 		"unknown": "Unknown",
 		"survival": "Survival",
@@ -249,7 +252,8 @@
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",
-			"shaderpack": "Shader packs"
+			"shaderpack": "Shader packs",
+			"world": "Worlds"
 		},
 		"originStore": "Store",
 		"originInstance": "From {name}",
@@ -265,6 +269,7 @@
 			"title": "Content warnings"
 		},
 		"dialogError": "Could not open the content dialog.",
+		"worldCopyNotice": "Worlds are copied into the container and become independent: what you play in this container does not affect the global world or other containers.",
 		"downloadedToStore": "Downloaded to the global store",
 		"addToContainer": "Add to a container",
 		"putInContainer": "Put into a container",
@@ -289,6 +294,7 @@
 		"empty": "No containers yet",
 		"noResults": "No search results",
 		"worlds": "Worlds",
+		"manageWorlds": "Manage worlds",
 		"minecraft": "Minecraft",
 		"modify": "Modify",
 		"play": "Play",
@@ -1601,6 +1607,11 @@
 		"installedTag": "Installed",
 		"stableTooltip": "Recommended stable version",
 		"downloadBtn": "Download",
+		"repairBtn": "Repair",
+		"repairing": "Repairing...",
+		"deleteBtn": "Delete",
+		"deleting": "Deleting...",
+		"deleteConfirmBtn": "Confirm",
 		"refreshBtn": "Refresh cache",
 		"showAll": "Show all versions",
 		"browseAll": "Browse all MC versions",

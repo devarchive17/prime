@@ -32,7 +32,15 @@ pub async fn get_instance_worlds(instance_id: String) -> Result<Vec<worlds::Worl
         .await
         .ok_or("Instancia no encontrada")?;
     let guard = handle.try_lock_files()?;
-    let dir = handle.get_instance_dir().await;
+    let dir = handle.get_game_dir().await;
+    let managed: Vec<String> = handle
+        .get_content_manifest()
+        .await
+        .entries
+        .iter()
+        .filter(|e| e.kind == crate::services::container::ContentKind::World)
+        .map(|e| e.file_name.clone())
+        .collect();
     let slot = worlds::IO_SLOTS
         .clone()
         .acquire_owned()
@@ -41,7 +49,11 @@ pub async fn get_instance_worlds(instance_id: String) -> Result<Vec<worlds::Worl
     tokio::task::spawn_blocking(move || {
         let _guard = guard;
         let _slot = slot;
-        worlds::list_worlds(&worlds::saves_dir(&dir, false)?)
+        let mut list = worlds::list_worlds(&worlds::saves_dir(&dir, false)?)?;
+        for world in &mut list {
+            world.managed = managed.contains(&world.folder);
+        }
+        Ok(list)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -62,7 +74,7 @@ pub async fn instance_world_action(
     if !matches!(action, WorldAction::Open { .. }) && handle.is_busy() {
         return Err("Cierra Minecraft antes de administrar sus mundos".into());
     }
-    let dir = handle.get_instance_dir().await;
+    let dir = handle.get_game_dir().await;
     let slot = worlds::IO_SLOTS
         .clone()
         .acquire_owned()
@@ -113,7 +125,16 @@ pub async fn instance_world_action(
                 worlds::reset_world_icon(&worlds::world_dir(&saves, &folder)?)?;
             }
             WorldAction::Import { path } => {
-                result.folder = Some(worlds::import_world(&path, &saves, &mut progress)?)
+                // Importar publica la base en el almacén global; no cae en
+                // `saves/` de este contenedor. Se agrega desde «Agregar contenido».
+                let stage = tempfile::tempdir().map_err(|e| e.to_string())?;
+                let suggested = worlds::stage_world(&path, stage.path(), &mut progress)?;
+                crate::services::container::publish_world(
+                    &crate::services::container::content_root(),
+                    stage.path(),
+                    &suggested,
+                )?;
+                result.folder = Some(suggested);
             }
             WorldAction::Export { folder, path } => {
                 worlds::export_zip(&worlds::world_dir(&saves, &folder)?, &path, &mut progress)?

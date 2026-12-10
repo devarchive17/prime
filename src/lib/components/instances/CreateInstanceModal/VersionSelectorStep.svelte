@@ -17,6 +17,10 @@
 		createCatalogCache,
 		type GroupedLoaderVersions,
 	} from "#lib/components/layout/VersionDownloader/versionCatalog.js";
+	import {
+		isLoaderVersionInstalled,
+		isMcVersionInstalled,
+	} from "#lib/utils/versionUtils.js";
 	import { getSelectionCatalog } from "./availableVersions";
 
 	let {
@@ -228,7 +232,18 @@
 	);
 
 	const mcVersionOptions = $derived(
-		availableMcVersions.map((v) => ({ value: v, label: v })),
+		availableMcVersions.map((v) => ({
+			value: v,
+			label: v,
+			badge: isMcVersionInstalled(
+				versionsState.rawVersions ?? [],
+				versionsState.loaderVersions,
+				selectedLoader,
+				v,
+			)
+				? t("versionDownloader.installedTag")
+				: undefined,
+		})),
 	);
 
 	const mcPlaceholder = $derived(
@@ -257,7 +272,18 @@
 	});
 
 	const loaderVersionOptions = $derived(
-		availableLoaderVersions.map((v) => ({ value: v, label: v })),
+		availableLoaderVersions.map((v) => ({
+			value: v,
+			label: v,
+			badge: isLoaderVersionInstalled(
+				versionsState.loaderVersions,
+				selectedLoader,
+				selectedMcVersion,
+				v,
+			)
+				? t("versionDownloader.installedTag")
+				: undefined,
+		})),
 	);
 
 	$effect(() => {

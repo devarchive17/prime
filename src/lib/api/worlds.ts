@@ -10,6 +10,7 @@ export interface WorldDto {
 	icon: string | null;
 	iconRevision: string | null;
 	metadataError: boolean;
+	managed: boolean;
 }
 
 export interface WorldProgress {

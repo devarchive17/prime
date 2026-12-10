@@ -10,6 +10,7 @@ export const CONTENT_KINDS: ContentKind[] = [
 	"mod",
 	"resourcepack",
 	"shaderpack",
+	"world",
 ];
 
 export function sortEntries(

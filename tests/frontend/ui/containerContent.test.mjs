@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+	CONTENT_KINDS,
 	filterAvailable,
 	filterEntries,
 	isAlreadyAdded,
@@ -163,4 +164,27 @@ test("dialog data flow handles store, legacy and local entries", () => {
 			!isAlreadyAdded(i, manifestEntries),
 	);
 	expect(adoptable.map((i) => i.fileName)).toEqual(["suelto.jar"]);
+});
+
+test("worlds are a content kind, last after shaderpacks", () => {
+	expect(CONTENT_KINDS).toEqual(["mod", "resourcepack", "shaderpack", "world"]);
+	const worldEntries = [
+		entry("Mi mundo", "world", 5, "a".repeat(40)),
+		entry("Otro mundo", "world", 9, "b".repeat(40)),
+	];
+	expect(
+		filterEntries(worldEntries, "world", "", "az").map((e) => e.fileName),
+	).toEqual(["Mi mundo", "Otro mundo"]);
+	expect(
+		filterEntries(worldEntries, "world", "otro", "az").map((e) => e.fileName),
+	).toEqual(["Otro mundo"]);
+	const storeWorld = {
+		...entry("Mi mundo", "world", 0, "a".repeat(40)),
+		origin: "store",
+		path: "/store/world/aaa",
+	};
+	expect(isAlreadyAdded(storeWorld, worldEntries)).toBe(true);
+	expect(
+		filterAvailable([storeWorld], "world", "").map((i) => i.fileName),
+	).toEqual(["Mi mundo"]);
 });

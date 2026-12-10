@@ -25,6 +25,8 @@ pub enum ContentKind {
     ResourcePack,
     #[serde(rename = "shaderpack")]
     ShaderPack,
+    #[serde(rename = "world")]
+    World,
     /// Tipo escrito por una versión futura: se conserva, pero no se despliega.
     #[serde(other)]
     Unknown,
@@ -37,6 +39,7 @@ impl ContentKind {
             Self::Mod => Some("mods"),
             Self::ResourcePack => Some("resourcepacks"),
             Self::ShaderPack => Some("shaderpacks"),
+            Self::World => Some("saves"),
             Self::Unknown => None,
         }
     }
