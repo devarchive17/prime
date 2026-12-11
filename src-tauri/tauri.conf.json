@@ -4,7 +4,7 @@
 	"version": "38.0.4",
 	"identifier": "com.cubiclauncher.launcher",
 	"build": {
-		"beforeDevCommand": "bun run dev --force",
+		"beforeDevCommand": "bun run dev",
 		"devUrl": "http://localhost:1420",
 		"beforeBuildCommand": "bun run build",
 		"frontendDist": "../build"
