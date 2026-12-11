@@ -384,6 +384,8 @@
 			"title": "Fondo de pantalla",
 			"theme": "Del tema",
 			"custom": "Personalizado",
+			"paletteTheme": "Aplicar paleta de colores del fondo al launcher",
+			"paletteThemeHint": "Adapta los colores del tema a la imagen",
 			"opacity": "Opacidad",
 			"remove": "Borrar fondo actual",
 			"deleteConfirmTitle": "¿Borrar el fondo actual?",

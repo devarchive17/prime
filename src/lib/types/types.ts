@@ -114,6 +114,8 @@ export interface Settings {
 	custom_wallpaper: string;
 	/** Opacidad del fondo propio en porcentaje (0-100). Solo aplica en "custom". */
 	wallpaper_opacity: number;
+	/** Deriva los colores del tema desde la paleta del fondo propio. */
+	wallpaper_palette_theme: boolean;
 	reduce_skin3d_quality: boolean;
 	/** Proveedor de descargas: "official" (Mojang) o "bmclapi" (espejo China). */
 	download_provider: string;

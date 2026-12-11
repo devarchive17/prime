@@ -41,6 +41,10 @@
 		applyCustomWallpaper,
 		wallpaperOverride,
 	} from "#lib/api/wallpaper.js";
+	import {
+		applyWallpaperPalette,
+		paletteWallpaperPath,
+	} from "#lib/api/wallpaperTheme.js";
 	import { showSuccess, showError } from "#lib/state/state.svelte.js";
 	import { addContainerContent } from "#lib/api/containerContent.js";
 	import { animDuration } from "#lib/utils/animations.js";
@@ -86,6 +90,7 @@
 	let showPapiInstances = $state(true);
 	let showCleanHome = $state(false);
 	let createBaseline = $state<string[] | null>(null);
+	let wallpaperPaletteKey = "";
 
 	function openCreateInstance() {
 		createBaseline = launcherStore.loadedInstances.map((i) => i.uuid);
@@ -387,13 +392,17 @@
 
 	$effect(() => {
 		const settings = launcherStore.settings;
-		applyCustomWallpaper(
-			wallpaperOverride(
-				settings.wallpaper_mode,
-				settings.custom_wallpaper,
-			),
-			settings.wallpaper_opacity,
+		const path = wallpaperOverride(
+			settings.wallpaper_mode,
+			settings.custom_wallpaper,
 		);
+		applyCustomWallpaper(path, settings.wallpaper_opacity);
+
+		const palettePath = paletteWallpaperPath(settings);
+		const key = `${settings.theme}|${palettePath ?? ""}`;
+		if (key === wallpaperPaletteKey) return;
+		wallpaperPaletteKey = key;
+		void applyWallpaperPalette(settings.theme, palettePath);
 	});
 
 	$effect(() => {

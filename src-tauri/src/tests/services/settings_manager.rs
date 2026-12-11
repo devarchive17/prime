@@ -1,6 +1,13 @@
 use super::*;
 
 #[test]
+fn wallpaper_palette_theme_defaults_to_enabled() {
+    let legacy: SettingsManager = serde_json::from_str("{}").unwrap();
+    assert!(legacy.wallpaper_palette_theme);
+    assert!(SettingsManager::default().wallpaper_palette_theme);
+}
+
+#[test]
 fn obsolete_content_download_destination_is_ignored_on_load() {
     let settings: SettingsManager =
         serde_json::from_str(r#"{"content_download_destination":"local"}"#).unwrap();

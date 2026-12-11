@@ -190,6 +190,9 @@ pub struct SettingsManager {
     /// Opacidad del fondo propio en porcentaje (0-100). Solo aplica en "custom".
     #[serde(default = "default_wallpaper_opacity")]
     pub wallpaper_opacity: u16,
+    /// Deriva los colores del tema desde la paleta del fondo propio.
+    #[serde(default = "default_true")]
+    pub wallpaper_palette_theme: bool,
     #[serde(default)]
     pub reduce_skin3d_quality: bool,
     /// Directorio personalizado para las instancias. Vacío = ubicación por defecto.
@@ -305,6 +308,7 @@ impl Default for SettingsManager {
             wallpaper_mode: default_wallpaper_mode(),
             custom_wallpaper: PathBuf::new(),
             wallpaper_opacity: default_wallpaper_opacity(),
+            wallpaper_palette_theme: default_true(),
             reduce_skin3d_quality: false,
             custom_instances_dir: PathBuf::new(),
             custom_shared_dir: PathBuf::new(),

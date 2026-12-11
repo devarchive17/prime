@@ -65,6 +65,7 @@ import {
 	launchInstance,
 } from "./cubicApi";
 import { applyTheme } from "./themeManager";
+import { applyWallpaperPalette, paletteWallpaperPath } from "./wallpaperTheme";
 import { createSaveQueue } from "#lib/utils/saveQueue.js";
 import { createDebounce } from "#lib/utils/debounce.js";
 import {
@@ -196,7 +197,15 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 				break;
 			case "ThemeChanged":
 				if (payload.data.id === launcherStore.settings.theme) {
-					applyTheme(payload.data.id, { force: true });
+					const palettePath = paletteWallpaperPath(
+						launcherStore.settings,
+					);
+					void applyTheme(payload.data.id, {
+						force: true,
+						cacheOnly: Boolean(palettePath),
+					}).then(() =>
+						applyWallpaperPalette(payload.data.id, palettePath),
+					);
 				}
 				break;
 			case "ModsEnriched":

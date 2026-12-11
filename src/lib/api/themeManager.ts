@@ -103,7 +103,7 @@ let pendingTheme: {
 const MAX_CACHED_THEMES = 3;
 const themeCache = new Map<string, ThemeResponse>();
 
-function getCachedTheme(themeId: string): ThemeResponse | undefined {
+export function getCachedTheme(themeId: string): ThemeResponse | undefined {
 	const hit = themeCache.get(themeId);
 	if (hit) {
 		// Move to most-recently-used position.
@@ -261,6 +261,11 @@ function setThemeStyle(css: string) {
 	el.textContent = css;
 }
 
+/** Reaplica solo las variables CSS; fuentes, iconos y fondo siguen vigentes. */
+export function applyThemeVariables(theme: ThemeResponse): void {
+	setThemeStyle(buildThemeCSS(theme));
+}
+
 function removeThemeStyle() {
 	const el = document.getElementById(THEME_VARS_ID);
 	if (el) el.remove();
@@ -319,7 +324,7 @@ export function getThemeIcon(name: string): string | null {
 
 export function applyTheme(
 	themeId: string,
-	opts?: { force?: boolean },
+	opts?: { force?: boolean; cacheOnly?: boolean },
 ): Promise<void> {
 	if (!opts?.force && pendingTheme?.id === themeId) {
 		return pendingTheme.promise;
@@ -369,6 +374,10 @@ export function applyTheme(
 		// Cache successful reads so auxiliary windows (logs, auth, etc.) avoid
 		// redundant Rust round-trips.
 		setCachedTheme(themeId, theme);
+
+		// El watcher solo necesita refrescar la caché: inyectar el base pisaría
+		// el overlay derivado y produciría un parpadeo.
+		if (opts?.cacheOnly) return;
 
 		const css = buildThemeCSS(theme);
 		// A file can change without changing its path, including while inactive.

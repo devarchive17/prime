@@ -384,6 +384,8 @@
 			"title": "Wallpaper",
 			"theme": "Theme",
 			"custom": "Custom",
+			"paletteTheme": "Apply the wallpaper color palette to the launcher",
+			"paletteThemeHint": "Adapts the theme colors to the image",
 			"opacity": "Opacity",
 			"remove": "Delete current wallpaper",
 			"deleteConfirmTitle": "Delete the current wallpaper?",

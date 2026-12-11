@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ask, open } from "@tauri-apps/plugin-dialog";
+	import { open } from "@tauri-apps/plugin-dialog";
 	import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 	import {
 		launcherStore,
@@ -12,12 +12,14 @@
 		clampWallpaperOpacity,
 		wallpaperOverride,
 	} from "#lib/api/wallpaper.js";
+	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import SegmentedControl from "./SegmentedControl.svelte";
 	import "./controls.css";
 
 	let { onsave }: { onsave: () => Promise<void> } = $props();
 	let uploading = $state(false);
 	let deleting = $state(false);
+	let confirmDeleteOpen = $state(false);
 
 	const mode = $derived(
 		launcherStore.settings.wallpaper_mode === "custom" ? "custom" : "theme",
@@ -48,6 +50,13 @@
 			showError(t("settings.wallpaper.errorTitle"), String(error));
 		}
 	}
+
+	async function togglePaletteTheme(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		launcherStore.settings.wallpaper_palette_theme = input.checked;
+		await onsave();
+	}
+
 	const modes = $derived([
 		{ value: "theme", label: t("settings.wallpaper.theme") },
 		{ value: "custom", label: t("settings.wallpaper.custom") },
@@ -129,23 +138,18 @@
 		}
 	}
 
+	function requestDeleteWallpaper() {
+		if (!customPath || uploading || deleting) return;
+		confirmDeleteOpen = true;
+	}
+
 	async function deleteWallpaper() {
+		confirmDeleteOpen = false;
 		if (!customPath || uploading || deleting) return;
 		deleting = true;
 		const previousPath = customPath;
 		const previousMode = mode;
 		try {
-			const confirmed = await ask(
-				t("settings.wallpaper.deleteConfirmDesc"),
-				{
-					title: t("settings.wallpaper.deleteConfirmTitle"),
-					kind: "warning",
-					okLabel: t("settings.wallpaper.remove"),
-					cancelLabel: t("common.cancel"),
-				},
-			);
-			if (!confirmed) return;
-
 			launcherStore.settings.custom_wallpaper = "";
 			launcherStore.settings.wallpaper_mode = "theme";
 			applyCustomWallpaper(null);
@@ -228,15 +232,51 @@
 					type="button"
 					class="detect-btn upload-btn delete-btn"
 					disabled={uploading || deleting}
-					onclick={deleteWallpaper}
+					onclick={requestDeleteWallpaper}
 				>
 					{t("settings.wallpaper.remove")}
 				</button>
+				<div class="palette-switch">
+					<input
+						id="wallpaper-palette-theme"
+						type="checkbox"
+						role="switch"
+						checked={launcherStore.settings.wallpaper_palette_theme}
+						aria-describedby="wallpaper-palette-theme-hint"
+						onchange={togglePaletteTheme}
+					/>
+					<label for="wallpaper-palette-theme">
+						{t("settings.wallpaper.paletteTheme")}
+					</label>
+				</div>
+				<p id="wallpaper-palette-theme-hint" class="qm-ram-hint">
+					{t("settings.wallpaper.paletteThemeHint")}
+				</p>
 			{/if}
 		</div>
 	{/if}
 	<p class="qm-ram-hint">{t("settings.wallpaper.hint")}</p>
 </div>
+
+<ModalBase
+	bind:open={confirmDeleteOpen}
+	title={t("settings.wallpaper.deleteConfirmTitle")}
+>
+	<p class="confirmation-message">
+		{t("settings.wallpaper.deleteConfirmDesc")}
+	</p>
+	{#snippet footer()}
+		<button
+			type="button"
+			class="btn-secondary"
+			onclick={() => (confirmDeleteOpen = false)}
+			>{t("common.cancel")}</button
+		>
+		<button type="button" class="btn-primary" onclick={deleteWallpaper}
+			>{t("settings.wallpaper.remove")}</button
+		>
+	{/snippet}
+</ModalBase>
 
 <style>
 	.wallpaper-settings {
@@ -261,6 +301,65 @@
 	.delete-btn:hover:not(:disabled) {
 		border-color: var(--color-error);
 		color: var(--color-error);
+	}
+	.palette-switch {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		cursor: pointer;
+		user-select: none;
+	}
+	.palette-switch label {
+		font-size: 0.85rem;
+		color: var(--text-secondary);
+		cursor: pointer;
+		transition: color 0.2s;
+	}
+	.palette-switch:hover label {
+		color: var(--text-primary);
+	}
+	.palette-switch input[type="checkbox"] {
+		appearance: none;
+		-webkit-appearance: none;
+		position: relative;
+		flex-shrink: 0;
+		box-sizing: border-box;
+		width: 38px;
+		height: 22px;
+		margin: 0;
+		border-radius: 999px;
+		background: var(--bg-input);
+		border: 1px solid var(--border-color);
+		box-shadow: var(--shadow-inset);
+		cursor: pointer;
+		transition:
+			background 0.2s,
+			border-color 0.2s;
+	}
+	.palette-switch input[type="checkbox"]::after {
+		content: "";
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--text-muted);
+		transition:
+			transform 0.2s,
+			background 0.2s;
+	}
+	.palette-switch input[type="checkbox"]:checked {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.palette-switch input[type="checkbox"]:checked::after {
+		transform: translateX(16px);
+		background: var(--accent-text);
+	}
+	.palette-switch input[type="checkbox"]:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
 	}
 	.range-field {
 		display: flex;

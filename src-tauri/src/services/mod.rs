@@ -38,6 +38,7 @@ pub mod shortcut;
 pub mod skin_closet_manager;
 pub(crate) mod storage_migration;
 pub(crate) mod version_installation;
+pub(crate) mod wallpaper_theme;
 pub mod world_manager;
 
 pub use addon_manager::*;
