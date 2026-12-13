@@ -12,10 +12,12 @@
 		selected = null,
 		onselect,
 		ondownloadversions,
+		oncreatecontainer,
 	}: {
 		selected?: InstanceDto | null;
 		onselect?: (instance: InstanceDto) => void;
 		ondownloadversions?: () => void;
+		oncreatecontainer?: () => void;
 	} = $props();
 
 	let open = $state(false);
@@ -125,6 +127,18 @@
 						title={t("versionDownloader.title")}
 					>
 						<Icon name="ui:download" size={16} />
+					</button>
+					<button
+						type="button"
+						class="quick-download"
+						onclick={() => {
+							open = false;
+							oncreatecontainer?.();
+						}}
+						aria-label={t("sidebar.createInstance")}
+						title={t("sidebar.createInstance")}
+					>
+						<Icon name="nav:create" size={16} />
 					</button>
 				</div>
 				{#if instances.length === 0}

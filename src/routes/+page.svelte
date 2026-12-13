@@ -824,6 +824,7 @@
 						onselect={(inst) => (selectedInstance = inst)}
 						ondownloadversions={() =>
 							(versionDownloaderOpen = true)}
+						oncreatecontainer={openCreateInstance}
 					/>
 				{/if}
 			{:else if selectedInstance}
