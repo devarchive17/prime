@@ -19,6 +19,7 @@
 		downloadProgress = 0,
 		activeSection = $bindable("detalles"),
 		onPlay = () => {},
+		onback = undefined,
 		modpack = undefined,
 	}: {
 		instance: InstanceDto;
@@ -27,6 +28,7 @@
 		downloadProgress?: number;
 		activeSection: string;
 		onPlay: () => void;
+		onback?: () => void;
 		modpack?: Snippet;
 	} = $props();
 
@@ -311,8 +313,10 @@
 			<button
 				type="button"
 				class="back-btn"
-				aria-label={t("instanceView.tabs.details")}
-				onclick={() => (activeSection = "detalles")}
+				aria-label={t("papiInstances.back")}
+				title={t("papiInstances.back")}
+				onclick={() =>
+					onback ? onback() : (activeSection = "detalles")}
 			>
 				<Icon name="ui:chevron-left" size={18} />
 			</button>

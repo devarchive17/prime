@@ -29,12 +29,14 @@
 	let {
 		instance,
 		withWorlds = false,
+		refreshToken = 0,
 		onchanged,
 		onviewinstalled,
 		onmanageworlds,
 	}: {
 		instance: InstanceDto;
 		withWorlds?: boolean;
+		refreshToken?: number;
 		onchanged?: () => void;
 		onviewinstalled?: (kind: ContentKind) => void;
 		onmanageworlds?: () => void;
@@ -122,6 +124,7 @@
 	$effect(() => {
 		const isRunning = running;
 		void instance.uuid;
+		void refreshToken;
 		untrack(() => {
 			if (!isRunning) void load();
 		});

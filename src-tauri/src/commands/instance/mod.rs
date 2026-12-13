@@ -16,6 +16,7 @@ pub mod options;
 pub mod screens;
 pub mod servers;
 pub mod shortcut;
+pub mod transfer;
 pub mod worlds;
 
 pub use cards::*;

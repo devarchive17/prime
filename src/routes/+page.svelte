@@ -218,6 +218,12 @@
 		downloadPickValue = "";
 	}
 
+	function backToContainers() {
+		clearDownloadContent();
+		showPapiInstances = true;
+		showCleanHome = false;
+	}
+
 	const tutorialPanel = lazyComponent(
 		() => import("#lib/components/layout/welcome/welcome.svelte"),
 		() => showTutorial,
@@ -824,11 +830,7 @@
 				<button
 					type="button"
 					class="back-btn"
-					onclick={() => {
-						clearDownloadContent();
-						showPapiInstances = true;
-						showCleanHome = false;
-					}}
+					onclick={backToContainers}
 				>
 					← {t("papiInstances.back")}
 				</button>
@@ -840,6 +842,7 @@
 							? selectedInstance.name
 							: null}
 						oncreatecontainer={openCreateInstance}
+						onback={backToContainers}
 						initialMarketSource={marketInitialSource}
 					/>
 				{/key}

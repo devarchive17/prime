@@ -192,9 +192,6 @@
 					onRepair={handleRepair}
 					{repairing}
 				/>
-				{#key instance.uuid}
-					<MinecraftJarSection {instance} />
-				{/key}
 			</CollapsibleSection>
 			<CollapsibleSection
 				title={t("settings.advanced")}
@@ -221,6 +218,9 @@
 					<OptionsSection {instance} {oncreateprofile} />
 				{/key}
 			</CollapsibleSection>
+			{#key instance.uuid}
+				<MinecraftJarSection {instance} />
+			{/key}
 		</div>
 	</div>
 

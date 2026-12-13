@@ -91,8 +91,12 @@
 	aria-label="Minecraft.jar"
 	aria-busy={loading || working}
 >
-	<h3>Minecraft.jar</h3>
+	<h3>
+		{t("minecraftJar.title")}
+		<span class="badge">{t("minecraftJar.advanced")}</span>
+	</h3>
 	<p class="hint">{t("minecraftJar.description")}</p>
+	<p class="hint">{t("minecraftJar.compatibility")}</p>
 	{#if running}<p class="hint">{t("minecraftJar.running")}</p>{/if}
 	{#if loading}<p role="status">{t("minecraftJar.loading")}</p>{/if}
 	{#if error}
@@ -144,6 +148,7 @@
 	{#if config}
 		{#if config.mods.length}
 			<h4 class="mods-title">Mods ({config.mods.length})</h4>
+			<p class="hint">{t("minecraftJar.orderHint")}</p>
 			<ol class="mods">
 				{#each config.mods as mod, index (mod.file)}
 					<li class="mod-row">
@@ -244,9 +249,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		border-top: 1px solid var(--border-color);
-		padding-top: 16px;
-		margin-top: 16px;
+		padding: 16px 10px;
 	}
 	h3,
 	p {
@@ -315,6 +318,10 @@
 		background: var(--surface-selected);
 		border: 1px solid var(--border-color);
 		font-size: 0.75rem;
+	}
+	.jar-section h3 .badge {
+		margin-left: 6px;
+		vertical-align: middle;
 	}
 
 	.restore-btn {

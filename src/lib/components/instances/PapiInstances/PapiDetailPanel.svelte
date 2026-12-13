@@ -23,6 +23,8 @@
 	import DeleteInstanceModal from "#lib/components/layout/Sidebar/DeleteInstanceModal.svelte";
 	import ContentTab from "#lib/components/instances/InstanceView/ContentTab.svelte";
 	import ChangeVersionDialog from "./ChangeVersionDialog.svelte";
+	import ContainerTransferDialog from "./ContainerTransferDialog.svelte";
+	import MrpackExportModal from "#lib/components/layout/Sidebar/MrpackExportModal.svelte";
 	import {
 		formatDate,
 		minecraftVersion,
@@ -53,6 +55,10 @@
 	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 	let deleteOpen = $state(false);
 	let changeVersionOpen = $state(false);
+	let transferOpen = $state(false);
+	let transferMode = $state<"import" | "export">("import");
+	let mrpackOpen = $state(false);
+	let contentRefresh = $state(0);
 	let draftName = $state(untrack(() => instance.name));
 	let draftDescription = $state(untrack(() => card?.description ?? ""));
 	let syncedFor = "";
@@ -226,6 +232,7 @@
 	<ContentTab
 		{instance}
 		withWorlds
+		refreshToken={contentRefresh}
 		onchanged={onrefresh}
 		onmanageworlds={() =>
 			onopenfull(instance, { section: "worlds", source: "local" })}
@@ -235,6 +242,39 @@
 				source: "local",
 			})}
 	/>
+
+	<section class="panel-block">
+		<h3>
+			<Icon name="ui:download" size={16} />
+			{t("containerTransfer.title")}
+		</h3>
+		<div class="transfer-actions">
+			<button
+				type="button"
+				class="btn-secondary"
+				disabled={running}
+				onclick={() => {
+					transferMode = "import";
+					transferOpen = true;
+				}}
+			>
+				<Icon name="ui:download" size={14} />
+				{t("containerTransfer.importBtn")}
+			</button>
+			<button
+				type="button"
+				class="btn-secondary"
+				disabled={running}
+				onclick={() => {
+					transferMode = "export";
+					transferOpen = true;
+				}}
+			>
+				<Icon name="ui:upload" size={14} />
+				{t("containerTransfer.exportBtn")}
+			</button>
+		</div>
+	</section>
 
 	<section class="panel-block general">
 		<h3>{t("papiInstances.generalDetails")}</h3>
@@ -384,6 +424,19 @@
 	{instance}
 	onchanged={onrefresh}
 />
+
+<ContainerTransferDialog
+	bind:open={transferOpen}
+	bind:mode={transferMode}
+	{instance}
+	onchanged={() => {
+		contentRefresh++;
+		onrefresh();
+	}}
+	onexportmrpack={() => (mrpackOpen = true)}
+/>
+
+<MrpackExportModal bind:open={mrpackOpen} id={instance.uuid} />
 
 <DeleteInstanceModal
 	bind:open={deleteOpen}
@@ -574,6 +627,18 @@
 	}
 	.playtime :global(.icon-svg) {
 		flex-shrink: 0;
+	}
+	.transfer-actions {
+		display: flex;
+		gap: 8px;
+	}
+	.transfer-actions button {
+		flex: 1;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		white-space: nowrap;
 	}
 	.section-link {
 		display: inline-flex;

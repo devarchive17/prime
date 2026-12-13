@@ -59,7 +59,8 @@ pub async fn prepare_export(handle: &InstanceHandle) -> Result<ExportInput> {
     let version = handle.get_version().await;
     let dependencies = dependencies(&GameVersion::from_version_id(&version))?;
     Ok(ExportInput {
-        root: handle.get_instance_dir().await,
+        // El contenido jugable vive en el gameDir, que puede ser externo.
+        root: handle.get_game_dir().await,
         name: handle.get_name().await.to_string(),
         dependencies,
         icon: handle

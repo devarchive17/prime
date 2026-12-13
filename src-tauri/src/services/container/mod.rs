@@ -1,6 +1,7 @@
 mod manager;
 mod model;
 mod store;
+pub mod transfer;
 
 pub use manager::{ContainerManager, ContainerSummary, sync_options_txt};
 pub use model::{ContainerContentEntry, ContainerManifest, ContentKind, validate_game_dir};

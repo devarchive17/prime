@@ -25,12 +25,14 @@
 		initialSection = "detalles",
 		compatibleWithName = null,
 		oncreatecontainer,
+		onback = undefined,
 		initialMarketSource = null,
 	}: {
 		selectedInstance: InstanceDto;
 		initialSection?: string;
 		compatibleWithName?: string | null;
 		oncreatecontainer?: () => void;
+		onback?: () => void;
 		initialMarketSource?: string | null;
 	} = $props();
 	// The store entry is the live copy; the prop can be a snapshot taken before
@@ -174,6 +176,7 @@
 		{downloadProgress}
 		bind:activeSection
 		onPlay={handlePlay}
+		{onback}
 	>
 		{#snippet modpack()}
 			{#key instance.uuid}
