@@ -377,15 +377,6 @@
 			<ChevronRightIcon size={14} />
 		</button>
 	</section>
-
-	<button
-		type="button"
-		class="btn-secondary simple-ui-btn"
-		onclick={() => onopenfull(instance)}
-	>
-		<Icon name="nav:settings" size={14} />
-		{t("papiInstances.openInstance")}
-	</button>
 </aside>
 
 <ChangeVersionDialog
@@ -593,13 +584,6 @@
 	.section-link-label {
 		flex: 1;
 		text-align: left;
-	}
-	.simple-ui-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		width: 100%;
 	}
 	button:focus-visible,
 	input:focus-visible,

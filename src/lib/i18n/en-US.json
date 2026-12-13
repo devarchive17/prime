@@ -301,7 +301,6 @@
 		"stop": "Stop",
 		"openFolder": "Open folder",
 		"delete": "Delete",
-		"openInstance": "Simple UI",
 		"advancedOptions": "Advanced options",
 		"changeVersionTitle": "Change version",
 		"changeVersionEmpty": "No versions installed. Download one from “Download Versions”.",
