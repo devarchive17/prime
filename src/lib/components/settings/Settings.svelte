@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy } from "svelte";
+	import { onMount, onDestroy, tick, untrack } from "svelte";
 	import { invoke } from "@tauri-apps/api/core";
 	import {
 		launcherStore,
@@ -42,9 +42,11 @@
 
 	interface Props {
 		onclose?: () => void;
+		createProfileNonce?: number;
+		onreturntocontainer?: (instanceId: string) => void;
 	}
 
-	let { onclose }: Props = $props();
+	let { onclose, createProfileNonce, onreturntocontainer }: Props = $props();
 
 	let saving = $state(false);
 	let savingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -53,10 +55,24 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		launcherStore.pendingOptionsProfileReturn = null;
 		clearTimeout(savingTimer);
 		void flushSettingsSaves();
 	});
 	let currentTab = $state("launcher");
+
+	let lastCreateProfileNonce = 0;
+	$effect(() => {
+		const nonce = createProfileNonce;
+		if (!nonce || nonce === lastCreateProfileNonce) return;
+		lastCreateProfileNonce = nonce;
+		untrack(() => (currentTab = "minecraft"));
+		void tick().then(() => {
+			document
+				.querySelector("[data-options-profiles-section]")
+				?.scrollIntoView({ block: "start" });
+		});
+	});
 
 	const JRE_VERSIONS = [8, 17, 21, 25];
 	/** Proveedores conocidos; se usan mientras no llega la lista del backend. */
@@ -636,13 +652,19 @@
 					</div>
 				</CollapsibleSection>
 
-				<CollapsibleSection
-					title={t("optionsProfiles.title")}
-					iconName="instance:check-square"
-					storageKey="section_options_profiles"
-				>
-					<OptionsProfilesSection />
-				</CollapsibleSection>
+				<div data-options-profiles-section>
+					<CollapsibleSection
+						title={t("optionsProfiles.title")}
+						iconName="instance:check-square"
+						storageKey="section_options_profiles"
+						openNonce={createProfileNonce}
+					>
+						<OptionsProfilesSection
+							autoCreateNonce={createProfileNonce}
+							{onreturntocontainer}
+						/>
+					</CollapsibleSection>
+				</div>
 			</div>
 		{/if}
 

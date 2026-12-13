@@ -18,6 +18,7 @@
 	import InstanceIcon from "#lib/components/instances/InstanceIcon.svelte";
 	import DeleteInstanceModal from "#lib/components/layout/Sidebar/DeleteInstanceModal.svelte";
 	import ContentTab from "#lib/components/instances/InstanceView/ContentTab.svelte";
+	import ChangeVersionDialog from "./ChangeVersionDialog.svelte";
 	import {
 		formatDate,
 		minecraftVersion,
@@ -46,6 +47,7 @@
 	let closing = $state(false);
 	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 	let deleteOpen = $state(false);
+	let changeVersionOpen = $state(false);
 	let draftName = $state(untrack(() => instance.name));
 	let draftDescription = $state(untrack(() => card?.description ?? ""));
 	let syncedFor = "";
@@ -168,11 +170,11 @@
 		</button>
 		<button
 			type="button"
-			class="btn-secondary"
-			onclick={() => onopenfull(instance)}
+			class="btn-secondary advance-btn"
+			onclick={() => onedit(instance)}
 		>
-			<Icon name="nav:settings" size={14} />
-			{t("papiInstances.openInstance")}
+			<Icon name="nav:sliders" size={14} />
+			{t("papiInstances.advancedOptions")}
 		</button>
 	</div>
 
@@ -185,7 +187,8 @@
 			<button
 				type="button"
 				class="btn-secondary"
-				onclick={() => onedit(instance)}
+				disabled={running}
+				onclick={() => (changeVersionOpen = true)}
 			>
 				{t("papiInstances.modify")}
 			</button>
@@ -244,7 +247,22 @@
 			</span>
 		</label>
 	</section>
+
+	<button
+		type="button"
+		class="btn-secondary simple-ui-btn"
+		onclick={() => onopenfull(instance)}
+	>
+		<Icon name="nav:settings" size={14} />
+		{t("papiInstances.openInstance")}
+	</button>
 </aside>
+
+<ChangeVersionDialog
+	bind:open={changeVersionOpen}
+	{instance}
+	onchanged={onrefresh}
+/>
 
 <DeleteInstanceModal
 	bind:open={deleteOpen}
@@ -317,6 +335,14 @@
 		flex-wrap: wrap;
 		gap: 8px;
 	}
+	.panel-actions button {
+		flex-grow: 1;
+		justify-content: center;
+		white-space: nowrap;
+	}
+	.panel-actions .advance-btn {
+		flex: 1 1 100%;
+	}
 	.panel-actions button,
 	.mc-row button,
 	.inline-edit button {
@@ -372,6 +398,13 @@
 	}
 	.inline-edit textarea {
 		resize: vertical;
+	}
+	.simple-ui-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		width: 100%;
 	}
 	button:focus-visible,
 	input:focus-visible,

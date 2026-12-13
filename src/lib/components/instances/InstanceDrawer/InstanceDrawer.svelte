@@ -6,6 +6,7 @@
 	import { updateInst } from "#lib/api/launcherService.js";
 	import { addToQueue, reinstallVersion } from "#lib/api/cubicApi.js";
 	import { isVersionInstalled } from "#lib/state/versionsState.svelte.js";
+	import { parseVersionId } from "#lib/utils/versionUtils.js";
 	import GeneralSection from "./GeneralSection.svelte";
 	import AdvancedSection from "./AdvancedSection.svelte";
 	import InstallationSection from "./InstallationSection.svelte";
@@ -14,10 +15,11 @@
 
 	interface Props {
 		onclose?: () => void;
+		oncreateprofile?: () => void;
 		instance: InstanceDto;
 	}
 
-	let { onclose, instance }: Props = $props();
+	let { onclose, instance, oncreateprofile }: Props = $props();
 
 	let minMem = $state(1);
 	let maxMem = $state(2);
@@ -34,7 +36,7 @@
 	let useOverrides = $state(false);
 	let jvmArgs = $state("");
 
-	let parsedVersion = $derived(parseInstanceVersion(instance.version));
+	let parsedVersion = $derived(parseVersionId(instance.version));
 
 	let selectedLoader = $state("");
 	let selectedMcVersion = $state("");
@@ -86,61 +88,6 @@
 			return false;
 		return true;
 	});
-
-	function parseInstanceVersion(version: string | null | undefined) {
-		if (!version) {
-			return {
-				loader: "vanilla" as const,
-				mcVersion: "",
-				loaderVersion: "",
-			};
-		}
-
-		const fabricMatch = version.match(/^fabric-loader-([\d.]+)-(.+)$/);
-		if (fabricMatch)
-			return {
-				loader: "fabric" as const,
-				mcVersion: fabricMatch[2],
-				loaderVersion: fabricMatch[1],
-			};
-
-		const quiltMatch = version.match(/^quilt-loader-([\d.]+)-(.+)$/);
-		if (quiltMatch)
-			return {
-				loader: "quilt" as const,
-				mcVersion: quiltMatch[2],
-				loaderVersion: quiltMatch[1],
-			};
-
-		const neoforgeIdx = version.indexOf("-neoforge-");
-		const optifineIdx = version.indexOf("-OptiFine_");
-		if (optifineIdx >= 0)
-			return {
-				loader: "optifine" as const,
-				mcVersion: version.substring(0, optifineIdx),
-				loaderVersion: version.substring(optifineIdx + 10),
-			};
-		if (neoforgeIdx >= 0)
-			return {
-				loader: "neoforge" as const,
-				mcVersion: version.substring(0, neoforgeIdx),
-				loaderVersion: version.substring(neoforgeIdx + 10),
-			};
-
-		const forgeIdx = version.indexOf("-forge-");
-		if (forgeIdx >= 0)
-			return {
-				loader: "forge" as const,
-				mcVersion: version.substring(0, forgeIdx),
-				loaderVersion: version.substring(forgeIdx + 7),
-			};
-
-		return {
-			loader: "vanilla" as const,
-			mcVersion: version,
-			loaderVersion: "",
-		};
-	}
 
 	async function handleSave() {
 		if (!isVersionValid) return;
@@ -271,7 +218,7 @@
 				storageKey="instance_options"
 			>
 				{#key instance.uuid}
-					<OptionsSection {instance} />
+					<OptionsSection {instance} {oncreateprofile} />
 				{/key}
 			</CollapsibleSection>
 		</div>

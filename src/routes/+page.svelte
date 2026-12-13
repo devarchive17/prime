@@ -83,6 +83,7 @@
 	let sidebarMode = $state<"normal" | "compact">("normal");
 	let transitioning = $state(false);
 	let quickMenuOpen = $state(false);
+	let optionsProfileCreateNonce = $state(0);
 	let instanceEditorOpen = $state(false);
 	let versionDownloaderOpen = $state(false);
 	let openCreateModal = $state(false);
@@ -857,7 +858,21 @@
 	<Drawer bind:open={quickMenuOpen} direction="right" resizable>
 		{#if quickMenuOpen}
 			{#if SettingsComponent}
-				<SettingsComponent onclose={() => (quickMenuOpen = false)} />
+				<SettingsComponent
+					onclose={() => (quickMenuOpen = false)}
+					createProfileNonce={optionsProfileCreateNonce}
+					onreturntocontainer={(instanceId) => {
+						launcherStore.pendingOptionsProfileReturn = null;
+						quickMenuOpen = false;
+						const inst = launcherStore.loadedInstances.find(
+							(i) => i.uuid === instanceId,
+						);
+						if (inst) {
+							editingInstance = inst;
+							instanceEditorOpen = true;
+						}
+					}}
+				/>
 			{:else}
 				<SettingsSkeleton />
 			{/if}
@@ -870,6 +885,14 @@
 				<InstanceDrawer
 					onclose={() => (instanceEditorOpen = false)}
 					instance={editingInstance}
+					oncreateprofile={() => {
+						if (!editingInstance) return;
+						launcherStore.pendingOptionsProfileReturn =
+							editingInstance.uuid;
+						instanceEditorOpen = false;
+						optionsProfileCreateNonce++;
+						quickMenuOpen = true;
+					}}
 				/>
 			{:else}
 				<InstanceDrawerSkeleton />

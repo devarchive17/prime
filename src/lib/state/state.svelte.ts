@@ -23,6 +23,7 @@ export interface LauncherState {
 	jreInstallPrompt: JreInstallPrompt | null;
 	pendingJreLaunch: PendingJreLaunch | null;
 	pendingContainerInstall: PendingContainerInstall | null;
+	pendingOptionsProfileReturn: string | null;
 	reauthPrompt: Pick<
 		MinecraftUser,
 		"uuid" | "username" | "user_type" | "yggdrasil_server_url"
@@ -38,6 +39,7 @@ export const launcherStore = $state<LauncherState>({
 	jreInstallPrompt: null,
 	pendingJreLaunch: null,
 	pendingContainerInstall: null,
+	pendingOptionsProfileReturn: null,
 	reauthPrompt: null,
 	settings: {
 		user: [],

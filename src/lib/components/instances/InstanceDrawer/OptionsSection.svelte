@@ -21,7 +21,13 @@
 		showErrorParsed,
 	} from "#lib/state/state.svelte.js";
 
-	let { instance }: { instance: InstanceDto } = $props();
+	let {
+		instance,
+		oncreateprofile,
+	}: {
+		instance: InstanceDto;
+		oncreateprofile?: () => void;
+	} = $props();
 
 	let selectedProfileId = $state<string>(
 		untrack(() => instance.options_profile_id ?? ""),
@@ -159,6 +165,17 @@
 </script>
 
 <fieldset disabled={running || busy}>
+	{#if oncreateprofile}
+		<div class="create-profile-row">
+			<button
+				type="button"
+				class="qm-action-btn secondary"
+				onclick={oncreateprofile}
+			>
+				{t("optionsProfiles.create")}
+			</button>
+		</div>
+	{/if}
 	<div class="qm-field">
 		<label for="instance-options-profile"
 			>{t("instanceEditor.options.profile")}</label
@@ -247,6 +264,9 @@
 	fieldset:disabled {
 		opacity: 0.45;
 		pointer-events: none;
+	}
+	.create-profile-row {
+		margin-bottom: 6px;
 	}
 	.qm-field {
 		margin-top: 1vw;

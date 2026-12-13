@@ -188,3 +188,75 @@ export function isLoaderVersionInstalled(
 		false
 	);
 }
+
+export interface ParsedVersionId {
+	loader: "vanilla" | "fabric" | "quilt" | "forge" | "neoforge" | "optifine";
+	mcVersion: string;
+	loaderVersion: string;
+}
+
+const LOADER_LABELS: Record<ParsedVersionId["loader"], string> = {
+	vanilla: "",
+	fabric: "Fabric",
+	quilt: "Quilt",
+	forge: "Forge",
+	neoforge: "NeoForge",
+	optifine: "OptiFine",
+};
+
+/** Desarma un id compuesto (`fabric-loader-x-1.21`, `1.21-forge-y`, …) en sus partes. */
+export function parseVersionId(
+	version: string | null | undefined,
+): ParsedVersionId {
+	if (!version)
+		return { loader: "vanilla", mcVersion: "", loaderVersion: "" };
+
+	const fabricMatch = version.match(/^fabric-loader-([\d.]+)-(.+)$/);
+	if (fabricMatch)
+		return {
+			loader: "fabric",
+			mcVersion: fabricMatch[2],
+			loaderVersion: fabricMatch[1],
+		};
+
+	const quiltMatch = version.match(/^quilt-loader-([\d.]+)-(.+)$/);
+	if (quiltMatch)
+		return {
+			loader: "quilt",
+			mcVersion: quiltMatch[2],
+			loaderVersion: quiltMatch[1],
+		};
+
+	const neoforgeIdx = version.indexOf("-neoforge-");
+	const optifineIdx = version.indexOf("-OptiFine_");
+	if (optifineIdx >= 0)
+		return {
+			loader: "optifine",
+			mcVersion: version.substring(0, optifineIdx),
+			loaderVersion: version.substring(optifineIdx + 10),
+		};
+	if (neoforgeIdx >= 0)
+		return {
+			loader: "neoforge",
+			mcVersion: version.substring(0, neoforgeIdx),
+			loaderVersion: version.substring(neoforgeIdx + 10),
+		};
+
+	const forgeIdx = version.indexOf("-forge-");
+	if (forgeIdx >= 0)
+		return {
+			loader: "forge",
+			mcVersion: version.substring(0, forgeIdx),
+			loaderVersion: version.substring(forgeIdx + 7),
+		};
+
+	return { loader: "vanilla", mcVersion: version, loaderVersion: "" };
+}
+
+/** Etiqueta para listas: `Minecraft 1.21.1 · Fabric 0.16.0` (o solo MC si es vanilla). */
+export function describeInstalledVersion(raw: string): string {
+	const parsed = parseVersionId(raw);
+	const label = LOADER_LABELS[parsed.loader];
+	if (!label) return `Minecraft ${parsed.mcVersion}`;
+	return `Minecraft ${parsed.mcVersion} · ${label}${parsed.loaderVersion ? ` ${parsed.loaderVersion}` : ""}`;
+}

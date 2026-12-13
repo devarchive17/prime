@@ -10,12 +10,14 @@
 		iconName,
 		storageKey,
 		defaultOpen = true,
+		openNonce,
 		children,
 	}: {
 		title: string;
 		iconName?: string;
 		storageKey?: string;
 		defaultOpen?: boolean;
+		openNonce?: number;
 		children: Snippet;
 	} = $props();
 
@@ -34,6 +36,13 @@
 		return loadSaved(storageKey, defaultOpen);
 	}
 	let open = $state(getSaved());
+
+	let seenOpenNonce = 0;
+	$effect(() => {
+		if (!openNonce || openNonce === seenOpenNonce) return;
+		seenOpenNonce = openNonce;
+		open = true;
+	});
 
 	const slideDuration = $derived(animDuration(150));
 

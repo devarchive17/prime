@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import { ask, open } from "@tauri-apps/plugin-dialog";
 	import { t } from "#lib/i18n/index.js";
 	import Icon from "#lib/icons/Icon.svelte";
@@ -14,7 +14,11 @@
 		optionsProfilesState,
 		loadOptionsProfiles,
 	} from "#lib/state/optionsProfilesState.svelte.js";
-	import { showSuccess, showErrorParsed } from "#lib/state/state.svelte.js";
+	import {
+		launcherStore,
+		showSuccess,
+		showErrorParsed,
+	} from "#lib/state/state.svelte.js";
 	import OptionsVisualEditor from "./OptionsVisualEditor.svelte";
 	import SegmentedControl from "./SegmentedControl.svelte";
 	import {
@@ -26,6 +30,14 @@
 
 	type EditorMode = "visual" | "advanced";
 
+	let {
+		autoCreateNonce = 0,
+		onreturntocontainer,
+	}: {
+		autoCreateNonce?: number;
+		onreturntocontainer?: (instanceId: string) => void;
+	} = $props();
+
 	let editing = $state<{
 		id: string | null;
 		name: string;
@@ -33,6 +45,7 @@
 	} | null>(null);
 	let editorMode = $state<EditorMode>("visual");
 	let busy = $state(false);
+	let justCreatedReturn = $state<string | null>(null);
 
 	const profiles = $derived(optionsProfilesState.profiles);
 	const loading = $derived(optionsProfilesState.loading);
@@ -48,7 +61,16 @@
 		void loadOptionsProfiles();
 	});
 
+	let lastAutoCreateNonce = 0;
+	$effect(() => {
+		const nonce = autoCreateNonce;
+		if (!nonce || nonce === lastAutoCreateNonce) return;
+		lastAutoCreateNonce = nonce;
+		untrack(() => startCreate());
+	});
+
 	function startCreate(presetId?: string) {
+		justCreatedReturn = null;
 		editing = {
 			id: null,
 			name: presetId ? t(`optionsProfiles.presets.${presetId}.name`) : "",
@@ -58,6 +80,7 @@
 	}
 
 	function startEdit(profile: OptionsProfile) {
+		justCreatedReturn = null;
 		editing = {
 			id: profile.id,
 			name: profile.name,
@@ -80,6 +103,13 @@
 
 	function setEditorMode(value: string) {
 		editorMode = value === "advanced" ? "advanced" : "visual";
+	}
+
+	function returnToContainer() {
+		const instanceId = justCreatedReturn;
+		if (!instanceId) return;
+		justCreatedReturn = null;
+		onreturntocontainer?.(instanceId);
 	}
 
 	async function save() {
@@ -108,6 +138,7 @@
 					t("optionsProfiles.title"),
 					t("optionsProfiles.created"),
 				);
+				justCreatedReturn = launcherStore.pendingOptionsProfileReturn;
 			}
 			editing = null;
 			await loadOptionsProfiles(true);
@@ -218,6 +249,19 @@
 			{t("optionsProfiles.importFromFile")}
 		</button>
 	</div>
+
+	{#if justCreatedReturn && !editing}
+		<div class="created-banner" role="status">
+			<span>{t("optionsProfiles.created")}</span>
+			<button
+				type="button"
+				class="btn primary"
+				onclick={returnToContainer}
+			>
+				{t("instanceEditor.options.backToContainer")}
+			</button>
+		</div>
+	{/if}
 
 	{#if !editing}
 		<div class="presets">
@@ -410,6 +454,19 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+	.created-banner {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 10px;
+		padding: 10px 12px;
+		border: 1px solid rgba(var(--accent-rgb), 0.35);
+		border-radius: var(--border-radius-sm);
+		background: rgba(var(--accent-rgb), 0.08);
+		font-size: 0.8rem;
+		color: var(--text-primary);
 	}
 	.presets {
 		display: flex;
