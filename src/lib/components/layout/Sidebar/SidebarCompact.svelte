@@ -405,6 +405,7 @@
 		<button
 			type="button"
 			class="sc-tool-btn sc-view-btn"
+			data-tutorial="view-instances"
 			class:active={papiActive}
 			aria-current={papiActive || undefined}
 			onclick={onviewinstances}
@@ -415,6 +416,7 @@
 		<button
 			type="button"
 			class="sc-tool-btn"
+			data-tutorial="download-content"
 			onclick={() => ondownloadcontent?.("market")}
 			title={t("instanceView.tabs.market")}
 		>

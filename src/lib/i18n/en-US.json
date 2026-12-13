@@ -1506,60 +1506,83 @@
 		"skip": "Skip",
 		"skipTutorial": "Skip tutorial",
 		"skipConfirmTitle": "Skip the tutorial?",
-		"skipConfirmDesc": "The rest of the launcher tour will be skipped.",
-		"skipLicenseNotice": "Before getting started, you will need to accept the license in the last step.",
+		"skipConfirmDesc": "You won't see the rest of the tutorial.",
+		"skipLicenseNotice": "Before you start, you need to accept the license — it's in the last step.",
 		"continueTutorial": "Continue tutorial",
 		"confirmSkip": "Yes, skip",
 		"next": "Next",
 		"prev": "Previous",
 		"finish": "Start",
+		"brief": "Brief",
+		"briefDesc": "Just what you need to start playing.",
+		"full": "Full",
+		"fullDesc": "Everything, explained calmly, step by step.",
+		"mode": {
+			"title": "Welcome to Papi Launcher Prime. How would you like to take the tutorial tour?",
+			"desc": "Go fast to the important stuff, or see everything step by step. Pick one:"
+		},
+		"sectionTitle": "Tutorial",
+		"showAtStartup": "Show tutorial on startup",
+		"showAtStartupDesc": "When enabled, the welcome tutorial appears every time you start the launcher. Finishing or skipping it turns this off automatically.",
 		"slide1": {
 			"title": "Welcome to Papi Launcher Prime!",
-			"desc": "A modern, fast Minecraft launcher. Manage multiple containers, mods, Java configurations and more. Let's take a quick tour!"
+			"desc": "This is your Minecraft launcher: from here you download the game, play it, and add your mods. Papi Moai comes with you. Let's take a quick tour!"
 		},
 		"slide2": {
-			"title": "Which account would you like to use?",
-			"desc": "Choose an account type to set it up now. You can add more accounts or switch the active account from your profile later."
+			"title": "Which account will you use?",
+			"desc": "Choose how you want to play: with a free name, with your Minecraft account if you have one, or another option. If you're not sure, pick the free one — you can change it later whenever you like."
+		},
+		"slideView": {
+			"title": "View containers",
+			"desc": "Here are all your saved games. A container is like a separate copy of Minecraft, with its own mods, worlds and settings. You can search them, sort them, and open them to play."
 		},
 		"accounts": {
 			"active": "Active account: {name}",
-			"later": "You can also click Next and set up your account later."
+			"later": "You can also leave it for later: press Next and set up your account whenever you want."
 		},
 		"slide3": {
-			"title": "Your Containers",
-			"desc": "Containers are separate Minecraft installations. View and select your containers here. Each one can have its own version, mods and configuration."
+			"title": "Your favorites",
+			"desc": "Your most-used containers stay right here, within reach. Tap the star on one to pin it in this spot."
 		},
 		"slide4": {
-			"title": "Create Container",
-			"desc": "Use this button to create a new container. Choose a name, version, loader (Fabric, Forge, NeoForge) and a custom icon."
+			"title": "Create a container",
+			"desc": "To play a different version, create a new container. There are three ways: pick a version and you're done; browse ready-made packs on Modrinth or CurseForge; or bring one from another launcher or from a file. Coming from another launcher? Migrate brings your worlds, mods and settings over automatically."
 		},
 		"slide5": {
-			"title": "Download Versions",
-			"desc": "Download Minecraft versions here. Get official releases, snapshots, alphas and Fabric versions to use in your containers."
+			"title": "Download game versions",
+			"desc": "Here you download Minecraft versions: the official one, test versions, and ones already ready for mods. Prime downloads them on its own and tells you when they're ready."
+		},
+		"slideContent": {
+			"title": "Get mods and extras",
+			"desc": "Mods, resource packs (textures and sounds) and shaders (better lighting and graphics) are downloaded from here. Pick what you want and which container it's for, and it installs by itself — nothing to hunt down."
+		},
+		"slideInside": {
+			"title": "Inside your container",
+			"desc": "Open a container to play and keep everything in order: your saved worlds, mods, screenshots and error log. You can also save a copy to share or take to another launcher, and import one. If something breaks, diagnostics tells you what happened and how to fix it."
 		},
 		"slide6": {
 			"title": "Settings",
-			"desc": "The Settings panel has three sections: Launcher, Minecraft and Java. Let's look at each one."
+			"desc": "In Settings you change everything: language, themes and wallpapers, how much memory the game uses, and Java. There are four tabs, and everything saves by itself."
 		},
 		"slide7": {
-			"title": "Settings Sections",
-			"desc": "Use the tabs to navigate between Launcher (language, themes, updates), Minecraft (RAM, versions, console) and Java (runtimes, arguments)."
+			"title": "The Settings tabs",
+			"desc": "Launcher: language, colors, wallpapers and news. Personalize: how the launcher looks. Minecraft: game memory and versions. Java: the program that runs Minecraft; if you don't know which to use, leave the default one."
 		},
 		"slide8": {
-			"title": "Java Configuration",
-			"desc": "Manage Java 8, 17, 21 and 25 runtimes here. Install Java automatically from the launcher or use an existing installation. You can also configure JVM arguments and environment variables."
+			"title": "Java, in short",
+			"desc": "Minecraft needs Java to run. Prime downloads the right one for your version automatically: you don't have to install anything. This is only for advanced users who want to tweak how the game starts."
 		},
 		"slide9": {
 			"title": "License",
-			"desc": "CubicLauncher is free software released under the GNU General Public License v3.0 only (GPL-3.0-only)."
+			"desc": "Papi Launcher Prime is a fork (a modified version) of Cubic Launcher. It is free software: anyone can use it, look inside it, and share it under the same license."
 		},
 		"licenseName": "GNU General Public License v3.0 only (GPL-3.0-only)",
-		"licenseBullet1": "You are free to use, study, share and modify the software.",
-		"licenseBullet2": "If you redistribute the software, you must keep the same license.",
-		"licenseBullet3": "The software is provided without warranty of any kind.",
+		"licenseBullet1": "You can use it, look inside it, share it and modify it for free.",
+		"licenseBullet2": "If you share your modified version, it must stay free too.",
+		"licenseBullet3": "It comes with no warranty: it's provided as it is.",
 		"viewLicense": "View full license",
 		"acceptLicense": "I accept the license terms",
-		"acceptLicenseNote": "Check the box to continue."
+		"acceptLicenseNote": "Check this box to continue."
 	},
 	"shortcut": {
 		"title": "Create shortcut",

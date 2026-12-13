@@ -6,6 +6,7 @@
 	import CloseIcon from "#lib/icons/CloseIcon.svelte";
 	import TutorialTipContent from "./TutorialTipContent.svelte";
 	import TutorialTipFooter from "./TutorialTipFooter.svelte";
+	import TutorialMascot from "./TutorialMascot.svelte";
 	import ModalBase from "../ModalBase.svelte";
 	import AccountSetup from "../auth/AccountSetup.svelte";
 	import {
@@ -19,7 +20,12 @@
 		pos?: "right" | "left" | "center";
 		onEnter?: () => void;
 		measureDelay?: number;
+		// Celda 0-11 del sprite de expresiones de Papi Moai.
+		expression?: number;
+		hero?: boolean;
 	}
+
+	type TourMode = "brief" | "full" | null;
 
 	let {
 		open = $bindable(false),
@@ -31,20 +37,80 @@
 		onopensettings?: () => void;
 	} = $props();
 
-	const steps: Step[] = [
-		{ sel: "[data-tutorial='sidebar-header']", key: "slide1" },
+	const MODE_STEP: Step = {
+		sel: "body",
+		key: "mode",
+		pos: "center",
+		expression: 9,
+	};
+	const LICENSE_STEP: Step = {
+		sel: "body",
+		key: "slide9",
+		pos: "center",
+		expression: 0,
+	};
+	const WELCOME_STEP: Step = {
+		sel: "[data-tutorial='sidebar-header']",
+		key: "slide1",
+		hero: true,
+	};
+	const ACCOUNT_STEP: Step = {
+		sel: "[data-tutorial='user-profile']",
+		key: "slide2",
+		pos: "right",
+		expression: 4,
+	};
+
+	const BRIEF_STEPS: Step[] = [
+		WELCOME_STEP,
+		ACCOUNT_STEP,
 		{
-			sel: "[data-tutorial='user-profile']",
-			key: "slide2",
-			pos: "right",
+			sel: "[data-tutorial='create-instance']",
+			key: "slide4",
+			expression: 6,
 		},
-		{ sel: "[data-tutorial='instance-list']", key: "slide3" },
-		{ sel: "[data-tutorial='create-instance']", key: "slide4" },
-		{ sel: "[data-tutorial='download-versions']", key: "slide5" },
-		{ sel: "[data-tutorial='settings']", key: "slide6" },
+		{
+			sel: "[data-tutorial='settings']",
+			key: "slide6",
+			expression: 7,
+		},
+		LICENSE_STEP,
+	];
+
+	const FULL_STEPS: Step[] = [
+		WELCOME_STEP,
+		ACCOUNT_STEP,
+		{
+			sel: "[data-tutorial='view-instances']",
+			key: "slideView",
+			expression: 1,
+		},
+		{
+			sel: "[data-tutorial='instance-list']",
+			key: "slide3",
+			expression: 0,
+		},
+		{
+			sel: "[data-tutorial='create-instance']",
+			key: "slide4",
+			expression: 6,
+		},
+		{
+			sel: "[data-tutorial='download-versions']",
+			key: "slide5",
+			expression: 8,
+		},
+		{
+			sel: "[data-tutorial='download-content']",
+			key: "slideContent",
+			expression: 2,
+		},
+		{ sel: "body", key: "slideInside", pos: "center", expression: 11 },
+		{ sel: "[data-tutorial='settings']", key: "slide6", expression: 7 },
 		{
 			sel: "[data-tutorial='settings-tabs']",
 			key: "slide7",
+			expression: 9,
 			measureDelay: 400,
 			onEnter: () => {
 				onopensettings?.();
@@ -53,6 +119,7 @@
 		{
 			sel: "[data-tutorial='settings-scroll']",
 			key: "slide8",
+			expression: 1,
 			measureDelay: 400,
 			onEnter: () => {
 				const javaTab = document.querySelector(
@@ -61,8 +128,17 @@
 				if (javaTab) javaTab.click();
 			},
 		},
-		{ sel: "body", key: "slide9", pos: "center" },
+		LICENSE_STEP,
 	];
+
+	let tourMode = $state<TourMode>(null);
+	const steps = $derived<Step[]>(
+		tourMode === "brief"
+			? [MODE_STEP, ...BRIEF_STEPS]
+			: tourMode === "full"
+				? [MODE_STEP, ...FULL_STEPS]
+				: [MODE_STEP],
+	);
 
 	let currentStep = $state(0);
 	let active = $state(false);
@@ -80,6 +156,7 @@
 	let skipping = $state(false);
 	let accountProvider = $state<AccountProvider | null>(null);
 	const isAccountStep = $derived(steps[currentStep]?.key === "slide2");
+	const isModeStep = $derived(steps[currentStep]?.key === "mode");
 	const activeUser = $derived(
 		launcherStore.settings.user[launcherStore.settings.active_user_idx],
 	);
@@ -89,7 +166,7 @@
 	let rAFId: number | undefined;
 	let measureTimer: ReturnType<typeof setTimeout> | undefined;
 
-	const isLicenseStep = $derived(currentStep === steps.length - 1);
+	const isLicenseStep = $derived(steps[currentStep]?.key === "slide9");
 	const isCentered = $derived(
 		steps[currentStep]?.pos === "center" || missingTarget,
 	);
@@ -117,7 +194,11 @@
 		if (!showSkipConfirmation || skipping) return;
 		showSkipConfirmation = false;
 		if (!launcherStore.settings.license_accepted) {
-			goToStep(steps.length - 1);
+			// Sin modo todavía no hay pasos detrás del selector: se entra por
+			// el tour completo y se salta directo a la licencia.
+			tourMode ??= "full";
+			const tour = tourMode === "brief" ? BRIEF_STEPS : FULL_STEPS;
+			goToStep(tour.length);
 			return;
 		}
 		skipping = true;
@@ -149,6 +230,11 @@
 		}, 150);
 	}
 
+	function selectMode(mode: Exclude<TourMode, null>) {
+		tourMode = mode;
+		goToStep(1);
+	}
+
 	function next() {
 		if (currentStep < steps.length - 1) goToStep(currentStep + 1);
 	}
@@ -158,8 +244,10 @@
 
 	function expandTools() {
 		try {
-			if (localStorage.getItem("sidebar-tools") !== "true") {
-				localStorage.setItem("sidebar-tools", "true");
+			for (const key of ["sidebar-tools", "sidebar-download-content"]) {
+				if (localStorage.getItem(key) !== "true") {
+					localStorage.setItem(key, "true");
+				}
 			}
 		} catch {
 			/* localStorage not available */
@@ -168,6 +256,7 @@
 
 	function updatePosition() {
 		const step = steps[currentStep];
+		if (!step) return;
 		const el = document.querySelector(step.sel);
 		const r = el?.getBoundingClientRect();
 		const gap = 12;
@@ -236,6 +325,9 @@
 
 	$effect(() => {
 		if (!open || active) return;
+		// Cada apertura vuelve a ofrecer la elección breve/completo.
+		tourMode = null;
+		currentStep = 0;
 		expandTools();
 		positioning = true;
 		rAFId = requestAnimationFrame(() => {
@@ -246,6 +338,7 @@
 	$effect(() => {
 		if (!active) return;
 		const step = steps[currentStep];
+		if (!step) return;
 		if (step.onEnter) step.onEnter();
 		const resume = step.measureDelay
 			? new Promise((r) => {
@@ -294,7 +387,7 @@
 		class:fading={positioning}
 		class:left={tipLeft}
 		class:center={isCentered}
-		class:account-step={isAccountStep}
+		class:account-step={isAccountStep || isModeStep}
 		style="--tx:{tx}px;--ty:{ty}px"
 		bind:this={tipEl}
 		role="dialog"
@@ -315,9 +408,31 @@
 
 		<TutorialTipContent
 			stepKey={steps[currentStep].key}
-			isFirstStep={currentStep === 0}
+			isFirstStep={steps[currentStep]?.key === "slide1"}
 			{isLicenseStep}
+			expression={steps[currentStep]?.expression ?? 0}
+			hero={steps[currentStep]?.hero ?? false}
 		/>
+		{#if isModeStep}
+			<div class="tut-options">
+				<button
+					type="button"
+					class="btn-primary tut-option"
+					onclick={() => selectMode("brief")}
+				>
+					{t("tutorial.brief")}
+					<span>{t("tutorial.briefDesc")}</span>
+				</button>
+				<button
+					type="button"
+					class="btn-secondary tut-option"
+					onclick={() => selectMode("full")}
+				>
+					{t("tutorial.full")}
+					<span>{t("tutorial.fullDesc")}</span>
+				</button>
+			</div>
+		{/if}
 		{#if isAccountStep}
 			<div class="account-options">
 				{#each ACCOUNT_PROVIDERS as provider (provider)}
@@ -340,15 +455,17 @@
 			<p class="account-note">{t("tutorial.accounts.later")}</p>
 		{/if}
 
-		<TutorialTipFooter
-			{currentStep}
-			totalSteps={steps.length}
-			onprev={prev}
-			onnext={next}
-			ongoToStep={goToStep}
-			onfinish={finishTutorial}
-			{canFinish}
-		/>
+		{#if !isModeStep}
+			<TutorialTipFooter
+				currentStep={currentStep - 1}
+				totalSteps={steps.length - 1}
+				onprev={prev}
+				onnext={next}
+				ongoToStep={(i) => goToStep(i + 1)}
+				onfinish={finishTutorial}
+				{canFinish}
+			/>
+		{/if}
 		{#if canSkip}
 			<button
 				type="button"
@@ -371,6 +488,9 @@
 		bind:open={showSkipConfirmation}
 		title={t("tutorial.skipConfirmTitle")}
 	>
+		<div class="tut-skip-mascot">
+			<TutorialMascot expression={5} />
+		</div>
 		<p class="confirmation-message">
 			{t("tutorial.skipConfirmDesc")}
 		</p>
@@ -422,6 +542,32 @@
 		font-size: 0.78rem;
 		color: var(--text-secondary);
 		overflow-wrap: anywhere;
+	}
+
+	.tut-options {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 8px;
+	}
+
+	.tut-option {
+		padding: 10px;
+		white-space: normal;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.tut-option span {
+		font-size: 0.7rem;
+		font-weight: 400;
+		opacity: 0.8;
+	}
+
+	.tut-skip-mascot {
+		display: flex;
+		justify-content: center;
+		margin-bottom: 4px;
 	}
 
 	.tut-skip {

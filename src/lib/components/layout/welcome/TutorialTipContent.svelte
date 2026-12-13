@@ -5,22 +5,37 @@
 	import { openUrl } from "#lib/api/cubicApi.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import LanguageSelect from "#lib/components/layout/LanguageSelect.svelte";
+	import TutorialMascot from "./TutorialMascot.svelte";
 
 	let {
 		stepKey,
 		isFirstStep,
 		isLicenseStep,
+		expression = 0,
+		hero = false,
 	}: {
 		stepKey: string;
 		isFirstStep: boolean;
 		isLicenseStep: boolean;
+		expression?: number;
+		hero?: boolean;
 	} = $props();
 </script>
 
 <div class="tut-body">
-	<h3 class="tut-title">
-		{t(`tutorial.${stepKey}.title`)}
-	</h3>
+	{#if hero}
+		<TutorialMascot {hero} />
+		<h3 class="tut-title">
+			{t(`tutorial.${stepKey}.title`)}
+		</h3>
+	{:else}
+		<div class="tut-head">
+			<TutorialMascot {expression} />
+			<h3 class="tut-title">
+				{t(`tutorial.${stepKey}.title`)}
+			</h3>
+		</div>
+	{/if}
 	<p class="tut-desc">
 		{t(`tutorial.${stepKey}.desc`)}
 	</p>

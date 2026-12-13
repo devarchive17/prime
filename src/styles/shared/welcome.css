@@ -96,6 +96,48 @@
 	min-height: 60px;
 	padding-right: 16px;
 }
+.tut-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.tut-mascot {
+	flex-shrink: 0;
+	width: 56px;
+	height: 56px;
+	border-radius: var(--border-radius-sm);
+	background-image: url("/images/tutorial/sigmamoai-expressions.webp");
+	background-size: 400% 300%;
+	background-repeat: no-repeat;
+	animation: tut-bob 2.6s ease-in-out infinite;
+}
+
+.tut-mascot-hero {
+	display: block;
+	width: 118px;
+	height: auto;
+	margin: 0 auto 2px;
+	animation: tut-bob 3s ease-in-out infinite;
+}
+
+@keyframes tut-bob {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-3px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tut-mascot,
+	.tut-mascot-hero {
+		animation: none;
+	}
+}
+
 .tut-title {
 	margin: 0;
 	font-size: 0.9rem;
@@ -114,6 +156,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 10px;
 }
 .tut-nav {
@@ -128,6 +171,9 @@
 
 .tut-dots {
 	display: flex;
+	flex-wrap: wrap;
+	flex: 1 1 auto;
+	min-width: 0;
 	gap: 5px;
 }
 

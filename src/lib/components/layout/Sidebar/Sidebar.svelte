@@ -160,6 +160,7 @@
 			<button
 				type="button"
 				class="view-instances-btn"
+				data-tutorial="view-instances"
 				class:active={papiActive}
 				aria-current={papiActive || undefined}
 				onclick={onviewinstances}
@@ -230,7 +231,7 @@
 	<div class="sidebar-sections" data-part="sidebar-sections">
 		<DownloadQueue />
 
-		<div class="section-full">
+		<div class="section-full" data-tutorial="download-content">
 			<CollapsibleSection
 				title={t("sidebar.downloadContent")}
 				iconName="instance:box"

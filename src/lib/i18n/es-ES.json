@@ -1505,61 +1505,84 @@
 	"tutorial": {
 		"skip": "Saltar",
 		"skipTutorial": "Saltar tutorial",
-		"skipConfirmTitle": "¿Quieres saltar el tutorial?",
-		"skipConfirmDesc": "Se omitirá el resto del recorrido por el launcher.",
-		"skipLicenseNotice": "Antes de comenzar, tendrás que aceptar la licencia en el último paso.",
+		"skipConfirmTitle": "Quieres saltar el tutorial?",
+		"skipConfirmDesc": "No vas a ver el resto del tutorial.",
+		"skipLicenseNotice": "Antes de empezar tenés que aceptar la licencia, está en el último paso.",
 		"continueTutorial": "Continuar tutorial",
 		"confirmSkip": "Sí, saltar",
 		"next": "Siguiente",
 		"prev": "Anterior",
 		"finish": "Comenzar",
+		"brief": "Breve",
+		"briefDesc": "Lo necesario para empezar a jugar.",
+		"full": "Completo",
+		"fullDesc": "Todo explicado, con calma, paso a paso.",
+		"mode": {
+			"title": "Bienvenido a Papi Launcher Prime. Cómo querés recorrer el tutorial?",
+			"desc": "Podés ir rápido a lo importante o ver todo paso a paso. Elegí uno:"
+		},
+		"sectionTitle": "Tutorial",
+		"showAtStartup": "Ver tutorial al inicio",
+		"showAtStartupDesc": "Si está activado, el tutorial de bienvenida aparece cada vez que iniciás el launcher. Al completarlo o saltearlo se desactiva solo.",
 		"slide1": {
 			"title": "¡Bienvenido a Papi Launcher Prime!",
-			"desc": "Es un launcher moderno y rápido para Minecraft. Te permite gestionar múltiples contenedores, mods, configuraciones de Java y mucho más. ¡Hagamos un recorrido rápido!"
+			"desc": "Este es tu launcher de Minecraft: desde acá descargás el juego, lo jugás y le agregás tus mods. Te acompaña Papi Moai. ¡Hagamos un recorrido rápido!"
 		},
 		"slide2": {
-			"title": "¿Qué cuenta querés usar?",
-			"desc": "Elegí un tipo de cuenta para configurarla ahora. Después podés agregar más cuentas o cambiar la cuenta activa desde tu perfil."
+			"title": "Qué cuenta vas a usar?",
+			"desc": "Elegí cómo querés jugar: con un nombre gratis, con tu cuenta de Minecraft si la tenés, u otra opción. Si no sabés, elegí la gratis y listo: después podés cambiarla cuando quieras."
+		},
+		"slideView": {
+			"title": "Ver contenedores",
+			"desc": "Acá están todos tus juegos guardados. Un contenedor es como una copia separada de Minecraft, con sus propios mods, mundos y ajustes. Podés buscarlos, ordenarlos y abrirlos para jugar."
 		},
 		"accounts": {
 			"active": "Cuenta activa: {name}",
-			"later": "También podés pulsar Siguiente y configurar tu cuenta más tarde."
+			"later": "También podés dejarlo para después: pulsá Siguiente y configurá tu cuenta cuando quieras."
 		},
 		"slide3": {
-			"title": "Tus Contenedores",
-			"desc": "Los contenedores son instalaciones separadas de Minecraft. Aquí puedes ver y seleccionar tus contenedores. Cada una puede tener su propia versión, mods y configuración."
+			"title": "Tus favoritos",
+			"desc": "Tus contenedores más usados quedan acá, a mano. Tocá la estrella en uno para fijarlo en este lugar."
 		},
 		"slide4": {
-			"title": "Crear Contenedor",
-			"desc": "Usa este botón para crear un nuevo contenedor. Puedes elegir nombre, versión, loader (Fabric, Forge, NeoForge) y un icono personalizado."
+			"title": "Crear contenedor",
+			"desc": "Para jugar una versión distinta, creá un contenedor nuevo. Hay tres maneras: elegir una versión y listo; explorar packs ya armados en Modrinth o CurseForge; o traer uno de otro launcher o de un archivo. Si venís de otro launcher, Migrar pasa tus mundos, mods y ajustes automáticamente."
 		},
 		"slide5": {
-			"title": "Descargar Versiones",
-			"desc": "Descarga versiones de Minecraft aquí. Puedes obtener lanzamientos oficiales, snapshots, alphas y versiones de Fabric para usar en tus contenedores."
+			"title": "Descargar versiones del juego",
+			"desc": "Acá bajás las versiones de Minecraft: la oficial, las de prueba, y las que ya vienen listas para usar mods. Prime las descarga solo y te avisa cuando están listas."
+		},
+		"slideContent": {
+			"title": "Bajar mods y extras",
+			"desc": "Mods, paquetes de recursos (texturas y sonidos) y shaders (mejor iluminación y gráficos) se bajan desde acá. Elegís qué querés y para qué contenedor, y se instala solo, sin buscar archivos."
+		},
+		"slideInside": {
+			"title": "Dentro de tu contenedor",
+			"desc": "Al abrir un contenedor podés jugar y ordenar todo: tus mundos guardados, tus mods, capturas y el registro de errores. También podés guardar una copia para compartir o llevarla a otro launcher, e importar una. Si algo falla, el diagnóstico te dice qué pasó y cómo arreglarlo."
 		},
 		"slide6": {
 			"title": "Ajustes",
-			"desc": "El panel de Ajustes tiene tres secciones: Launcher, Minecraft y Java. Veamos cada una."
+			"desc": "En Ajustes cambiás todo: el idioma, los temas y fondos, cuánta memoria usa el juego y Java. Son cuatro pestañas, y todo se guarda solo."
 		},
 		"slide7": {
-			"title": "Secciones de Ajustes",
-			"desc": "Usa las pestañas para navegar entre Launcher (idioma, temas, actualizaciones), Minecraft (RAM, versiones, consola) y Java (runtimes, argumentos)."
+			"title": "Las pestañas de Ajustes",
+			"desc": "Launcher: idioma, colores, fondos y novedades. Personalizar: cómo se ve el launcher. Minecraft: memoria y versiones del juego. Java: el programa que hace correr a Minecraft; si no sabés cuál usar, dejá el que viene por defecto."
 		},
 		"slide8": {
-			"title": "Configuración de Java",
-			"desc": "Aquí puedes gestionar las versiones de Java 8, 17, 21 y 25. Puedes instalar Java automáticamente desde el launcher o usar una instalación externa. También puedes configurar argumentos JVM y variables de entorno."
+			"title": "Java, sin vueltas",
+			"desc": "Minecraft necesita Java para funcionar. Prime lo descarga solo, el justo para tu versión: no tenés que instalar nada. Esto es solo para usuarios avanzados que quieren ajustar cómo arranca el juego."
 		},
 		"slide9": {
 			"title": "Licencia",
-			"desc": "CubicLauncher es software libre publicado bajo la GNU General Public License v3.0 únicamente (GPL-3.0-only)."
+			"desc": "Papi Launcher Prime es un fork (una versión modificada) de Cubic Launcher. Es software libre: cualquiera puede usarlo, ver cómo funciona y compartirlo, con la misma licencia."
 		},
 		"licenseName": "GNU General Public License v3.0 only (GPL-3.0-only)",
-		"licenseBullet1": "Podés usar, estudiar, compartir y modificar el software libremente.",
-		"licenseBullet2": "Si redistribuís el software, debés mantener la misma licencia.",
-		"licenseBullet3": "El software se proporciona sin garantía de ningún tipo.",
+		"licenseBullet1": "Podés usarlo, mirarlo por dentro, compartirlo y modificarlo gratis.",
+		"licenseBullet2": "Si compartís tu versión modificada, debe seguir siendo libre.",
+		"licenseBullet3": "No viene con garantía: se entrega tal cual es.",
 		"viewLicense": "Ver licencia completa",
 		"acceptLicense": "Acepto los términos de la licencia",
-		"acceptLicenseNote": "Marcá la casilla para continuar."
+		"acceptLicenseNote": "Marcá esta casilla para poder continuar."
 	},
 	"shortcut": {
 		"title": "Crear acceso directo",

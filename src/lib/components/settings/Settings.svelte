@@ -323,6 +323,27 @@
 				</CollapsibleSection>
 
 				<CollapsibleSection
+					title={t("tutorial.sectionTitle")}
+					iconName="ui:play"
+					storageKey="section_tutorial"
+				>
+					<div class="qm-field-checkbox">
+						<input
+							type="checkbox"
+							id="show-tutorial"
+							bind:checked={launcherStore.settings.show_tutorial}
+							onchange={handleSave}
+						/>
+						<label for="show-tutorial"
+							>{t("tutorial.showAtStartup")}</label
+						>
+					</div>
+					<p class="qm-ram-hint">
+						{t("tutorial.showAtStartupDesc")}
+					</p>
+				</CollapsibleSection>
+
+				<CollapsibleSection
 					title={t("settings.storage.title")}
 					iconName="instance:database"
 					storageKey="section_storage"
