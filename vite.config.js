@@ -18,7 +18,9 @@ export default defineConfig(async () => ({
 				{
 					name: "cubic-theme-layer",
 					// Permite que los temas sin capa sobrescriban los estilos de los componentes.
-					style: ({ content }) => ({ code: `@layer cubic {\n${content}\n}` }),
+					style: ({ content }) => ({
+						code: `@layer cubic {\n${content}\n}`,
+					}),
 				},
 			],
 		}),
@@ -47,6 +49,12 @@ export default defineConfig(async () => ({
 		watch: {
 			// 3. tell Vite to ignore watching `src-tauri`
 			ignored: ["**/src-tauri/**"],
+		},
+		// SvelteKit pide el CSS virtual de un componente antes de que el grafo
+		// cliente lo transforme y vite-plugin-svelte pierde la race: sirve el
+		// .svelte crudo como CSS. Pre-transformar todo al inicio lo evita.
+		warmup: {
+			clientFiles: ["src/**/*.svelte"],
 		},
 	},
 

@@ -666,16 +666,21 @@
 		},
 		"about": {
 			"title": "Sobre Nosotros",
-			"description": "Papi Launcher Prime es un fork de CubicLauncher, el proyecto base de código abierto creado por voluntarios. Esta versión se enfoca en la facilidad de uso y la personalización para todo tipo de usuario.\n\nTodo el crédito del proyecto original va para sus creadores.",
+			"appName": "Papi Launcher Prime",
+			"description": "Un fork de CubicLauncher enfocado en la facilidad de uso y la personalización para todo tipo de usuario.",
 			"discord": "Únete a nuestro Discord",
 			"openSource": "Código abierto",
 			"reportIssue": "Reportar problema",
-			"creditMadeBy": "fork por",
-			"creditForkAfter": "· base: CubicLauncher de",
+			"creditMadeBy": "Hecho por",
+			"baseLabel": "PROYECTO BASE",
+			"originalName": "CubicLauncher",
+			"baseCreditBefore": "Basado en CubicLauncher, proyecto de código abierto creado por voluntarios:",
 			"creditAnd": "y",
-			"creditSuffix": "(mitkomm)",
-			"backendOwnership": "Los servicios de cuenta, skins y autenticación (CubicAuth, Microsoft) pertenecen al proyecto original Cubic Launcher.",
-			"originalLogosCredit": "Logos originales de CubicLauncher. Todo el crédito es para el proyecto base."
+			"creditSuffix": "(mitkomm). Todo el crédito del proyecto original es para sus creadores.",
+			"originalDiscord": "Discord de CubicLauncher",
+			"originalGithub": "GitHub de CubicLauncher",
+			"originalReportIssue": "Reportar un problema en CubicLauncher",
+			"backendOwnership": "Los servicios de cuenta, skins y autenticación (CubicAuth, Microsoft) pertenecen al proyecto original."
 		},
 		"java": {
 			"configTitle": "Configuración de Java",

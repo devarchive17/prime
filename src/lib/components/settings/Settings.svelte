@@ -402,7 +402,16 @@
 					storageKey="section_about"
 				>
 					<div class="about-content">
-						<Icon name="brand:cubic" size={88} />
+						<span
+							class="about-logo"
+							role="img"
+							aria-label={t("settings.about.appName")}
+						>
+							<Icon name="brand:cubic" size={88} />
+						</span>
+						<p class="about-title">
+							{t("settings.about.appName")}
+						</p>
 						<p class="about-desc">
 							{t("settings.about.description")}
 						</p>
@@ -410,6 +419,7 @@
 							<button
 								type="button"
 								class="about-icon-btn"
+								title={t("settings.about.discord")}
 								aria-label={t("settings.about.discord")}
 								onclick={() =>
 									openUrl("https://discord.gg/XQrRFWRyp")}
@@ -420,36 +430,14 @@
 									class="about-icon-img"
 								/>
 							</button>
-							<button
-								type="button"
-								class="about-icon-btn"
-								aria-label={t("settings.about.openSource")}
-								onclick={() =>
-									openUrl(
-										"https://github.com/CubicLauncherDevs/CubicLauncher",
-									)}
-							>
-								<Icon
-									name="brand:github"
-									size={20}
-									class="about-icon-img"
-								/>
-							</button>
-							<button
-								type="button"
-								class="about-icon-btn"
-								aria-label={t("settings.about.reportIssue")}
-								onclick={() =>
-									openUrl(
-										"https://github.com/CubicLauncherDevs/CubicLauncher/issues",
-									)}
-							>
-								<Icon
-									name="ui:flag"
-									size={20}
-									class="about-icon-img"
-								/>
-							</button>
+							<!-- TODO: Papi Launcher Prime no tiene repo público todavía. Cuando exista, convertir estos iconos en <button> con title/aria-label de settings.about.openSource y settings.about.reportIssue, enlazando a su GitHub y a su sección de issues.
+							<span class="about-icon-btn" aria-hidden="true">
+								<Icon name="brand:github" size={20} class="about-icon-img" />
+							</span>
+							<span class="about-icon-btn" aria-hidden="true">
+								<Icon name="ui:flag" size={20} class="about-icon-img" />
+							</span>
+							-->
 						</div>
 						<p class="about-credit">
 							{t("settings.about.creditMadeBy")}
@@ -461,36 +449,105 @@
 							>
 								endersan17
 							</button>
-							{t("settings.about.creditForkAfter")}
-							<button
-								type="button"
-								class="about-link"
-								onclick={() =>
-									openUrl("https://github.com/staff6773")}
-							>
-								Notstaff
-							</button>
-							{t("settings.about.creditAnd")}
-							<button
-								type="button"
-								class="about-link"
-								onclick={() =>
-									openUrl("https://github.com/santiagolxx")}
-							>
-								Santiagolxx
-							</button>
-							{t("settings.about.creditSuffix")}
 						</p>
-						<p class="about-credit">
-							{t("settings.about.backendOwnership")}
-						</p>
-						<div class="about-orig-logos" aria-hidden="true">
-							<Icon name="brand:cubic-old" size={32} />
-							<Icon name="brand:cubic-legacy" size={32} />
+						<hr class="about-separator" />
+						<div class="about-original">
+							<p class="about-original-label">
+								{t("settings.about.baseLabel")}
+							</p>
+							<div
+								class="about-orig-logos"
+								role="img"
+								aria-label={t("settings.about.originalName")}
+							>
+								<Icon name="brand:cubic-old" size={40} />
+								<Icon name="brand:cubic-legacy" size={40} />
+							</div>
+							<p class="about-original-credit">
+								{t("settings.about.baseCreditBefore")}
+								<button
+									type="button"
+									class="about-link"
+									onclick={() =>
+										openUrl("https://github.com/staff6773")}
+								>
+									Notstaff
+								</button>
+								{t("settings.about.creditAnd")}
+								<button
+									type="button"
+									class="about-link"
+									onclick={() =>
+										openUrl(
+											"https://github.com/santiagolxx",
+										)}
+								>
+									Santiagolxx
+								</button>
+								{t("settings.about.creditSuffix")}
+							</p>
+							<div class="about-icons">
+								<button
+									type="button"
+									class="about-icon-btn"
+									title={t("settings.about.originalDiscord")}
+									aria-label={t(
+										"settings.about.originalDiscord",
+									)}
+									onclick={() =>
+										openUrl(
+											"https://discord.com/invite/xvHtwE7QUv",
+										)}
+								>
+									<Icon
+										name="brand:discord"
+										size={20}
+										class="about-icon-img"
+									/>
+								</button>
+								<button
+									type="button"
+									class="about-icon-btn"
+									title={t("settings.about.originalGithub")}
+									aria-label={t(
+										"settings.about.originalGithub",
+									)}
+									onclick={() =>
+										openUrl(
+											"https://github.com/CubicLauncherDevs/CubicLauncher",
+										)}
+								>
+									<Icon
+										name="brand:github"
+										size={20}
+										class="about-icon-img"
+									/>
+								</button>
+								<button
+									type="button"
+									class="about-icon-btn"
+									title={t(
+										"settings.about.originalReportIssue",
+									)}
+									aria-label={t(
+										"settings.about.originalReportIssue",
+									)}
+									onclick={() =>
+										openUrl(
+											"https://github.com/CubicLauncherDevs/CubicLauncher/issues",
+										)}
+								>
+									<Icon
+										name="ui:flag"
+										size={20}
+										class="about-icon-img"
+									/>
+								</button>
+							</div>
+							<p class="about-original-notice">
+								{t("settings.about.backendOwnership")}
+							</p>
 						</div>
-						<p class="about-credit">
-							{t("settings.about.originalLogosCredit")}
-						</p>
 					</div>
 				</CollapsibleSection>
 			</div>
@@ -964,13 +1021,64 @@
 		text-align: center;
 	}
 
+	.about-logo {
+		display: inline-flex;
+	}
+
+	.about-title {
+		font-size: 1.05rem;
+		font-weight: 600;
+		color: var(--text-primary);
+		margin: 0;
+	}
+
 	.about-desc {
 		font-size: 0.8rem;
 		color: var(--text-secondary);
 		line-height: 1.5;
 		white-space: pre-line;
-		max-width: 280px;
+		max-width: 300px;
 		margin: 0;
+	}
+
+	.about-separator {
+		width: 100%;
+		max-width: 320px;
+		border: none;
+		border-top: 1px solid var(--border-color);
+		margin: 6px 0;
+	}
+
+	.about-original {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		text-align: center;
+	}
+
+	.about-original-label {
+		font-size: 0.65rem;
+		font-weight: 600;
+		letter-spacing: 0.12em;
+		color: var(--text-secondary);
+		margin: 0;
+	}
+
+	.about-original-credit {
+		font-size: 0.72rem;
+		color: var(--text-secondary);
+		line-height: 1.5;
+		margin: 0;
+		max-width: 300px;
+	}
+
+	.about-original-notice {
+		font-size: 0.65rem;
+		color: var(--text-secondary);
+		line-height: 1.5;
+		margin: 0;
+		max-width: 300px;
 	}
 
 	.about-icons {
@@ -1011,10 +1119,9 @@
 	}
 
 	.about-credit {
-		font-size: 0.7rem;
-		color: var(--text-muted);
+		font-size: 0.75rem;
+		color: var(--text-secondary);
 		margin: 0;
-		opacity: 0.7;
 	}
 
 	.about-link {
