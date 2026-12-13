@@ -14,7 +14,7 @@ pub fn default_roots(provider: Provider) -> Vec<PathBuf> {
     };
     let home = base.home_dir();
     let mut roots = match provider {
-        Provider::Official => vec![
+        Provider::Official | Provider::Other => vec![
             home.join(".minecraft"),
             base.data_dir().join(".minecraft"),
             home.join("Library/Application Support/minecraft"),
@@ -105,7 +105,7 @@ pub fn scan_root(
 ) -> Result<Vec<Candidate>, String> {
     let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
     let mut candidates = match provider {
-        Provider::Official => official(&root, latest),
+        Provider::Official | Provider::Other => official(&root, latest),
         Provider::Multimc => multimc(&root),
         Provider::Xmcl => xmcl(&root),
         Provider::Sklauncher => sklauncher(&root),

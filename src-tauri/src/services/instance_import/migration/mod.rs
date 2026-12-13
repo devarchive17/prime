@@ -25,6 +25,9 @@ pub enum Provider {
     Xmcl,
     Sklauncher,
     Legacy,
+    // Launchers clásicos (TLauncher y similares) que solo dejan la carpeta
+    // compartida `.minecraft`: se escanea igual que el oficial.
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
@@ -101,7 +104,10 @@ pub struct MigrationResult {
 
 pub async fn scan(provider: Provider, root: Option<String>) -> Result<Scan, String> {
     // Cached Mojang metadata resolves latest-release/snapshot and uninstalled vanilla profiles.
-    let latest = if matches!(provider, Provider::Official | Provider::Legacy) {
+    let latest = if matches!(
+        provider,
+        Provider::Official | Provider::Legacy | Provider::Other
+    ) {
         tokio::time::timeout(
             Duration::from_secs(10),
             crate::commands::download::get_available_versions(),

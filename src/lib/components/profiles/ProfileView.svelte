@@ -16,6 +16,7 @@
 	import { t } from "#lib/i18n/index.js";
 	import { logout, switchUser, removeUser } from "#lib/api/cubicApi.js";
 	import AccountSetup from "#lib/components/layout/auth/AccountSetup.svelte";
+	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import AddAccountCard from "#lib/components/layout/UserMenu/AddAccountCard.svelte";
 	import AccountListItem from "./AccountListItem.svelte";
 	import SkinCapeManager from "./SkinCapeManager.svelte";
@@ -39,7 +40,7 @@
 	let editingName = $state("");
 	let accountProvider = $state<AccountProvider | null>(null);
 	let accountTrigger: HTMLElement | null = null;
-	let removingUserUuid = $state<string | null>(null);
+	let confirmDeleteOpen = $state(false);
 	let selectedIdx = $state(launcherStore.settings.active_user_idx ?? 0);
 	let closing = $state(false);
 
@@ -74,7 +75,7 @@
 	async function handleSwitchUser(idx: number) {
 		if (idx === launcherStore.settings.active_user_idx) return;
 		launcherStore.settings.active_user_idx = idx;
-		removingUserUuid = null;
+		confirmDeleteOpen = false;
 		editingIdx = null;
 		markLocalSettingsChange();
 		const user = await switchUser(idx);
@@ -104,7 +105,7 @@
 				launcherStore.settings.active_user_idx - 1,
 			);
 		}
-		removingUserUuid = null;
+		confirmDeleteOpen = false;
 		selectedIdx = launcherStore.settings.active_user_idx;
 		markLocalSettingsChange();
 		await removeUser(uuid);
@@ -121,7 +122,7 @@
 	function accountAdded() {
 		selectedIdx = launcherStore.settings.active_user_idx;
 		editingIdx = null;
-		removingUserUuid = null;
+		confirmDeleteOpen = false;
 	}
 
 	async function closeAccountSetup() {
@@ -346,32 +347,13 @@
 								</button>
 							{/if}
 
-							{#if removingUserUuid === selectedUser.uuid}
-								<button
-									type="button"
-									class="btn-primary confirm-yes"
-									onclick={() =>
-										handleRemoveUser(selectedUser.uuid)}
-								>
-									{t("userMenu.yes")}
-								</button>
-								<button
-									type="button"
-									class="btn-secondary confirm-no"
-									onclick={() => (removingUserUuid = null)}
-								>
-									{t("userMenu.no")}
-								</button>
-							{:else}
-								<button
-									type="button"
-									class="btn-danger"
-									onclick={() =>
-										(removingUserUuid = selectedUser.uuid)}
-								>
-									{t("userMenu.removeUser")}
-								</button>
-							{/if}
+							<button
+								type="button"
+								class="btn-danger"
+								onclick={() => (confirmDeleteOpen = true)}
+							>
+								{t("userMenu.removeUser")}
+							</button>
 						</div>
 					</div>
 
@@ -482,6 +464,33 @@
 		onsuccess={accountAdded}
 		onclose={closeAccountSetup}
 	/>
+{/if}
+
+{#if selectedUser}
+	<ModalBase
+		bind:open={confirmDeleteOpen}
+		title={t("userMenu.removeUserConfirmTitle")}
+	>
+		<p class="confirmation-message">
+			{t("userMenu.removeUserConfirmDesc", {
+				name: selectedUser.username,
+			})}
+		</p>
+		{#snippet footer()}
+			<button
+				type="button"
+				class="btn-secondary"
+				onclick={() => (confirmDeleteOpen = false)}
+				>{t("common.cancel")}</button
+			>
+			<button
+				type="button"
+				class="btn-primary"
+				onclick={() => void handleRemoveUser(selectedUser.uuid)}
+				>{t("userMenu.removeUser")}</button
+			>
+		{/snippet}
+	</ModalBase>
 {/if}
 
 <style>
@@ -734,18 +743,6 @@
 	.btn-icon:hover {
 		background: var(--surface-hover);
 		color: var(--text-primary);
-	}
-
-	.confirm-yes:hover {
-		background: var(--color-success);
-		color: var(--bg-main);
-		opacity: 1;
-	}
-
-	.confirm-no:hover {
-		background: var(--color-error);
-		color: var(--bg-main);
-		opacity: 1;
 	}
 
 	.hero-empty {

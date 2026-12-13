@@ -91,6 +91,13 @@
 			hint: t("migration.legacyHint"),
 			folder: t("migration.legacyFolder"),
 		},
+		{
+			id: "other" as MigrationProvider,
+			icon: "instance:folder",
+			label: t("migration.other"),
+			hint: t("migration.otherHint"),
+			folder: t("migration.otherFolder"),
+		},
 	]);
 	const groups = $derived(
 		(["container", "version"] as const)

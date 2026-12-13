@@ -105,6 +105,9 @@
 		"legacy": "Papi Launcher Legacy",
 		"legacyHint": "Versions and containers from Papi Launcher Legacy",
 		"legacyFolder": "Select the Papi Launcher Legacy .hmcl folder.",
+		"other": "Other launchers",
+		"otherHint": "Shared .minecraft folder from classic launchers, like TLauncher, among others.",
+		"otherFolder": "Select your launcher's shared .minecraft folder (the one containing versions/).",
 		"containersGroup": "Containers",
 		"versionsGroup": "Installed versions",
 		"external": "External",
@@ -850,6 +853,8 @@
 		"addFirstAccount": "Add your first account",
 		"add": "Add",
 		"removeUser": "Remove",
+		"removeUserConfirmTitle": "Delete this profile?",
+		"removeUserConfirmDesc": "The account {name} will be removed from your launcher. This action cannot be undone.",
 		"close": "Close",
 		"yes": "Yes",
 		"no": "No",
@@ -1513,7 +1518,7 @@
 		"next": "Next",
 		"prev": "Previous",
 		"finish": "Start",
-		"brief": "Brief",
+		"brief": "Quick",
 		"briefDesc": "Just what you need to start playing.",
 		"full": "Full",
 		"fullDesc": "Everything, explained calmly, step by step.",
@@ -1530,7 +1535,7 @@
 		},
 		"slide2": {
 			"title": "Which account will you use?",
-			"desc": "Choose how you want to play: with a free name, with your Minecraft account if you have one, or another option. If you're not sure, pick the free one — you can change it later whenever you like."
+			"desc": "Choose how you want to play: with an offline name (no account), with your Minecraft account if you have one, or another option. If you're not sure, pick offline — you can change it later whenever you like."
 		},
 		"slideView": {
 			"title": "View containers",
