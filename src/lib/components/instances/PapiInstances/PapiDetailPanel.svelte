@@ -16,6 +16,7 @@
 		type ContainerCard,
 	} from "#lib/api/papiInstances.js";
 	import Icon from "#lib/icons/Icon.svelte";
+	import { getLoaderLogo } from "#lib/icons/logos.js";
 	import ImageIcon from "#lib/icons/ImageIcon.svelte";
 	import ChevronRightIcon from "#lib/icons/ChevronRightIcon.svelte";
 	import InstanceIcon from "#lib/components/instances/InstanceIcon.svelte";
@@ -70,6 +71,7 @@
 	const loaderLabel = $derived(
 		instance.loader.charAt(0).toUpperCase() + instance.loader.slice(1),
 	);
+	const loaderIcon = $derived(getLoaderLogo(instance.loader));
 	const playtimeLabel = $derived(
 		formatPlaytime(instance.playtime_seconds, t),
 	);
@@ -202,7 +204,12 @@
 			{t("papiInstances.minecraft")}
 		</h3>
 		<div class="mc-row">
-			<span>
+			<span class="mc-version">
+				<img
+					src={loaderIcon}
+					alt={instance.loader}
+					class="loader-icon"
+				/>
 				Minecraft {minecraftVersion(instance.version)} · {loaderLabel}
 			</span>
 			<button
@@ -487,6 +494,19 @@
 		gap: 10px;
 		font-size: 0.85rem;
 		color: var(--text-secondary);
+	}
+	.mc-version {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.loader-icon {
+		width: 14px;
+		height: 14px;
+		object-fit: contain;
+		flex-shrink: 0;
+		border-radius: 2px;
 	}
 	.general {
 		display: flex;

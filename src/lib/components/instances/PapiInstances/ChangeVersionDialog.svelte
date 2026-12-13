@@ -10,7 +10,11 @@
 		loadInstalledVersions,
 		versionsState,
 	} from "#lib/state/versionsState.svelte.js";
-	import { describeInstalledVersion } from "#lib/utils/versionUtils.js";
+	import {
+		describeInstalledVersion,
+		parseVersionId,
+	} from "#lib/utils/versionUtils.js";
+	import { getLoaderLogo } from "#lib/icons/logos.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 
 	let {
@@ -127,6 +131,12 @@
 							aria-label={describeInstalledVersion(item)}
 							onchange={() => (selected = item)}
 						/>
+						<img
+							src={getLoaderLogo(parseVersionId(item).loader)}
+							alt=""
+							aria-hidden="true"
+							class="loader-icon"
+						/>
 						<span class="row-name" title={item}>
 							{describeInstalledVersion(item)}
 						</span>
@@ -218,6 +228,13 @@
 	}
 	.row.selected {
 		background: var(--bg-item-active);
+	}
+	.loader-icon {
+		width: 14px;
+		height: 14px;
+		object-fit: contain;
+		flex-shrink: 0;
+		border-radius: 2px;
 	}
 	.row-name {
 		flex: 1;
