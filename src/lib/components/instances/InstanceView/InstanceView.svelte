@@ -16,9 +16,6 @@
 	} from "#lib/state/downloadQueueState.svelte.js";
 	import InstanceHeader from "./InstanceHeader.svelte";
 	import InstanceModpack from "./InstanceModpack.svelte";
-	import ImageIcon from "#lib/icons/ImageIcon.svelte";
-	import ChevronRightIcon from "#lib/icons/ChevronRightIcon.svelte";
-	import Icon from "#lib/icons/Icon.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import PanelSkeleton from "#lib/components/ui/PanelSkeleton.svelte";
 	import MarketCatalogSkeleton from "#lib/components/market/MarketCatalogSkeleton.svelte";
@@ -196,67 +193,7 @@
 		bind:this={tabContentEl}
 	>
 		{#if activeSection === "detalles"}
-			<div class="details-section" in:fade={{ duration: 400 }}>
-				<div class="nav-card">
-					<span class="nav-card-header">
-						<span class="nav-card-title"
-							>{t("instanceView.tabs.details")}</span
-						>
-					</span>
-					<div class="nav-items">
-						<button
-							type="button"
-							class="nav-item"
-							onclick={() => (activeSection = "servers")}
-						>
-							<span class="nav-icon"
-								><Icon
-									name="instance:multiplayer"
-									fallbackName="instance:servers"
-									size={18}
-								/></span
-							>
-							<span class="nav-label">{t("servers.title")}</span>
-							<span class="nav-chevron"
-								><ChevronRightIcon size={14} /></span
-							>
-						</button>
-						<button
-							type="button"
-							class="nav-item"
-							onclick={() => (activeSection = "screenshots")}
-						>
-							<span class="nav-icon"><ImageIcon size={18} /></span
-							>
-							<span class="nav-label"
-								>{t("instanceView.tabs.screenshots")}</span
-							>
-							<span class="nav-chevron"
-								><ChevronRightIcon size={14} /></span
-							>
-						</button>
-						<button
-							type="button"
-							class="nav-item"
-							onclick={() => (activeSection = "diagnostics")}
-						>
-							<span class="nav-icon"
-								><Icon
-									name="instance:check-square"
-									fallbackName="instance:grid"
-									size={18}
-								/></span
-							>
-							<span class="nav-label"
-								>{t("diagnostics.title")}</span
-							>
-							<span class="nav-chevron"
-								><ChevronRightIcon size={14} /></span
-							>
-						</button>
-					</div>
-				</div>
-			</div>
+			<div class="details-section" in:fade={{ duration: 400 }}></div>
 		{:else}
 			<div class="subview-section" in:fade={{ duration: 400 }}>
 				{#if marketContentType}
@@ -386,143 +323,15 @@
 		overflow: hidden;
 	}
 
-	.nav-card {
-		position: absolute;
-		bottom: 24px;
-		left: 24px;
-		width: 340px;
-		max-width: calc(100% - 48px);
-		border-radius: var(--border-radius);
-		background: var(--bg-card);
-		border: 1px solid var(--border);
-		overflow: hidden;
-		transition: box-shadow 0.6s cubic-bezier(0.25, 0.1, 0.25, 1);
-	}
-
-	.nav-card:hover {
-		box-shadow: var(--shadow-lg);
-	}
-
-	.nav-card-header {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 9px 14px;
-		color: var(--text-tertiary);
-		font-family: inherit;
-		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.3px;
-		text-transform: uppercase;
-		user-select: none;
-	}
-
-	.nav-card-title {
-		flex: 1;
-	}
-
-	.nav-items {
-		overflow: hidden;
-		max-height: 82px;
-		transition: max-height 0.6s cubic-bezier(0.25, 0.1, 0.25, 1);
-	}
-
-	.nav-card:hover .nav-items,
-	.nav-card:focus-within .nav-items {
-		max-height: 360px;
-	}
-
-	.nav-item {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 40px;
-		padding: 10px 14px;
-		background: transparent;
-		border: none;
-		color: var(--text-secondary);
-		font-family: inherit;
-		font-size: 0.82rem;
-		font-weight: 600;
-		cursor: pointer;
-		transition:
-			background 0.12s ease,
-			color 0.12s ease;
-		text-align: left;
-		width: 100%;
-	}
-
-	.nav-item:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: -2px;
-	}
-
-	.nav-item:hover {
-		background: color-mix(
-			in srgb,
-			var(--bg-sidebar) 100%,
-			var(--text-primary) 2%
-		);
-		color: var(--text-primary);
-	}
-
-	.nav-icon {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 20px;
-		height: 20px;
-		flex-shrink: 0;
-		opacity: 0.7;
-	}
-
-	.nav-item:hover .nav-icon {
-		opacity: 1;
-	}
-
-	.nav-label {
-		flex: 1;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.nav-chevron {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 16px;
-		height: 20px;
-		flex-shrink: 0;
-		opacity: 0.4;
-		transition:
-			transform 0.15s ease,
-			opacity 0.15s ease;
-	}
-
-	.nav-item:hover .nav-chevron {
-		opacity: 0.8;
-		transform: translateX(2px);
-	}
-
 	@media (max-width: 700px) {
 		.tab-content {
 			padding: 16px;
-		}
-		.nav-card {
-			bottom: 16px;
-			left: 16px;
-			max-width: calc(100% - 32px);
 		}
 	}
 
 	@media (max-width: 400px) {
 		.tab-content {
 			padding: 12px;
-		}
-		.nav-card {
-			bottom: 12px;
-			left: 12px;
-			max-width: calc(100% - 24px);
 		}
 	}
 </style>

@@ -10,7 +10,6 @@
 	import Icon from "#lib/icons/Icon.svelte";
 	import { animateWidth } from "#lib/utils/animateWidth.js";
 	import { animDuration } from "#lib/utils/animations.js";
-	import { formatPlaytime, hasPlaytime } from "#lib/utils/playtime.js";
 	import { writeLiveText, type LiveTextState } from "#lib/utils/liveText.js";
 
 	let {
@@ -72,10 +71,6 @@
 				: instance.status === "error"
 					? "status-error"
 					: "status-idle",
-	);
-
-	const playtimeLabel = $derived(
-		formatPlaytime(instance.playtime_seconds, t),
 	);
 
 	let visible = $state(true);
@@ -307,30 +302,6 @@
 
 			<div class="details-row">
 				{#if modpack}{@render modpack()}{/if}
-				<div class="path-row">
-					<Icon name="instance:folder" size={12} />
-					<span class="path-text" title={instance.path}
-						>{instance.path}</span
-					>
-					<button
-						type="button"
-						class="icon-btn"
-						onclick={() => openDir()}
-						title={t("instanceView.details.location")}
-					>
-						<Icon name="instance:external-link" size={13} />
-					</button>
-				</div>
-				{#if hasPlaytime(instance.playtime_seconds)}
-					<div class="playtime">
-						<Icon name="instance:clock" size={12} />
-						<span
-							>{t("instanceView.playtime", {
-								time: playtimeLabel,
-							})}</span
-						>
-					</div>
-				{/if}
 			</div>
 		</div>
 		<div
@@ -673,51 +644,6 @@
 		min-width: 0;
 	}
 
-	.path-row {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		min-width: 0;
-		color: var(--text-tertiary);
-		font-size: 0.65rem;
-	}
-
-	.path-text {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		max-width: 300px;
-	}
-
-	.icon-btn {
-		background: transparent;
-		border: none;
-		color: var(--text-tertiary);
-		cursor: pointer;
-		padding: 2px;
-		display: flex;
-		align-items: center;
-		transition: color 0.15s;
-		flex-shrink: 0;
-	}
-
-	.icon-btn:hover {
-		color: var(--text-primary);
-	}
-
-	.playtime {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		font-size: 0.65rem;
-		color: var(--text-tertiary);
-		white-space: nowrap;
-	}
-
-	.playtime :global(.icon-svg) {
-		flex-shrink: 0;
-	}
-
 	.actions-row {
 		display: flex;
 		gap: 4px;
@@ -854,11 +780,5 @@
 	.compact-spacer {
 		flex: 1;
 		min-width: 8px;
-	}
-
-	@media (max-width: 550px) {
-		.path-text {
-			max-width: 160px;
-		}
 	}
 </style>

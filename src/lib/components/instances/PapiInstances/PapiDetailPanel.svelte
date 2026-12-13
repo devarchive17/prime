@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from "svelte";
+	import { invoke } from "@tauri-apps/api/core";
 	import { t } from "#lib/i18n/index.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
 	import { launcherStore, showError } from "#lib/state/state.svelte.js";
@@ -15,6 +16,8 @@
 		type ContainerCard,
 	} from "#lib/api/papiInstances.js";
 	import Icon from "#lib/icons/Icon.svelte";
+	import ImageIcon from "#lib/icons/ImageIcon.svelte";
+	import ChevronRightIcon from "#lib/icons/ChevronRightIcon.svelte";
 	import InstanceIcon from "#lib/components/instances/InstanceIcon.svelte";
 	import DeleteInstanceModal from "#lib/components/layout/Sidebar/DeleteInstanceModal.svelte";
 	import ContentTab from "#lib/components/instances/InstanceView/ContentTab.svelte";
@@ -24,6 +27,7 @@
 		minecraftVersion,
 		withoutInstance,
 	} from "#lib/utils/papiInstances.js";
+	import { formatPlaytime, hasPlaytime } from "#lib/utils/playtime.js";
 
 	let {
 		instance,
@@ -66,6 +70,9 @@
 	const loaderLabel = $derived(
 		instance.loader.charAt(0).toUpperCase() + instance.loader.slice(1),
 	);
+	const playtimeLabel = $derived(
+		formatPlaytime(instance.playtime_seconds, t),
+	);
 
 	$effect(() => {
 		if (card && card.id !== syncedFor) {
@@ -87,6 +94,17 @@
 			await killInst(instance.uuid);
 		} else {
 			await launchInstance(instance);
+		}
+	}
+
+	async function handleOpenLogs() {
+		try {
+			await invoke("open_log_window", {
+				instanceId: instance.uuid,
+				instanceName: instance.name,
+			});
+		} catch (e) {
+			showError(t("errors.title"), String(e));
 		}
 	}
 
@@ -246,6 +264,108 @@
 				>
 			</span>
 		</label>
+		<div class="field">
+			<span>{t("papiInstances.containerPath")}</span>
+			<div class="path-row">
+				<Icon name="instance:folder" size={14} />
+				<span class="path-text" title={instance.path}
+					>{instance.path}</span
+				>
+				<button
+					type="button"
+					class="icon-btn"
+					onclick={() => void handleOpenFolder()}
+					title={t("instanceView.details.location")}
+					aria-label={t("instanceView.details.location")}
+				>
+					<Icon name="instance:external-link" size={14} />
+				</button>
+			</div>
+		</div>
+		{#if hasPlaytime(instance.playtime_seconds)}
+			<div class="playtime">
+				<Icon name="instance:clock" size={14} />
+				<span>
+					{t("instanceView.playtime", { time: playtimeLabel })}
+				</span>
+			</div>
+		{/if}
+	</section>
+
+	<section class="panel-block">
+		<h3>{t("servers.title")}</h3>
+		<button
+			type="button"
+			class="btn-secondary section-link"
+			onclick={() =>
+				onopenfull(instance, { section: "servers", source: "local" })}
+		>
+			<Icon
+				name="instance:multiplayer"
+				fallbackName="instance:servers"
+				size={16}
+			/>
+			<span class="section-link-label"
+				>{t("papiInstances.viewServers")}</span
+			>
+			<ChevronRightIcon size={14} />
+		</button>
+	</section>
+
+	<section class="panel-block">
+		<h3>{t("instanceView.tabs.screenshots")}</h3>
+		<button
+			type="button"
+			class="btn-secondary section-link"
+			onclick={() =>
+				onopenfull(instance, {
+					section: "screenshots",
+					source: "local",
+				})}
+		>
+			<ImageIcon size={16} />
+			<span class="section-link-label"
+				>{t("papiInstances.viewScreenshots")}</span
+			>
+			<ChevronRightIcon size={14} />
+		</button>
+	</section>
+
+	<section class="panel-block">
+		<h3>{t("diagnostics.title")}</h3>
+		<button
+			type="button"
+			class="btn-secondary section-link"
+			onclick={() =>
+				onopenfull(instance, {
+					section: "diagnostics",
+					source: "local",
+				})}
+		>
+			<Icon
+				name="instance:check-square"
+				fallbackName="instance:grid"
+				size={16}
+			/>
+			<span class="section-link-label"
+				>{t("papiInstances.viewDiagnostics")}</span
+			>
+			<ChevronRightIcon size={14} />
+		</button>
+	</section>
+
+	<section class="panel-block">
+		<h3>{t("instanceView.tabs.logs")}</h3>
+		<button
+			type="button"
+			class="btn-secondary section-link"
+			onclick={() => void handleOpenLogs()}
+		>
+			<Icon name="instance:code" size={16} />
+			<span class="section-link-label">{t("papiInstances.viewLogs")}</span
+			>
+			<ChevronRightIcon size={14} />
+		</button>
 	</section>
 
 	<button
@@ -398,6 +518,55 @@
 	}
 	.inline-edit textarea {
 		resize: vertical;
+	}
+	.path-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		color: var(--text-tertiary);
+		font-size: 0.8rem;
+	}
+	.path-text {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-width: 300px;
+	}
+	.icon-btn {
+		background: transparent;
+		border: none;
+		color: var(--text-tertiary);
+		cursor: pointer;
+		padding: 2px;
+		display: flex;
+		align-items: center;
+		transition: color 0.15s;
+		flex-shrink: 0;
+	}
+	.icon-btn:hover {
+		color: var(--text-primary);
+	}
+	.playtime {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 0.8rem;
+		color: var(--text-tertiary);
+		white-space: nowrap;
+	}
+	.playtime :global(.icon-svg) {
+		flex-shrink: 0;
+	}
+	.section-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		width: 100%;
+	}
+	.section-link-label {
+		flex: 1;
+		text-align: left;
 	}
 	.simple-ui-btn {
 		display: inline-flex;
