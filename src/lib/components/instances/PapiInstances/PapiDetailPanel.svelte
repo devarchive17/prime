@@ -197,7 +197,10 @@
 	</div>
 
 	<section class="panel-block">
-		<h3>{t("papiInstances.minecraft")}</h3>
+		<h3>
+			<Icon name="instance:box" size={16} />
+			{t("papiInstances.minecraft")}
+		</h3>
 		<div class="mc-row">
 			<span>
 				Minecraft {minecraftVersion(instance.version)} · {loaderLabel}
@@ -472,6 +475,9 @@
 	}
 	.panel-block h3 {
 		margin: 0 0 8px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-size: 0.95rem;
 	}
 	.mc-row {

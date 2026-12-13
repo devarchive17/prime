@@ -12,8 +12,10 @@
 		type ContainerContentEntry,
 		type ContentKind,
 	} from "#lib/api/containerContent.js";
+	import Icon from "#lib/icons/Icon.svelte";
 	import {
 		CONTENT_KINDS,
+		KIND_ICONS,
 		filterAvailable,
 		isAlreadyAdded,
 	} from "#lib/utils/contentList.js";
@@ -117,8 +119,10 @@
 				aria-selected={kind === k}
 				class:active={kind === k}
 				onclick={() => (kind = k)}
-				>{t(`containerContent.kinds.${k}`)}</button
 			>
+				<Icon name={KIND_ICONS[k]} size={14} />
+				{t(`containerContent.kinds.${k}`)}
+			</button>
 		{/each}
 	</div>
 	<div class="search-field">
@@ -158,6 +162,7 @@
 										.checked,
 								)}
 						/>
+						<Icon name={KIND_ICONS[item.kind]} size={16} />
 						<span class="row-name" title={item.fileName}
 							>{item.fileName}</span
 						>
@@ -230,6 +235,11 @@
 	button:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
+	}
+	.dialog-tabs button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.dialog-tabs button.active {
 		border-color: var(--accent-primary);

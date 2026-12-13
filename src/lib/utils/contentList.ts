@@ -13,6 +13,14 @@ export const CONTENT_KINDS: ContentKind[] = [
 	"world",
 ];
 
+/** Mismos iconos que los botones de descarga de la sidebar, por tipo de contenido. */
+export const KIND_ICONS: Record<string, string> = {
+	mod: "instance:market",
+	resourcepack: "ui:resources",
+	shaderpack: "ui:shaders",
+	world: "instance:worlds",
+};
+
 export function sortEntries(
 	entries: ContainerContentEntry[],
 	sort: ContentSort,

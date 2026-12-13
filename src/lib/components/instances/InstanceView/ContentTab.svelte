@@ -7,6 +7,7 @@
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import Lupa from "#lib/icons/Lupa.svelte";
 	import TrashIcon from "#lib/icons/Trash.svelte";
+	import Icon from "#lib/icons/Icon.svelte";
 	import {
 		getContainerManifest,
 		removeContainerContent,
@@ -18,6 +19,7 @@
 	} from "#lib/api/containerContent.js";
 	import {
 		CONTENT_KINDS,
+		KIND_ICONS,
 		filterEntries,
 		type ContentSort,
 	} from "#lib/utils/contentList.js";
@@ -232,6 +234,7 @@
 				<div class="section-block">
 					<div class="section-head">
 						<h3>
+							<Icon name={KIND_ICONS[section.kind]} size={16} />
 							{t(`containerContent.kinds.${section.kind}`)}
 							<span>{section.count}</span>
 						</h3>
@@ -260,6 +263,10 @@
 										class="row"
 										class:disabled-entry={!entry.enabled}
 									>
+										<Icon
+											name={KIND_ICONS[section.kind]}
+											size={16}
+										/>
 										<span
 											class="row-name"
 											title={section.kind === "world"
@@ -331,6 +338,10 @@
 							<ul class="rows loose-rows">
 								{#each looseWorldRows as world (world.folder)}
 									<li class="row">
+										<Icon
+											name={KIND_ICONS.world}
+											size={16}
+										/>
 										<span
 											class="row-name"
 											title={world.name}
@@ -398,6 +409,10 @@
 		border: 1px solid var(--border);
 		border-radius: var(--border-radius-sm);
 		color: var(--text-tertiary);
+		transition: border-color 0.15s ease;
+	}
+	.search-field:focus-within {
+		border-color: var(--accent-primary);
 	}
 	.search-field input {
 		flex: 1;
@@ -432,8 +447,7 @@
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
-	button:focus-visible,
-	input:focus-visible {
+	button:focus-visible {
 		outline: 2px solid var(--accent-primary);
 		outline-offset: 2px;
 	}
@@ -446,6 +460,9 @@
 	}
 	.section-head h3 {
 		margin: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.loose-rows {
 		margin-top: 8px;
