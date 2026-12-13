@@ -436,6 +436,15 @@
 								type="button"
 								class="about-link"
 								onclick={() =>
+									openUrl("https://github.com/endersan17")}
+							>
+								endersan17
+							</button>
+							{t("settings.about.creditForkAfter")}
+							<button
+								type="button"
+								class="about-link"
+								onclick={() =>
 									openUrl("https://github.com/staff6773")}
 							>
 								Notstaff
