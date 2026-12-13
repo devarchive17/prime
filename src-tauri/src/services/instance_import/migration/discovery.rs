@@ -1,4 +1,4 @@
-use super::{Candidate, Provider};
+use super::{Candidate, CandidateKind, Provider};
 use crate::services::instance_import::{launchers::multimc::parser, sanitize_instance_name};
 use serde_json::Value;
 use std::{
@@ -22,6 +22,13 @@ pub fn default_roots(provider: Provider) -> Vec<PathBuf> {
         ],
         Provider::Multimc => multimc_candidate_roots(base.data_dir(), home),
         Provider::Sklauncher => sklauncher_candidate_roots(base.data_dir(), home),
+        // Legacy keeps its registry in `<cwd>/.hmcl`: on Linux normally
+        // `~/.hmcl`, on Windows `%APPDATA%/.hmcl`, on macOS the global dir.
+        Provider::Legacy => vec![
+            home.join(".hmcl"),
+            base.data_dir().join(".hmcl"),
+            home.join("Library/Application Support/hmcl"),
+        ],
         Provider::Xmcl => vec![
             // Data directory (holds instances.json). Linux ~/.config/xmcl,
             // macOS ~/Library/Application Support/xmcl, Windows %APPDATA%\xmcl.
@@ -97,11 +104,44 @@ pub fn scan_root(
     latest: &[(String, String)],
 ) -> Result<Vec<Candidate>, String> {
     let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
-    match provider {
+    let mut candidates = match provider {
         Provider::Official => official(&root, latest),
         Provider::Multimc => multimc(&root),
         Provider::Xmcl => xmcl(&root),
         Provider::Sklauncher => sklauncher(&root),
+        Provider::Legacy => legacy(&root, latest),
+    }?;
+    annotate_origin(
+        &mut candidates,
+        &crate::core::PathManager::get().get_shared_dir(),
+        &crate::core::PathManager::get().get_instance_dir(),
+        &crate::services::version_installation::installed_versions(
+            &crate::core::PathManager::get().get_shared_dir(),
+        )
+        .into_iter()
+        .collect(),
+    );
+    Ok(candidates)
+}
+
+/// Marca qué candidatos vienen de fuera del almacén de Prime y qué versiones
+/// canónicas ya están instaladas ahí (Prime no las vuelve a descargar).
+fn annotate_origin(
+    candidates: &mut [Candidate],
+    shared: &Path,
+    instance_dir: &Path,
+    installed: &HashSet<String>,
+) {
+    let canonical = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let shared = canonical(shared);
+    let instance_dir = canonical(instance_dir);
+    for candidate in candidates {
+        let source = canonical(&candidate.source);
+        candidate.external = !source.starts_with(&shared) && !source.starts_with(&instance_dir);
+        candidate.installed = candidate
+            .version
+            .as_ref()
+            .is_some_and(|v| installed.contains(&v.to_version_id()));
     }
 }
 
@@ -123,6 +163,9 @@ fn candidate(
         root: root.to_path_buf(),
         version,
         error,
+        kind: CandidateKind::Container,
+        external: false,
+        installed: false,
         shared_directory: false,
         reinstalls_components: false,
         icon: None,
@@ -657,6 +700,16 @@ fn official(root: &Path, latest: &[(String, String)]) -> Result<Vec<Candidate>, 
     .filter(|p| p.is_file())
     .collect();
     if profiles_paths.is_empty() {
+        // Launchers como TLauncher no registran perfiles: las versiones
+        // instaladas en `versions/` son lo único migrable.
+        if root.join("versions").is_dir() {
+            return Ok(installed_version_candidates(
+                root,
+                root,
+                latest,
+                &HashSet::new(),
+            ));
+        }
         return Err("launcher_profiles.json not found".into());
     }
     let mut profiles = Vec::new();
@@ -676,6 +729,7 @@ fn official(root: &Path, latest: &[(String, String)]) -> Result<Vec<Candidate>, 
         }
     }
     let mut result = Vec::new();
+    let mut referenced: HashSet<String> = HashSet::new();
     for (id, profile) in profiles {
         let name = profile
             .get("name")
@@ -692,11 +746,12 @@ fn official(root: &Path, latest: &[(String, String)]) -> Result<Vec<Candidate>, 
         } else {
             root.join(source)
         };
-        let version = profile
+        let version_id = profile
             .get("lastVersionId")
             .and_then(Value::as_str)
             .unwrap_or("latest-release");
-        let version = resolve_official(root, version, latest, &mut HashSet::new());
+        referenced.insert(version_id.to_string());
+        let version = resolve_official(root, version_id, latest, &mut HashSet::new());
         let mut c = candidate(name, source.clone(), root, version);
         match fs::canonicalize(source) {
             Ok(path) if path.is_dir() => c.source = path,
@@ -704,13 +759,55 @@ fn official(root: &Path, latest: &[(String, String)]) -> Result<Vec<Candidate>, 
         }
         result.push(c);
     }
+    // Versiones instaladas que ningún perfil referencia (p. ej. el Forge que
+    // solo existe como carpeta en `versions/`).
+    result.extend(installed_version_candidates(
+        root,
+        root,
+        latest,
+        &referenced,
+    ));
+    mark_shared(&mut result);
+    Ok(result)
+}
+
+fn mark_shared(result: &mut [Candidate]) {
     for i in 0..result.len() {
         result[i].shared_directory = result
             .iter()
             .enumerate()
             .any(|(j, c)| i != j && c.source == result[i].source);
     }
-    Ok(result)
+}
+
+/// Versiones instaladas en `<game_dir>/versions/*` como candidatos de tipo
+/// versión, cuyo origen es el propio game dir.
+fn installed_version_candidates(
+    game_dir: &Path,
+    root: &Path,
+    latest: &[(String, String)],
+    exclude: &HashSet<String>,
+) -> Vec<Candidate> {
+    let versions = game_dir.join("versions");
+    let Ok(entries) = fs::read_dir(&versions) else {
+        return Vec::new();
+    };
+    let source = fs::canonicalize(game_dir).unwrap_or_else(|_| game_dir.to_path_buf());
+    let mut ids: Vec<String> = entries
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|id| safe_component(id) && !exclude.contains(id))
+        .filter(|id| versions.join(id).join(format!("{id}.json")).is_file())
+        .collect();
+    ids.sort();
+    ids.into_iter()
+        .map(|id| {
+            let version = resolve_official(game_dir, &id, latest, &mut HashSet::new());
+            let mut c = candidate(&id, source.clone(), root, version);
+            c.kind = CandidateKind::Version;
+            c
+        })
+        .collect()
 }
 
 fn safe_component(id: &str) -> bool {
@@ -718,6 +815,128 @@ fn safe_component(id: &str) -> bool {
         && id != "."
         && id != ".."
         && !id.chars().any(|c| matches!(c, '/' | '\\' | ':' | '\0'))
+}
+
+/// Scan a Papi Launcher Legacy data directory (`.hmcl`).
+///
+/// Los contenedores viven en `containers/containers.json` con su propio
+/// `containerPath`; las versiones instaladas se leen de las carpetas de juego
+/// declaradas en `hmcl.json` (`commonpath` y `configurations[].gameDir`),
+/// que es donde Legacy/TLauncher dejan `versions/`.
+fn legacy(root: &Path, latest: &[(String, String)]) -> Result<Vec<Candidate>, String> {
+    let base = if root.join("containers/containers.json").is_file()
+        || root.join("hmcl.json").is_file()
+        || root.join("containers").is_dir()
+    {
+        root.to_path_buf()
+    } else if root.file_name().is_some_and(|n| n == "containers")
+        && root.join("containers.json").is_file()
+    {
+        root.parent().unwrap().to_path_buf()
+    } else {
+        return Err("containers.json not found".into());
+    };
+    let game_dirs = legacy_game_dirs(&base);
+    let mut result = Vec::new();
+    if let Ok(bytes) = fs::read(base.join("containers/containers.json"))
+        && let Ok(json) = serde_json::from_slice::<Value>(&bytes)
+    {
+        let entries = json
+            .get("containers")
+            .and_then(Value::as_array)
+            .cloned()
+            .or_else(|| json.as_array().cloned())
+            .unwrap_or_default();
+        for entry in &entries {
+            let fallback = entry
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("Container");
+            let name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(fallback);
+            let linked = entry.get("linkedVersionId").and_then(Value::as_str);
+            let version = match linked {
+                Some(id) if safe_component(id) => legacy_resolve(&game_dirs, id, latest),
+                _ => Err("Missing linked version".into()),
+            };
+            let source = entry
+                .get("containerPath")
+                .and_then(Value::as_str)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| base.join("containers"));
+            let mut c = candidate(name, source.clone(), &base, version);
+            match fs::canonicalize(&source) {
+                Ok(path) if path.is_dir() => c.source = path,
+                _ => c.error = Some("Game directory not found".into()),
+            }
+            result.push(c);
+        }
+    }
+    for game_dir in &game_dirs {
+        result.extend(installed_version_candidates(
+            game_dir,
+            &base,
+            latest,
+            &HashSet::new(),
+        ));
+    }
+    mark_shared(&mut result);
+    Ok(result)
+}
+
+fn legacy_resolve(
+    game_dirs: &[PathBuf],
+    id: &str,
+    latest: &[(String, String)],
+) -> Result<GameVersion, String> {
+    let mut last_err = format!("Version metadata not found: {id}");
+    for dir in game_dirs {
+        match resolve_official(dir, id, latest, &mut HashSet::new()) {
+            Ok(v) => return Ok(v),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
+}
+
+/// Carpetas de juego (`versions/`, mods…) que Legacy usa, según `hmcl.json`.
+fn legacy_game_dirs(base: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let resolve = |raw: &str| -> PathBuf {
+        let path = PathBuf::from(raw);
+        if path.is_absolute() {
+            path
+        } else {
+            // Los perfiles con ruta relativa apuntan a la cwd de Legacy,
+            // es decir, al padre de `.hmcl`.
+            base.parent().unwrap_or(base).join(path)
+        }
+    };
+    if let Ok(json) =
+        serde_json::from_slice::<Value>(&fs::read(base.join("hmcl.json")).unwrap_or_default())
+    {
+        if let Some(common) = json.get("commonpath").and_then(Value::as_str)
+            && !common.trim().is_empty()
+        {
+            dirs.push(resolve(common));
+        }
+        if let Some(configs) = json.get("configurations").and_then(Value::as_object) {
+            for profile in configs.values() {
+                if let Some(game_dir) = profile.get("gameDir").and_then(Value::as_str)
+                    && !game_dir.trim().is_empty()
+                {
+                    dirs.push(resolve(game_dir));
+                }
+            }
+        }
+    }
+    dirs.push(base.parent().unwrap_or(base).join(".minecraft"));
+    let mut seen = HashSet::new();
+    dirs.retain(|p| p.is_dir() && seen.insert(fs::canonicalize(p).unwrap_or_else(|_| p.clone())));
+    dirs
 }
 
 fn resolve_official(
@@ -820,6 +1039,18 @@ fn resolve_official(
             return Err("Invalid NeoForge version".into());
         }
         loader = Some(Loader::NeoForge(v.to_string()));
+    }
+    // El instalador clásico de Forge no declara `inheritsFrom` ni la librería
+    // `net.minecraftforge:forge`; la versión va en `--fml.forgeVersion`.
+    if let Some(v) = argument("--fml.forgeVersion") {
+        if !safe_component(v) {
+            return Err("Invalid Forge version".into());
+        }
+        let detected = Loader::Forge(v.to_string());
+        if loader.as_ref().is_some_and(|current| current != &detected) {
+            return Err("Multiple loaders are not supported".into());
+        }
+        loader = Some(detected);
     }
     if let Some(libraries) = json.get("libraries").and_then(Value::as_array) {
         for library in libraries {

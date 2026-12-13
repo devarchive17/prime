@@ -84,7 +84,35 @@
 			hint: t("migration.sklauncherHint"),
 			folder: t("migration.sklauncherFolder"),
 		},
+		{
+			id: "legacy" as MigrationProvider,
+			icon: "brand:papi-legacy",
+			label: t("migration.legacy"),
+			hint: t("migration.legacyHint"),
+			folder: t("migration.legacyFolder"),
+		},
 	]);
+	const groups = $derived(
+		(["container", "version"] as const)
+			.map((kind) => ({
+				kind,
+				label:
+					kind === "version"
+						? t("migration.versionsGroup")
+						: t("migration.containersGroup"),
+				rows: rows.filter((row) => row.kind === kind),
+			}))
+			.filter((group) => group.rows.length > 0),
+	);
+
+	function toggleGroup(kind: "container" | "version") {
+		if (busy || !token) return;
+		const group = rows.filter(
+			(row) => row.kind === kind && !row.error && !!row.version,
+		);
+		const all = group.every((row) => row.selected);
+		group.forEach((row) => (row.selected = !all));
+	}
 
 	function releasePreview() {
 		if (token) void cancelLauncherMigration(token).catch(console.error);
@@ -298,42 +326,64 @@
 			>
 		</div>
 		<div class="candidates">
-			{#each rows as row (row.id)}
-				<div class="candidate" class:selected={row.selected}>
-					<label class="candidate-title"
-						><input
-							type="checkbox"
-							bind:checked={row.selected}
-							disabled={busy ||
-								!!row.error ||
-								!row.version ||
-								!token}
-						/><strong>{row.name}</strong></label
+			{#each groups as group (group.kind)}
+				<div class="group-head">
+					<strong>{group.label} ({group.rows.length})</strong>
+					<button
+						type="button"
+						class="btn-secondary"
+						disabled={busy || !token}
+						onclick={() => toggleGroup(group.kind)}
+						>{t("migration.toggleAll")}</button
 					>
-					<span class="version">{versionLabel(row)}</span>
-					<p class="path" title={row.source}>{row.source}</p>
-					{#if row.reinstalls_components}
-						<p class="hint shared">
-							{t("migration.reinstallsComponents")}
-						</p>
-					{/if}
-					{#if row.shared_directory}<p class="hint shared">
-							{t("migration.shared")}
-						</p>{/if}
-					{#if row.error}<p class="error">{row.error}</p>
-					{:else if row.selected}
-						<label class="name-label" for={`${uid}-${row.id}`}
-							>{t("migration.targetName")}</label
-						>
-						<input
-							id={`${uid}-${row.id}`}
-							class="text-input"
-							bind:value={row.targetName}
-							maxlength={MAX_INSTANCE_NAME_LEN}
-							disabled={busy || !token}
-						/>
-					{/if}
 				</div>
+				{#if group.kind === "version" && group.rows.some((row) => row.external)}
+					<p class="hint shared">{t("migration.externalHint")}</p>
+				{/if}
+				{#each group.rows as row (row.id)}
+					<div class="candidate" class:selected={row.selected}>
+						<label class="candidate-title"
+							><input
+								type="checkbox"
+								bind:checked={row.selected}
+								disabled={busy ||
+									!!row.error ||
+									!row.version ||
+									!token}
+							/><strong>{row.name}</strong></label
+						>
+						<span class="version">{versionLabel(row)}</span>
+						{#if row.kind === "version" && row.external}<span
+								class="badge">{t("migration.external")}</span
+							>{/if}
+						{#if row.kind === "version" && row.installed}<span
+								class="badge"
+								>{t("migration.alreadyInstalled")}</span
+							>{/if}
+						<p class="path" title={row.source}>{row.source}</p>
+						{#if row.reinstalls_components}
+							<p class="hint shared">
+								{t("migration.reinstallsComponents")}
+							</p>
+						{/if}
+						{#if row.shared_directory}<p class="hint shared">
+								{t("migration.shared")}
+							</p>{/if}
+						{#if row.error}<p class="error">{row.error}</p>
+						{:else if row.selected}
+							<label class="name-label" for={`${uid}-${row.id}`}
+								>{t("migration.targetName")}</label
+							>
+							<input
+								id={`${uid}-${row.id}`}
+								class="text-input"
+								bind:value={row.targetName}
+								maxlength={MAX_INSTANCE_NAME_LEN}
+								disabled={busy || !token}
+							/>
+						{/if}
+					</div>
+				{/each}
 			{/each}
 		</div>
 		{#if importing}
@@ -523,6 +573,22 @@
 	}
 	progress {
 		accent-color: var(--accent);
+	}
+	.group-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: var(--font-size-sm);
+	}
+	.badge {
+		align-self: flex-start;
+		padding: 2px 8px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface-hover);
+		color: var(--text-secondary);
+		font-size: var(--font-size-label);
 	}
 	.version,
 	.name-label {

@@ -348,6 +348,136 @@ fn official_loader_version_conflicts_and_unknown_parent_are_not_guessed() {
     assert!(resolve_official(root.path(), "neo", &[], &mut HashSet::new()).is_err());
 }
 
+fn forge_installer(root: &Path) {
+    // Reduced from `versions/1.20.1-Forge/1.20.1-Forge.json` del instalador
+    // clásico: sin `inheritsFrom`, la versión va en `--fml.forgeVersion`.
+    write_json(
+        &root.join("versions/1.20.1-Forge/1.20.1-Forge.json"),
+        json!({
+            "id": "1.20.1-Forge",
+            "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+            "arguments": { "game": ["--fml.forgeVersion", "47.4.29", "--fml.mcVersion", "1.20.1", "--launchTarget", "forgeclient"] },
+            "libraries": [{ "name": "net.minecraftforge:fmlloader:1.20.1-47.4.29" }]
+        }),
+    );
+}
+
+#[test]
+fn official_forge_installer_arguments_resolve_without_inherits_from() {
+    let root = tempfile::tempdir().unwrap();
+    forge_installer(root.path());
+    let version = resolve_official(root.path(), "1.20.1-Forge", &[], &mut HashSet::new()).unwrap();
+    assert_eq!(version.to_version_id(), "1.20.1-forge-47.4.29");
+}
+
+#[test]
+fn official_without_profiles_lists_installed_versions_and_skips_referenced() {
+    let root = tempfile::tempdir().unwrap();
+    vanilla(root.path());
+    forge_installer(root.path());
+    // Sin `launcher_profiles.json` (TLauncher): solo quedan las carpetas.
+    let candidates = official(root.path(), &[]).unwrap();
+    assert_eq!(candidates.len(), 2);
+    assert!(candidates.iter().all(|c| c.kind == CandidateKind::Version));
+    assert!(candidates.iter().all(|c| c.error.is_none()));
+    // Con un perfil que referencia Forge, esa versión no se duplica.
+    write_json(
+        &root.path().join("launcher_profiles.json"),
+        json!({ "profiles": {
+            "forge": { "name": "Forge", "lastVersionId": "1.20.1-Forge" }
+        }}),
+    );
+    let candidates = official(root.path(), &[]).unwrap();
+    assert_eq!(candidates.len(), 2);
+    assert_eq!(
+        candidates
+            .iter()
+            .filter(|c| c.kind == CandidateKind::Version)
+            .count(),
+        1
+    );
+    assert_eq!(
+        candidates
+            .iter()
+            .find(|c| c.kind == CandidateKind::Version)
+            .unwrap()
+            .name,
+        "1.20.1"
+    );
+}
+
+#[test]
+fn legacy_scan_reads_containers_and_installed_versions() {
+    let hmcl = tempfile::tempdir().unwrap();
+    let game = tempfile::tempdir().unwrap();
+    vanilla(game.path());
+    forge_installer(game.path());
+    let container = hmcl.path().join("containers/abc");
+    fs::create_dir_all(&container).unwrap();
+    write_json(
+        &hmcl.path().join("hmcl.json"),
+        json!({
+            "commonpath": game.path().to_str().unwrap(),
+            "configurations": { "Home": { "gameDir": game.path().to_str().unwrap() } }
+        }),
+    );
+    write_json(
+        &hmcl.path().join("containers/containers.json"),
+        json!({ "schema_version": 1, "containers": [{
+            "id": "abc", "name": "terror", "linkedVersionId": "1.20.1-Forge",
+            "containerPath": container.to_str().unwrap()
+        }]}),
+    );
+    let candidates = legacy(hmcl.path(), &[]).unwrap();
+    let container = candidates.iter().find(|c| c.name == "terror").unwrap();
+    assert_eq!(container.kind, CandidateKind::Container);
+    assert!(container.error.is_none(), "{:?}", container.error);
+    assert_eq!(
+        container.version.as_ref().unwrap().to_version_id(),
+        "1.20.1-forge-47.4.29"
+    );
+    let versions: Vec<_> = candidates
+        .iter()
+        .filter(|c| c.kind == CandidateKind::Version)
+        .collect();
+    assert_eq!(versions.len(), 2);
+    assert!(versions.iter().all(|c| c.shared_directory));
+    assert!(versions.iter().all(|c| c.error.is_none()));
+}
+
+#[test]
+fn annotate_marks_external_and_already_installed_versions() {
+    let shared = tempfile::tempdir().unwrap();
+    let instances = tempfile::tempdir().unwrap();
+    let mut local = candidate(
+        "local",
+        shared.path().to_path_buf(),
+        shared.path(),
+        Ok(GameVersion::from_version_id("1.20.1")),
+    );
+    let mut external = candidate(
+        "external",
+        std::env::temp_dir(),
+        shared.path(),
+        Ok(GameVersion::from_version_id("1.20.1-forge-47.4.29")),
+    );
+    let installed: HashSet<String> = ["1.20.1".to_string()].into_iter().collect();
+    annotate_origin(
+        std::slice::from_mut(&mut local),
+        shared.path(),
+        instances.path(),
+        &installed,
+    );
+    annotate_origin(
+        std::slice::from_mut(&mut external),
+        shared.path(),
+        instances.path(),
+        &installed,
+    );
+    assert!(!local.external && local.installed);
+    assert!(external.external && !external.installed);
+}
+
 #[test]
 fn sklauncher_reads_registry_loaders_icons_and_rejects_unsupported_entries() {
     let root = tempfile::tempdir().unwrap();

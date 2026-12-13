@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type MigrationProvider = "official" | "multimc" | "xmcl" | "sklauncher";
+export type MigrationProvider =
+	"official" | "multimc" | "xmcl" | "sklauncher" | "legacy";
 export interface MigrationCandidate {
 	id: string;
 	name: string;
@@ -12,6 +13,9 @@ export interface MigrationCandidate {
 		loader: "Vanilla" | Record<string, string>;
 	} | null;
 	error: string | null;
+	kind: "container" | "version";
+	external: boolean;
+	installed: boolean;
 	shared_directory: boolean;
 	reinstalls_components: boolean;
 }

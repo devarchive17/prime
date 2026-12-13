@@ -24,6 +24,15 @@ pub enum Provider {
     Multimc,
     Xmcl,
     Sklauncher,
+    Legacy,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CandidateKind {
+    #[default]
+    Container,
+    Version,
 }
 
 #[derive(Clone, Serialize)]
@@ -35,6 +44,11 @@ pub struct Candidate {
     pub root: PathBuf,
     pub version: Option<GameVersion>,
     pub error: Option<String>,
+    pub kind: CandidateKind,
+    /// La carpeta de juego vive fuera del almacén de Prime (`~/.cubic`).
+    pub external: bool,
+    /// La versión canónica ya está instalada en el almacén de Prime.
+    pub installed: bool,
     pub shared_directory: bool,
     pub reinstalls_components: bool,
     #[serde(skip)]
@@ -87,7 +101,7 @@ pub struct MigrationResult {
 
 pub async fn scan(provider: Provider, root: Option<String>) -> Result<Scan, String> {
     // Cached Mojang metadata resolves latest-release/snapshot and uninstalled vanilla profiles.
-    let latest = if matches!(provider, Provider::Official) {
+    let latest = if matches!(provider, Provider::Official | Provider::Legacy) {
         tokio::time::timeout(
             Duration::from_secs(10),
             crate::commands::download::get_available_versions(),
