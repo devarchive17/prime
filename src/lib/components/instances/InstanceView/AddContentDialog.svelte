@@ -150,7 +150,11 @@
 			>
 				{#snippet children(item: AvailableContent)}
 					{@const added = isAlreadyAdded(item, entries)}
-					<label class="row" class:added>
+					<label
+						class="row"
+						class:added
+						class:selected={selected.has(itemKey(item))}
+					>
 						<input
 							type="checkbox"
 							disabled={added}
@@ -279,9 +283,38 @@
 		cursor: pointer;
 		font-size: 0.82rem;
 		color: var(--text-primary);
+		position: relative;
+		transition: background-color 0.12s ease;
+	}
+	.row:focus-within:has(input:focus-visible) {
+		box-shadow: inset 0 0 0 1px var(--accent-primary);
+	}
+	.row:hover:not(.added) {
+		background: var(--bg-item-active);
+	}
+	.row.selected {
+		background: var(--bg-item-active);
+		box-shadow: inset 0 0 0 1px var(--accent-primary);
+	}
+	.row.selected .row-name {
+		font-weight: 600;
 	}
 	.row.added {
 		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	/* Sin cuadrado visible: la seleccion se marca en la fila; el input queda
+	   para el clic en la fila y el foco por teclado. */
+	input[type="checkbox"] {
+		position: absolute;
+		opacity: 0;
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		padding: 0;
+		cursor: pointer;
+	}
+	input[type="checkbox"]:disabled {
 		cursor: not-allowed;
 	}
 	.row-name {
