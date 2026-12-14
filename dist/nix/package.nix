@@ -38,7 +38,7 @@
 rustPlatform.buildRustPackage rec {
   # Identidad y versión del paquete.
   pname = "cubiclauncher";
-  version = "38.0.2";
+  version = "38.0.3";
 
   # Código fuente del proyecto, excluyendo los archivos que Nix
   # considera innecesarios mediante cleanSource.
@@ -237,9 +237,9 @@ rustPlatform.buildRustPackage rec {
   # wrapGAppsHook4 uses a C wrapper that cannot run startup shell snippets.
   # Put a small shell wrapper in front of it for host-specific EGL detection.
   postFixup = lib.optionalString stdenv.hostPlatform.isLinux ''
-    # .cubiclauncher-wrapped already contains the real binary from the GTK hook.
-    mv "$out/bin/cubiclauncher" "$out/bin/.cubiclauncher-gtk-wrapped"
-    makeShellWrapper "$out/bin/.cubiclauncher-gtk-wrapped" "$out/bin/cubiclauncher" \
+    # .papilauncherprime-wrapped already contains the real binary from the GTK hook.
+    mv "$out/bin/papilauncherprime" "$out/bin/.papilauncherprime-gtk-wrapped"
+    makeShellWrapper "$out/bin/.papilauncherprime-gtk-wrapped" "$out/bin/papilauncherprime" \
       --prefix PATH : "${lib.makeBinPath [ xrandr ]}" \
       --run 'export CUBIC_XRANDR="${lib.getExe xrandr}"
       if ! { [ -e /sys/module/nvidia ] || [ -e /proc/driver/nvidia ] || command -v nvidia-smi >/dev/null 2>&1; }; then
@@ -264,11 +264,11 @@ rustPlatform.buildRustPackage rec {
   # para que los entornos de escritorio puedan iniciar CubicLauncher
   # sin depender del PATH ni de rutas relativas.
   postInstall = lib.optionalString stdenv.hostPlatform.isLinux ''
-    if [ -f "$out/share/applications/cubiclauncher.desktop" ]; then
+    if [ -f "$out/share/applications/papilauncherprime.desktop" ]; then
       ${lib.getExe' desktop-file-utils "desktop-file-edit"} \
-        --set-key Exec --set-value "$out/bin/cubiclauncher" \
-        --set-key Icon --set-value "$out/share/icons/hicolor/128x128/apps/cubiclauncher.png" \
-        "$out/share/applications/cubiclauncher.desktop"
+        --set-key Exec --set-value "$out/bin/papilauncherprime" \
+        --set-key Icon --set-value "$out/share/icons/hicolor/128x128/apps/papilauncherprime.png" \
+        "$out/share/applications/papilauncherprime.desktop"
     fi
   '';
 
@@ -288,7 +288,7 @@ rustPlatform.buildRustPackage rec {
     maintainers = [ ];
 
     # Nombre del ejecutable principal instalado.
-    mainProgram = "cubiclauncher";
+    mainProgram = "papilauncherprime";
 
     # Plataformas en las que se declara que el paquete puede utilizarse.
     platforms = lib.platforms.linux ++ lib.platforms.darwin;

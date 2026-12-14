@@ -1,7 +1,7 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
 	"productName": "papilauncherprime",
-	"version": "38.0.2",
+	"version": "38.0.3",
 	"identifier": "com.cubiclauncher.launcher",
 	"build": {
 		"beforeDevCommand": "bun run dev --force",
@@ -71,7 +71,7 @@
 	},
 	"plugins": {
 		"updater": {
-			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM2QkJCQ0JGMjc1NkRGOUQKUldTZDMxWW52N3k3eGt1NW1tYmRNVnNjSEtBdUp1Slh1SWV6ZFBibUtRR3BLR3c5Z0luQmJpZ0wK",
+			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA4NkRGRDBFQzkyNzJDQkIKUldTN0xDZkpEdjF0Q0VEa3IrcVk0L24wMlZUQlg2WWhoZkpLMGE1VE5KM2FDRllzRjNKNGROemkK",
 			"endpoints": [
 				"https://updates.cubiclauncher.org",
 				"https://github.com/CubicLauncherDevs/CubicLauncher/releases/latest/download/latest.json"

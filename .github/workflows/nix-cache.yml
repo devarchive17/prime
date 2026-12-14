@@ -186,11 +186,11 @@ jobs:
                         (p: builtins.elem p [ pkgs.makeWrapper pkgs.wrapGAppsHook4 ])
                         app.nativeBuildInputs;
                       buildInputs = app.buildInputs;
-                      installPhase = "mkdir -p $out/bin; cp ${probe} $out/bin/cubiclauncher";
+                      installPhase = "mkdir -p $out/bin; cp ${probe} $out/bin/papilauncherprime";
                       preFixup = app.preFixup or "";
                       postFixup = (app.postFixup or "") + "\n
                         CUBIC_WRAPPER_CHECK=1 timeout 10 \\
-                          \"$out/bin/cubiclauncher\" \"argument with spaces\" \"\"
+                          \"$out/bin/papilauncherprime\" \"argument with spaces\" \"\"
                       ";
                     }
                   '

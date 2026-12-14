@@ -76,7 +76,7 @@ controladores del sistema para NVIDIA. También aplica el ajuste de WebKitGTK
 para NVIDIA con Wayland; `CUBICLAUNCHER_WEBKIT_SOFTWARE=1` lo fuerza y
 `CUBICLAUNCHER_WEBKIT_SOFTWARE=0` desactiva la detección automática.
 
-Para verificar una corrección de EGL, ejecutar `./result/bin/cubiclauncher`
+Para verificar una corrección de EGL, ejecutar `./result/bin/papilauncherprime`
 fuera de `nix develop` después del build. Instalar con `nix profile add .`.
 Si ya existe una entrada del repositorio local, consultar su nombre con
 `nix profile list` y actualizarla con `nix profile upgrade <nombre>`.

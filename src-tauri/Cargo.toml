@@ -1,6 +1,6 @@
 [package]
 name = "cubiclauncher"
-version = "38.0.2"
+version = "38.0.3"
 description = "The open source Minecraft Launcher."
 authors = ["Mitkomm (Santiagolxx)", "Not_staff"]
 license = "GPL-3.0-only"
@@ -15,6 +15,10 @@ edition = "2024"
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "cubite"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "papilauncherprime"
+path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
