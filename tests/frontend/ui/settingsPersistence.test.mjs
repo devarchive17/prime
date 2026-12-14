@@ -19,6 +19,8 @@ export const initDiscordPresence=()=>{};
 export const shutdownDiscordPresence=()=>{};
 export const launchInstance=()=>{};
 export const applyTheme=()=>{};
+export const paletteWallpaperPath=()=>null;
+export const applyWallpaperPalette=async()=>{};
 export const initDownloadState=()=>{};
 export const destroyDownloadState=()=>{};
 export const initDownloadQueueState=()=>{};

@@ -21,7 +21,11 @@ plugin({
 });
 
 mock.module(resolve(lib, "i18n/index.ts"), () => ({ t: (key) => key }));
-mock.module(resolve(lib, "api/themeManager.ts"), () => ({ applyTheme: async () => {} }));
+mock.module(resolve(lib, "api/themeManager.ts"), () => ({
+	applyTheme: async () => {},
+	applyThemeVariables: () => {},
+	getCachedTheme: () => undefined,
+}));
 mock.module(resolve(lib, "state/downloadState.svelte.ts"), () => ({ initDownloadState() {}, destroyDownloadState() {} }));
 mock.module(resolve(lib, "state/downloadQueueState.svelte.ts"), () => ({ initDownloadQueueState() {}, destroyDownloadQueueState() {} }));
 let onEvent;

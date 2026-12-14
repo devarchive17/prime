@@ -46,7 +46,7 @@ rustPlatform.buildRustPackage rec {
 
   # Hash de las dependencias de Rust gestionadas por Cargo.
   # Debe actualizarse cuando cambie el conjunto de dependencias.
-  cargoHash = "sha256-DU0uA3TkG3RIT9+ef1YH/bqMAwlyLircZeJqTb1+F0c=";
+  cargoHash = "sha256-aoXj6omy79EfnjuhiwHcrTkH8695NWO2LshzERaKNAQ=";
 
   # Derivación independiente para las dependencias del frontend.
   #
@@ -111,7 +111,7 @@ rustPlatform.buildRustPackage rec {
     # El resultado de las dependencias puede variar según la arquitectura.
     # Se define un hash independiente para cada plataforma compatible.
     outputHash = {
-      x86_64-linux = "sha256-f1LzJj4Pm9eCLKx8qYghZJs+TFSYYBcuh247dd06iwI=";
+      x86_64-linux = "sha256-ylZtIrD47Nf+WmKSUf13kd0KAGK1Annzqt1RJbfV8yg=";
       aarch64-linux = "sha256-6G83vlsOwQ7G/RswgpiXV34kYb5AMAiIwtU3TldBng8=";
       aarch64-darwin = "sha256-U9n3MXhXgcB0MjQmb0ZiE+EAbARUI2kpMFy9ca7k1hU=";
     }.${stdenv.hostPlatform.system}

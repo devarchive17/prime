@@ -18,7 +18,9 @@ export const listen=async(_,handler)=>{hooks.listener=handler;return ()=>{calls.
 export const emit=payload=>hooks.listener?.({payload});
 export const getInstalledVersions=()=>{calls.scans++;return hooks.scan()};
 export const getSettings=async()=>{calls.settings++;return {theme:'test',language:'en'}};
-export const applyTheme=(...args)=>calls.themes.push(args);
+export const applyTheme=(...args)=>{calls.themes.push(args);return Promise.resolve()};
+export const paletteWallpaperPath=()=>null;
+export const applyWallpaperPalette=async()=>{};
 export const initDownloadState=()=>calls.downloads++;
 export const initDownloadQueueState=()=>calls.queue++;
 export const destroyDownloadState=()=>{};
@@ -280,7 +282,7 @@ test("log consoles keep live settings and themes without download or instance wo
 		expect(f.launcherStore.loadedInstances).toEqual([]);
 		expect(f.calls.settings).toBe(1);
 		expect(f.launcherStore.settings.language).toBe("en");
-		expect(f.calls.themes).toEqual([["test", { force: true }]]);
+		expect(f.calls.themes).toEqual([["test", { force: true, cacheOnly: false }]]);
 		f.emit({ type: "STChanged" });
 	} finally {
 		f.destroyEventListeners();
