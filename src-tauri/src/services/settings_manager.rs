@@ -55,7 +55,7 @@ fn default_update_channel() -> CompactString {
     CompactString::from("stable")
 }
 fn default_theme() -> CompactString {
-    CompactString::from("dark")
+    CompactString::from("papi-launcher-look")
 }
 fn default_wallpaper_mode() -> CompactString {
     CompactString::from("theme")
@@ -291,7 +291,7 @@ impl Default for SettingsManager {
             show_unstable_loaders: false,
             jvm_args: CompactString::default(),
             env_vars: HashMap::new(),
-            theme: CompactString::from("dark"),
+            theme: CompactString::from("papi-launcher-look"),
             discord_presence: true,
             show_tutorial: true,
             license_accepted: false,

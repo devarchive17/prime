@@ -112,10 +112,16 @@ pub(crate) fn create_main_window(app: &AppHandle, visible: bool) -> tauri::Resul
         .iter()
         .find(|w| w.label == "main")
         .expect("main window configuration is required");
-    WebviewWindowBuilder::from_config(app, config)?
+    // GTK does not inherit the resource icon the way Windows and macOS do, so
+    // the window (and taskbar entry) of a Linux bundle comes up without a logo
+    // unless the image is set explicitly.
+    let builder = WebviewWindowBuilder::from_config(app, config)?
         .visible(visible)
-        .devtools(cfg!(debug_assertions))
-        .build()
+        .devtools(cfg!(debug_assertions));
+    match app.default_window_icon() {
+        Some(icon) => builder.icon(icon.clone())?.build(),
+        None => builder.build(),
+    }
 }
 
 fn restore_or_exit(app: &AppHandle) {

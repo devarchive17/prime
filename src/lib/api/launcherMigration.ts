@@ -42,7 +42,13 @@ export interface MigrationResult {
 export const scanLauncherMigration = (
 	provider: MigrationProvider,
 	root: string | null,
-) => invoke<MigrationScan>("scan_launcher_migration", { provider, root });
+	complete = false,
+) =>
+	invoke<MigrationScan>("scan_launcher_migration", {
+		provider,
+		root,
+		complete,
+	});
 
 export const cancelLauncherMigration = (token: string) =>
 	invoke<void>("cancel_launcher_migration", { token });

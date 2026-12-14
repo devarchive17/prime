@@ -8,7 +8,7 @@ use std::{
 };
 use zellkern::{GameVersion, Loader};
 
-pub fn default_roots(provider: Provider) -> Vec<PathBuf> {
+pub fn default_roots(provider: Provider, complete: bool) -> Vec<PathBuf> {
     let Some(base) = directories::BaseDirs::new() else {
         return Vec::new();
     };
@@ -24,11 +24,17 @@ pub fn default_roots(provider: Provider) -> Vec<PathBuf> {
         Provider::Sklauncher => sklauncher_candidate_roots(base.data_dir(), home),
         // Legacy keeps its registry in `<cwd>/.hmcl`: on Linux normally
         // `~/.hmcl`, on Windows `%APPDATA%/.hmcl`, on macOS the global dir.
-        Provider::Legacy => vec![
-            home.join(".hmcl"),
-            base.data_dir().join(".hmcl"),
-            home.join("Library/Application Support/hmcl"),
-        ],
+        Provider::Legacy => {
+            let mut roots = vec![
+                home.join(".hmcl"),
+                base.data_dir().join(".hmcl"),
+                home.join("Library/Application Support/hmcl"),
+            ];
+            if complete {
+                roots.extend(find_hmcl_dirs(&legacy_search_roots(home)));
+            }
+            roots
+        }
         Provider::Xmcl => vec![
             // Data directory (holds instances.json). Linux ~/.config/xmcl,
             // macOS ~/Library/Application Support/xmcl, Windows %APPDATA%\xmcl.
@@ -47,6 +53,126 @@ pub fn default_roots(provider: Provider) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     roots.retain(|p| p.is_dir() && seen.insert(fs::canonicalize(p).unwrap_or_else(|_| p.clone())));
     roots
+}
+
+const MAX_SEARCH_ENTRIES: usize = 20_000;
+const MAX_SEARCH_DEPTH: usize = 4;
+
+/// Carpetas donde la búsqueda completa de Legacy puede encontrar `.hmcl`
+/// portátiles: el home, la cwd si queda fuera, y otros discos/montajes.
+fn legacy_search_roots(home: &Path) -> Vec<PathBuf> {
+    let mut roots = vec![home.to_path_buf()];
+    if let Ok(cwd) = std::env::current_dir()
+        && !cwd.starts_with(home)
+    {
+        if let Some(parent) = cwd.parent() {
+            roots.push(parent.to_path_buf());
+        }
+        roots.push(cwd);
+    }
+    roots.extend(extra_search_roots(home));
+    roots
+}
+
+#[cfg(windows)]
+fn extra_search_roots(home: &Path) -> Vec<PathBuf> {
+    sysinfo::Disks::new_with_refreshed_list()
+        .list()
+        .iter()
+        .map(|disk| disk.mount_point().to_path_buf())
+        .filter(|path| !path.starts_with(home))
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn extra_search_roots(home: &Path) -> Vec<PathBuf> {
+    let _ = home;
+    vec![PathBuf::from("/Volumes")]
+}
+
+#[cfg(target_os = "linux")]
+fn extra_search_roots(home: &Path) -> Vec<PathBuf> {
+    let _ = home;
+    vec![
+        PathBuf::from("/run/media"),
+        PathBuf::from("/media"),
+        PathBuf::from("/mnt"),
+    ]
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn extra_search_roots(home: &Path) -> Vec<PathBuf> {
+    let _ = home;
+    Vec::new()
+}
+
+/// Carpetas a las que la búsqueda completa no debe entrar: sistemas,
+/// caches y árboles enormes donde Legacy nunca guarda su registro.
+const SEARCH_SKIP_DIRS: &[&str] = &[
+    "$recycle.bin",
+    "appdata",
+    "library",
+    "node_modules",
+    "proc",
+    "program files",
+    "program files (x86)",
+    "programdata",
+    "snap",
+    "sys",
+    "system volume information",
+    "target",
+    "windows",
+];
+
+fn is_legacy_data_dir(path: &Path) -> bool {
+    path.join("containers/containers.json").is_file() || path.join("hmcl.json").is_file()
+}
+
+/// Busca carpetas `.hmcl` válidas bajo `roots`, acotado en profundidad y
+/// entradas. No sigue symlinks de directorio ni entra a carpetas ocultas.
+fn find_hmcl_dirs(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut visited = 0usize;
+    let mut stack: Vec<(PathBuf, usize)> = roots.iter().map(|r| (r.clone(), 0)).collect();
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > MAX_SEARCH_ENTRIES {
+                return found;
+            }
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.eq_ignore_ascii_case(".hmcl") {
+                if path.is_dir()
+                    && is_legacy_data_dir(&path)
+                    && seen.insert(fs::canonicalize(&path).unwrap_or_else(|_| path.clone()))
+                {
+                    found.push(path);
+                }
+                continue;
+            }
+            if !file_type.is_dir()
+                || name.starts_with('.')
+                || SEARCH_SKIP_DIRS
+                    .iter()
+                    .any(|skip| name.eq_ignore_ascii_case(skip))
+            {
+                continue;
+            }
+            if depth + 1 < MAX_SEARCH_DEPTH {
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+    found
 }
 
 /// Directorios de datos candidatos para MultiMC y sus forks.

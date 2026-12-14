@@ -102,7 +102,11 @@ pub struct MigrationResult {
     error: Option<String>,
 }
 
-pub async fn scan(provider: Provider, root: Option<String>) -> Result<Scan, String> {
+pub async fn scan(
+    provider: Provider,
+    root: Option<String>,
+    complete: bool,
+) -> Result<Scan, String> {
     // Cached Mojang metadata resolves latest-release/snapshot and uninstalled vanilla profiles.
     let latest = if matches!(
         provider,
@@ -125,7 +129,7 @@ pub async fn scan(provider: Provider, root: Option<String>) -> Result<Scan, Stri
     let (candidates, issues) = tokio::task::spawn_blocking(move || {
         let roots = root
             .map(|p| vec![PathBuf::from(p)])
-            .unwrap_or_else(|| discovery::default_roots(provider));
+            .unwrap_or_else(|| discovery::default_roots(provider, complete));
         let mut candidates = Vec::new();
         let mut issues = Vec::new();
         let mut seen = HashSet::new();

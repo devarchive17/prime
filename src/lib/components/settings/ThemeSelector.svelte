@@ -112,8 +112,8 @@
 		try {
 			await invoke("remove_theme", { id: rawId });
 			if (value === theme.id) {
-				value = "dark";
-				onchange?.("dark");
+				value = "papi-launcher-look";
+				onchange?.("papi-launcher-look");
 			}
 			onrefresh?.();
 		} catch (e) {

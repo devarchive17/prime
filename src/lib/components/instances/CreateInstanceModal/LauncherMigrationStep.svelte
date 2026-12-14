@@ -138,7 +138,7 @@
 		scanned = false;
 	}
 
-	async function scan(root: string | null) {
+	async function scan(root: string | null, complete = false) {
 		if (busy) return;
 		releasePreview();
 		scanning = true;
@@ -149,7 +149,11 @@
 		progress = null;
 		location = root ?? "";
 		try {
-			const result = await scanLauncherMigration(provider, root);
+			const result = await scanLauncherMigration(
+				provider,
+				root,
+				complete,
+			);
 			if (destroyed) {
 				void cancelLauncherMigration(result.token).catch(console.error);
 				return;
@@ -261,15 +265,34 @@
 		{/each}
 	</div>
 	<div class="actions">
-		<button
-			type="button"
-			class="btn-primary"
-			disabled={busy}
-			onclick={() => scan(null)}
-			>{scanning
-				? t("migration.scanning")
-				: t("migration.detect")}</button
-		>
+		{#if provider === "legacy"}
+			<button
+				type="button"
+				class="btn-primary"
+				disabled={busy}
+				onclick={() => scan(null)}
+				>{scanning
+					? t("migration.scanning")
+					: t("migration.detectQuick")}</button
+			>
+			<button
+				type="button"
+				class="btn-secondary"
+				disabled={busy}
+				onclick={() => scan(null, true)}
+				>{t("migration.detectComplete")}</button
+			>
+		{:else}
+			<button
+				type="button"
+				class="btn-primary"
+				disabled={busy}
+				onclick={() => scan(null)}
+				>{scanning
+					? t("migration.scanning")
+					: t("migration.detect")}</button
+			>
+		{/if}
 		<button
 			type="button"
 			class="btn-secondary"
@@ -280,6 +303,9 @@
 	<p class="hint">
 		{providers.find((entry) => entry.id === provider)?.folder ?? ""}
 	</p>
+	{#if provider === "legacy"}
+		<p class="hint">{t("migration.legacySearchHint")}</p>
+	{/if}
 	{#if location}<p class="path">{location}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#each issues as issue, index (index)}<p class="error">{issue}</p>{/each}

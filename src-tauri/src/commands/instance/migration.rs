@@ -7,8 +7,9 @@ use tauri::ipc::Channel;
 pub async fn scan_launcher_migration(
     provider: Provider,
     root: Option<String>,
+    complete: Option<bool>,
 ) -> Result<Scan, String> {
-    migration::scan(provider, root).await
+    migration::scan(provider, root, complete.unwrap_or(false)).await
 }
 
 #[tauri::command]

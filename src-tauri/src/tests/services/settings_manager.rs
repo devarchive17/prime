@@ -270,7 +270,7 @@ fn test_default_values() {
     assert!(!s.open_console_on_launch);
     assert_eq!(s.console_history_limit, 3000);
     assert!(s.console_show_level_tags);
-    assert_eq!(s.theme, "dark");
+    assert_eq!(s.theme, "papi-launcher-look");
     assert!(s.dirty);
     assert!(s.env_vars.is_empty());
     assert!(s.jvm_args.is_empty());

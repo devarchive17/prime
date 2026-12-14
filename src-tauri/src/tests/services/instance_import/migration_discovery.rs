@@ -445,6 +445,33 @@ fn legacy_scan_reads_containers_and_installed_versions() {
     assert!(versions.iter().all(|c| c.error.is_none()));
 }
 
+fn hmcl_dir(root: &Path) -> PathBuf {
+    let dir = root.join(".hmcl");
+    fs::create_dir_all(dir.join("containers")).unwrap();
+    fs::write(dir.join("containers/containers.json"), "{}").unwrap();
+    dir
+}
+
+#[test]
+fn complete_search_finds_hmcl_dirs_within_depth_and_skips_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let shallow = hmcl_dir(&root.path().join("a/b/c1"));
+    let deep = hmcl_dir(&root.path().join("a/b/c2/d"));
+    // `.hmcl` vacía sin registro, dentro de una carpeta oculta y de un cache.
+    fs::create_dir_all(root.path().join("empty/.hmcl")).unwrap();
+    hmcl_dir(&root.path().join(".hidden"));
+    hmcl_dir(&root.path().join("node_modules/pkg"));
+    let found = find_hmcl_dirs(&[root.path().to_path_buf()]);
+    let canonical = |p: &Path| fs::canonicalize(p).unwrap();
+    let found: Vec<_> = found.iter().map(|p| canonical(p)).collect();
+    assert!(found.contains(&canonical(&shallow)), "{found:?}");
+    assert!(!found.contains(&canonical(&deep)), "{found:?}");
+    assert_eq!(found.len(), 1, "{found:?}");
+    // La misma raíz dos veces no duplica.
+    let found = find_hmcl_dirs(&[root.path().to_path_buf(), root.path().to_path_buf()]);
+    assert_eq!(found.len(), 1, "{found:?}");
+}
+
 #[test]
 fn annotate_marks_external_and_already_installed_versions() {
     let shared = tempfile::tempdir().unwrap();
