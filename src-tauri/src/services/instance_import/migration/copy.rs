@@ -1,7 +1,8 @@
 use super::super::launchers::multimc::migrate::FOLDERS_TO_MIGRATE;
 use std::{
+    collections::HashSet,
     fs,
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -26,36 +27,56 @@ fn collect(
     relative: &Path,
     entries: &mut Vec<Entry>,
     total: &mut u64,
+    ancestors: &mut HashSet<PathBuf>,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
     check_cancel(cancelled)?;
     let path = source.join(relative);
-    let meta = fs::symlink_metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if meta.file_type().is_symlink() || (!meta.is_dir() && !meta.is_file()) {
-        return Err(format!(
-            "Cannot migrate a symbolic link or special file: {}",
-            path.display()
-        ));
+    // Legacy comparte contenido con `.minecraft` mediante enlaces: se copia
+    // el contenido real para que la instancia sea independiente.
+    let meta = match fs::metadata(&path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    if !meta.is_dir() && !meta.is_file() {
+        return Err(format!("Cannot migrate a special file: {}", path.display()));
+    }
+    if meta.is_dir() {
+        // `ancestors` solo corta ciclos: un mismo directorio enlazado desde
+        // dos hermanas se copia en ambas.
+        let canonical = fs::canonicalize(&path).map_err(|e| e.to_string())?;
+        if !ancestors.insert(canonical.clone()) {
+            return Ok(());
+        }
+        entries.push(Entry {
+            source: path.clone(),
+            relative: relative.to_path_buf(),
+            directory: true,
+        });
+        let result = (|| {
+            for entry in fs::read_dir(&path).map_err(|e| e.to_string())? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                collect(
+                    source,
+                    &relative.join(entry.file_name()),
+                    entries,
+                    total,
+                    ancestors,
+                    cancelled,
+                )?;
+            }
+            Ok::<(), String>(())
+        })();
+        ancestors.remove(&canonical);
+        return result;
     }
     entries.push(Entry {
         source: path.clone(),
         relative: relative.to_path_buf(),
-        directory: meta.is_dir(),
+        directory: false,
     });
-    if meta.is_dir() {
-        for entry in fs::read_dir(path).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            collect(
-                source,
-                &relative.join(entry.file_name()),
-                entries,
-                total,
-                cancelled,
-            )?;
-        }
-    } else {
-        *total = total.saturating_add(meta.len());
-    }
+    *total = total.saturating_add(meta.len());
     Ok(())
 }
 
@@ -75,16 +96,26 @@ pub fn copy_game(
     }
     let mut entries = Vec::new();
     let mut total = 0;
+    let mut ancestors = HashSet::new();
+    let root = fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf());
+    ancestors.insert(root);
     for name in FOLDERS_TO_MIGRATE {
         match fs::symlink_metadata(source.join(name)) {
-            Ok(_) => collect(source, Path::new(name), &mut entries, &mut total, cancelled)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Ok(_) => collect(
+                source,
+                Path::new(name),
+                &mut entries,
+                &mut total,
+                &mut ancestors,
+                cancelled,
+            )?,
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
             Err(e) => return Err(e.to_string()),
         }
     }
     if let Some(icon) = icon {
-        let meta = fs::symlink_metadata(icon).map_err(|e| e.to_string())?;
-        if !meta.is_file() || meta.file_type().is_symlink() {
+        let meta = fs::metadata(icon).map_err(|e| e.to_string())?;
+        if !meta.is_file() {
             return Err("Invalid instance icon".into());
         }
         total = total.saturating_add(meta.len());
@@ -101,8 +132,8 @@ pub fn copy_game(
     for entry in entries {
         check_cancel(cancelled)?;
         // Recheck in case files were changed while the inventory was being built.
-        let meta = fs::symlink_metadata(&entry.source).map_err(|e| e.to_string())?;
-        if meta.file_type().is_symlink() || meta.is_dir() != entry.directory {
+        let meta = fs::metadata(&entry.source).map_err(|e| e.to_string())?;
+        if meta.is_dir() != entry.directory {
             return Err("Source changed during migration".into());
         }
         let destination = target.join(&entry.relative);

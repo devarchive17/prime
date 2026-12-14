@@ -67,18 +67,60 @@ fn a_source_removed_after_preview_does_not_create_an_empty_migration() {
 
 #[cfg(unix)]
 #[test]
-fn symbolic_links_fail_instead_of_recursing_or_copying_unrelated_data() {
+fn symbolic_link_content_is_copied_and_cycles_and_broken_links_are_skipped() {
     let source = tempfile::tempdir().unwrap();
     let target = tempfile::tempdir().unwrap();
+    let shared = tempfile::tempdir().unwrap();
+    fs::write(shared.path().join("shared.jar"), b"shared").unwrap();
+    fs::create_dir_all(shared.path().join("pack/sub")).unwrap();
+    fs::write(shared.path().join("pack/sub/file.txt"), b"nested").unwrap();
     fs::create_dir(source.path().join("mods")).unwrap();
+    std::os::unix::fs::symlink(
+        shared.path().join("shared.jar"),
+        source.path().join("mods/shared.jar"),
+    )
+    .unwrap();
     std::os::unix::fs::symlink(source.path(), source.path().join("mods/loop")).unwrap();
-    let result = copy_game(
+    std::os::unix::fs::symlink(
+        source.path().join("missing"),
+        source.path().join("mods/broken.jar"),
+    )
+    .unwrap();
+    fs::create_dir(source.path().join("resourcepacks")).unwrap();
+    std::os::unix::fs::symlink(
+        shared.path().join("pack"),
+        source.path().join("resourcepacks/pack"),
+    )
+    .unwrap();
+    copy_game(
         source.path(),
         target.path(),
         None,
         &AtomicBool::new(false),
         |_, _, _| {},
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(target.path().join("mods/shared.jar")).unwrap(),
+        b"shared"
     );
-    assert!(result.unwrap_err().contains("symbolic link"));
-    assert!(fs::read_dir(target.path()).unwrap().next().is_none());
+    assert!(
+        !fs::symlink_metadata(target.path().join("mods/shared.jar"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read(target.path().join("resourcepacks/pack/sub/file.txt")).unwrap(),
+        b"nested"
+    );
+    assert!(!target.path().join("mods/loop").exists());
+    assert!(!target.path().join("mods/broken.jar").exists());
+    // El original sigue enlazado, no se tocó nada en el origen.
+    assert!(
+        fs::symlink_metadata(source.path().join("mods/shared.jar"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
 }
