@@ -298,9 +298,7 @@
 				type="button"
 				class="market-detail-btn secondary"
 				title={t("market.detail.dependencies.downloadAnywayHint")}
-				disabled={resolving ||
-					downloading ||
-					forceQueue.length === 0}
+				disabled={resolving || downloading || forceQueue.length === 0}
 				onclick={handleForce}
 			>
 				{t("market.detail.dependencies.downloadAnyway")}

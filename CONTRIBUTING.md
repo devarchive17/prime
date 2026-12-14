@@ -200,19 +200,23 @@ quede organizado:
 
 ## Flujo de release
 
-CubicLauncher usa un flujo de release en dos etapas:
+El release que se publica desde este repo es de Windows: el workflow
+`Build Release Draft` compila en un runner de Windows y sube el instalador NSIS
+(`papilauncherprime_<versión>_x64-setup.exe`) a un **Release Draft** con notas
+autogeneradas. Las builds de Linux (AppImage, `.deb`, `.rpm`) se generan en
+local con `bun run tauri build` y no se suben al release; macOS no se compila
+en este repo.
 
-1. **Crear el tag**: al pushear un tag `v*` (p. ej. `v31.0.0`), el workflow
-   `Build Release Draft` compila la app en todas las plataformas y sube los
-   binarios a un **Release Draft** de GitHub con notas autogeneradas.
+1. **Taguear**: `bun run release 38.0.4` sube la versión en `package.json`,
+   `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` y `dist/nix/package.nix`,
+   commitea, crea el tag y pushea `main` y el tag. El push del tag dispara el
+   build.
 2. **Publicar manualmente**: cuando el draft esté listo, ejecutá el workflow
    manual `Publish Release` desde GitHub Actions. Solo en ese momento el
    release se vuelve público y el updater de Tauri lo empieza a distribuir.
 
 Para prereleases (`v*-alpha*`, `v*-beta*`, `v*-rc*`) el proceso es el mismo,
-pero el release se marca como prerelease. Además, cada push a la rama
-`develop` dispara una build de prerelease que deja los binarios como artefactos
-de la ejecución, sin crear un release público.
+pero el release se marca como prerelease.
 
 ## Licencia de las contribuciones
 
