@@ -54,3 +54,15 @@ jobs:
                   uploadUpdaterJson: true
                   updaterJsonPreferNsis: true
                   args: -b nsis -- --locked
+
+            - name: Package and upload portable build
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+                  $zip = "papilauncherprime_${version}_x64-portable.zip"
+                  New-Item -ItemType Directory portable | Out-Null
+                  Copy-Item target/release/papilauncherprime.exe portable
+                  Get-ChildItem target/release/*.dll | Copy-Item -Destination portable
+                  Compress-Archive -Path portable/* -DestinationPath $zip
+                  gh release upload ${{ github.ref_name }} $zip --clobber

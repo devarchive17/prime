@@ -201,9 +201,11 @@ quede organizado:
 ## Flujo de release
 
 El release que se publica desde este repo es de Windows: el workflow
-`Build Release Draft` compila en un runner de Windows y sube el instalador NSIS
-(`papilauncherprime_<versión>_x64-setup.exe`) a un **Release Draft** con notas
-autogeneradas. Las builds de Linux (AppImage, `.deb`, `.rpm`) se generan en
+`Build Release Draft` compila en un runner de Windows y sube dos archivos a un
+**Release Draft** con notas autogeneradas: el instalador NSIS
+(`papilauncherprime_<versión>_x64-setup.exe`) y la versión portable
+(`papilauncherprime_<versión>_x64-portable.zip`, el `.exe` con las DLLs que
+necesita al lado). Las builds de Linux (AppImage, `.deb`, `.rpm`) se generan en
 local con `bun run tauri build` y no se suben al release; macOS no se compila
 en este repo.
 

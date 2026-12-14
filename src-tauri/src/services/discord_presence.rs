@@ -6,7 +6,7 @@ use tracing::{error, info, warn};
 
 use crate::services::SettingsManager;
 
-const CLIENT_ID: &str = "1305247641252397059";
+const CLIENT_ID: &str = "1582050369364689008";
 
 /// How long `init` waits for the first handshake before returning and letting
 /// the background loop keep retrying.
@@ -70,9 +70,9 @@ impl PresenceState {
         match self {
             Self::Idle => Activity::builder()
                 .details("Navegando el launcher")
-                .state("CubicLauncher")
+                .state("Listo para jugar")
                 .start_timestamp(session_start)
-                .large_image("logo", "CubicLauncher")
+                .large_image("logo", "Papi Launcher Prime")
                 .build(),
             Self::Playing {
                 name,
@@ -114,7 +114,7 @@ impl PresenceState {
 fn fit(text: String, max: usize) -> String {
     let text: String = text.chars().take(max).collect();
     if text.trim().chars().count() < 2 {
-        "CubicLauncher".to_string()
+        "Papi Launcher Prime".to_string()
     } else {
         text
     }
@@ -455,7 +455,7 @@ mod tests {
     fn idle_activity_keeps_the_launcher_start() {
         let activity = PresenceState::Idle.to_activity(99);
 
-        assert_eq!(activity.state.as_deref(), Some("CubicLauncher"));
+        assert_eq!(activity.state.as_deref(), Some("Listo para jugar"));
         assert_eq!(activity.timestamps.and_then(|t| t.start), Some(99));
     }
 }
