@@ -632,8 +632,7 @@
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
-	button:focus-visible,
-	input:focus-visible {
+	button:focus-visible {
 		outline: 2px solid var(--accent-primary);
 		outline-offset: 2px;
 	}
@@ -705,6 +704,9 @@
 		padding: 10px 0;
 		border: none;
 		background: transparent;
+		outline: none;
+	}
+	.search-field input:focus-visible {
 		outline: none;
 	}
 	.search-field input::placeholder {

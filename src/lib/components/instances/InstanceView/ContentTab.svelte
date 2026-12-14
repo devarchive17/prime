@@ -428,6 +428,9 @@
 		font-size: 0.82rem;
 		color: var(--text-primary);
 	}
+	.search-field input:focus-visible {
+		outline: none;
+	}
 	.sort-field {
 		flex: 0 1 200px;
 		min-width: 160px;

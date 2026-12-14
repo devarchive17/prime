@@ -314,6 +314,9 @@
 		font: inherit;
 		font-size: 0.8rem;
 	}
+	.search-box input:focus-visible {
+		outline: none;
+	}
 	.search-box input::placeholder {
 		color: var(--text-muted);
 	}

@@ -794,6 +794,9 @@
 		font: inherit;
 		font-size: 0.8rem;
 	}
+	.search-field input:focus-visible {
+		outline: none;
+	}
 	.search-field input::placeholder {
 		color: var(--text-muted);
 	}

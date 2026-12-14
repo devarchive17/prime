@@ -337,6 +337,9 @@
 		font-size: 0.85rem;
 		outline: none;
 	}
+	.search-input:focus-visible {
+		outline: none;
+	}
 	.search-input::-webkit-search-cancel-button {
 		display: none;
 	}

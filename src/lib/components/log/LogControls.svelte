@@ -173,6 +173,10 @@
 		font: inherit;
 	}
 
+	input[type="text"]:focus-visible {
+		outline: none;
+	}
+
 	input::placeholder {
 		color: var(--text-tertiary);
 	}
