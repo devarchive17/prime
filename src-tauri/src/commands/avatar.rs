@@ -34,7 +34,15 @@ pub async fn get_avatar_svg(uuid: String) -> Result<String, String> {
                 .ok_or_else(|| "URL del servidor Yggdrasil no configurada".to_string())?;
             render_yggdrasil_avatar(&uuid, &server_url).await
         }
-        AccountType::Cracked => Ok(DEFAULT_AVATAR_SVG.to_string()),
+        AccountType::Cracked => match user.offline_skin_path.as_deref() {
+            Some(path) => match tokio::fs::read(path).await {
+                Ok(bytes) => Ok(
+                    skin_bytes_to_svg(&bytes).unwrap_or_else(|_| DEFAULT_AVATAR_SVG.to_string())
+                ),
+                Err(_) => Ok(DEFAULT_AVATAR_SVG.to_string()),
+            },
+            None => Ok(DEFAULT_AVATAR_SVG.to_string()),
+        },
     }
 }
 

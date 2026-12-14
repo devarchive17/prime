@@ -3,9 +3,11 @@
 	import { showError, showSuccess } from "#lib/state/state.svelte.js";
 	import {
 		syncSkinCloset,
+		getSkinCloset,
 		removeSkinFromCloset,
 		renameSkinInCloset,
 		equipSkinFromCloset,
+		setOfflineSkin,
 	} from "#lib/api/cubicApi.js";
 	import type { SkinClosetEntry } from "#lib/types/types.js";
 	import SkinClosetItem from "./SkinClosetItem.svelte";
@@ -15,6 +17,8 @@
 		activeSkinId: string | null;
 		processing: boolean;
 		refreshTrigger?: number;
+		/** Cuenta cracked: el armario es solo local, equipar no sube nada. */
+		offline?: boolean;
 		onEquipped?: (entry: SkinClosetEntry) => void;
 	}
 
@@ -23,6 +27,7 @@
 		activeSkinId,
 		processing,
 		refreshTrigger = 0,
+		offline = false,
 		onEquipped,
 	}: Props = $props();
 
@@ -37,7 +42,9 @@
 		fetching = true;
 		if (!silent) loading = true;
 		try {
-			entries = await syncSkinCloset(uuid);
+			entries = offline
+				? await getSkinCloset(uuid)
+				: await syncSkinCloset(uuid);
 		} catch (err) {
 			showError(t("errors.title"), String(err));
 		} finally {
@@ -48,7 +55,15 @@
 
 	async function handleEquip(entry: SkinClosetEntry) {
 		try {
-			await equipSkinFromCloset(uuid, entry.id);
+			if (offline) {
+				await setOfflineSkin(
+					uuid,
+					entry.local_path,
+					entry.variant.toLowerCase() === "slim" ? "slim" : "classic",
+				);
+			} else {
+				await equipSkinFromCloset(uuid, entry.id);
+			}
 			showSuccess(
 				t("userMenu.skinCape.skinCloset.equippedTitle"),
 				t("userMenu.skinCape.skinCloset.equippedDesc"),

@@ -878,6 +878,12 @@
 			"cubicAuthServer": "Conectá tu cuenta al servidor CubicAuth preconfigurado: auth.cubiclauncher.org.",
 			"useAccount": "Usar esta cuenta",
 			"invalidName": "El nombre debe tener entre 3 y 16 caracteres y solo contener letras, números y guiones bajos (_).",
+			"offlineSkin": "Skin",
+			"offlineSkinHint": "Se aplica solo en tu juego, sin crear ninguna cuenta. En servidores premium otros jugadores no la van a ver.",
+			"offlineSkinRemove": "Quitar skin",
+			"offlineCape": "Capa",
+			"offlineCapeRemove": "Quitar capa",
+			"offlineSkinNone": "Sin skin: se usa Steve/Alex según el nombre.",
 			"descriptions": {
 				"offline": "Usá un nombre de jugador",
 				"premium": "Iniciá sesión con Microsoft",

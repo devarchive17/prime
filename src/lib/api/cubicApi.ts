@@ -1081,6 +1081,33 @@ export async function deleteYggdrasilSkin(uuid: string): Promise<void> {
 	return invoke<void>("delete_yggdrasil_skin", { uuid });
 }
 
+export async function setOfflineSkin(
+	uuid: string,
+	filePath: string | null,
+	model: "slim" | "classic",
+): Promise<MinecraftUser> {
+	return invoke<MinecraftUser>("set_offline_skin", { uuid, filePath, model });
+}
+
+export async function setOfflineSkinUrl(
+	uuid: string,
+	skinUrl: string,
+	model: "slim" | "classic",
+): Promise<MinecraftUser> {
+	return invoke<MinecraftUser>("set_offline_skin_url", {
+		uuid,
+		skinUrl,
+		model,
+	});
+}
+
+export async function setOfflineCape(
+	uuid: string,
+	filePath: string | null,
+): Promise<MinecraftUser> {
+	return invoke<MinecraftUser>("set_offline_cape", { uuid, filePath });
+}
+
 export async function uploadSkinFile(
 	uuid: string,
 	filePath: string,

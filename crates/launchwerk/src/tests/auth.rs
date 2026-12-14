@@ -37,6 +37,33 @@ fn offline_accounts_keep_their_identity_after_recreation_and_serialization() {
 }
 
 #[test]
+fn offline_skin_fields_survive_serialization_and_default_to_none() {
+    let mut user = MinecraftUser::cracked("Steve");
+    user.offline_skin_path = Some("/tmp/skin.png".into());
+    user.offline_skin_model = Some("slim".into());
+    user.offline_cape_path = Some("/tmp/cape.png".into());
+    let reloaded: MinecraftUser =
+        serde_json::from_str(&serde_json::to_string(&user).unwrap()).unwrap();
+    assert_eq!(reloaded.offline_skin_path.as_deref(), Some("/tmp/skin.png"));
+    assert_eq!(reloaded.offline_skin_model.as_deref(), Some("slim"));
+    assert_eq!(reloaded.offline_cape_path.as_deref(), Some("/tmp/cape.png"));
+
+    // Usuarios guardados antes de esta función no traen los campos.
+    let legacy: MinecraftUser = serde_json::from_str(
+        r#"{"username":"Steve","uuid":"5627dd98-e6be-3c21-b8a8-e92344183641","user_type":"Cracked"}"#,
+    )
+    .unwrap();
+    assert_eq!(legacy.offline_skin_path, None);
+    assert_eq!(legacy.offline_skin_model, None);
+    assert_eq!(legacy.offline_cape_path, None);
+    assert!(
+        !serde_json::to_string(&legacy)
+            .unwrap()
+            .contains("offline_skin")
+    );
+}
+
+#[test]
 fn offline_uuid_repair_preserves_valid_ids_and_leaves_online_accounts_alone() {
     for value in ["", "invalid", "00000000-0000-0000-0000-000000000000"] {
         let mut offline = MinecraftUser::cracked("Steve");

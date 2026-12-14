@@ -151,6 +151,9 @@ export interface MinecraftUser {
 	refresh_token: string | null;
 	user_type: AccountType;
 	yggdrasil_server_url?: string | null;
+	offline_skin_path?: string | null;
+	offline_skin_model?: "classic" | "slim" | string | null;
+	offline_cape_path?: string | null;
 }
 
 export interface YggdrasilServerInfo {

@@ -238,7 +238,9 @@ impl<'a> CommandBuilder<'a> {
         cmd.push("-Dminecraft.launcher.brand=CubicLauncher".to_string());
         cmd.push("-Dminecraft.launcher.version=2.0".to_string());
 
-        if self.config.cracked {
+        // Con skin local el injector necesita las URLs reales de Mojang para
+        // redirigirlas a localhost; los hosts inválidos solo aplican sin él.
+        if self.config.cracked && self.config.authlib_injector_path.is_none() {
             info!("Offline (cracked) mode enabled");
             cmd.push("-Dminecraft.api.env=custom".to_string());
             for host in &["auth.host", "account.host", "session.host", "services.host"] {

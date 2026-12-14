@@ -9,7 +9,7 @@ repository = "https://github.com/CubicLauncherDevs/CubicLauncher"
 
 [features]
 default = []
-auth = ["dep:reqwest", "dep:aes-gcm", "dep:rand", "dep:sha2", "dep:dirs", "dep:base64", "dep:url", "dep:hkdf", "dep:zeroize"]
+auth = ["dep:reqwest", "dep:aes-gcm", "dep:rand", "dep:sha2", "dep:dirs", "dep:base64", "dep:url", "dep:hkdf", "dep:zeroize", "dep:rsa", "dep:sha1"]
 
 [dependencies]
 dashmap = "6.2.1"
@@ -28,6 +28,8 @@ sha2 = { version = "0.10", optional = true }
 hkdf = { version = "0.12", optional = true }
 zeroize = { version = "1", optional = true }
 dirs = { version = "6", optional = true }
+rsa = { version = "0.9", features = ["pem"], optional = true }
+sha1 = { version = "0.10", features = ["oid"], optional = true }
 base64 = { version = "0.22", optional = true }
 url = { version = "2", optional = true }
 

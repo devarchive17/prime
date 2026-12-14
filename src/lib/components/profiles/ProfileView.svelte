@@ -22,6 +22,7 @@
 	import SkinCapeManager from "./SkinCapeManager.svelte";
 	import ElySkinManager from "./ElySkinManager.svelte";
 	import CubicAuthSkinManager from "./CubicAuthSkinManager.svelte";
+	import OfflineSkinManager from "./OfflineSkinManager.svelte";
 	import {
 		isElyByAccount,
 		getAccountProvider,
@@ -387,7 +388,27 @@
 					</div>
 
 					{#key selectedUserKey}
-						{#if selectedUser.user_type === "Microsoft"}
+						{#if selectedUser.user_type === "Cracked"}
+							<div
+								class="hero-skin-cape"
+								in:fly={{ y: 40, duration: flyDuration }}
+							>
+								<OfflineSkinManager
+									uuid={selectedUser.uuid}
+									skinPath={selectedUser.offline_skin_path}
+									skinModel={selectedUser.offline_skin_model ===
+									"slim"
+										? "slim"
+										: "classic"}
+									capePath={selectedUser.offline_cape_path}
+									onChange={(path, model, cape) => {
+										selectedUser.offline_skin_path = path;
+										selectedUser.offline_skin_model = model;
+										selectedUser.offline_cape_path = cape;
+									}}
+								/>
+							</div>
+						{:else if selectedUser.user_type === "Microsoft"}
 							<div
 								class="hero-skin-cape"
 								in:fly={{ y: 40, duration: flyDuration }}

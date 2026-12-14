@@ -18,6 +18,7 @@ use compact_str::{CompactString, ToCompactString};
 use launchwerk::auth::{
     AccountType, MinecraftUser,
     microsoft::MicrosoftAuth,
+    offline_server::{OfflineCharacter, OfflineSkinServer},
     yggdrasil::{self, YggdrasilAuth},
 };
 use launchwerk::models::VersionManifest;
@@ -800,8 +801,8 @@ impl Launcher {
 
         let mut builder = LaunchConfig::builder()
             .java_path(java_path)
-            .username(user.username)
-            .auth_uuid(user.uuid)
+            .username(user.username.clone())
+            .auth_uuid(user.uuid.clone())
             .ram(min_mem, max_mem)
             .cracked(user.user_type == AccountType::Cracked);
 
@@ -817,6 +818,9 @@ impl Launcher {
         }
 
         let mut extra_jvm_args: Vec<String> = Vec::new();
+        // Vive hasta que el supervisor espera al juego: si se apaga antes, el
+        // cliente no puede pedir el perfil con la skin local.
+        let mut offline_skin_server: Option<OfflineSkinServer> = None;
 
         match user.user_type {
             AccountType::Microsoft => {
@@ -877,7 +881,83 @@ impl Launcher {
                     }
                 }
             }
-            AccountType::Cracked => {}
+            AccountType::Cracked => {
+                let mut skin_png: Option<Vec<u8>> = None;
+                let mut cape_png: Option<Vec<u8>> = None;
+                for (path, slot, label) in [
+                    (user.offline_skin_path.as_deref(), &mut skin_png, "skin"),
+                    (user.offline_cape_path.as_deref(), &mut cape_png, "capa"),
+                ] {
+                    if let Some(path) = path {
+                        match tokio::fs::read(path).await {
+                            Ok(png) if png.starts_with(b"\x89PNG\r\n\x1a\n") => {
+                                *slot = Some(png);
+                            }
+                            Ok(_) => {
+                                warn!(
+                                    "La {label} offline de {} no es un PNG válido; se ignora.",
+                                    user.username
+                                );
+                            }
+                            Err(e) => {
+                                warn!(
+                                    "No se pudo leer la {label} offline {}: {}. Se lanza sin ella.",
+                                    path, e
+                                );
+                            }
+                        }
+                    }
+                }
+                if skin_png.is_some() || cape_png.is_some() {
+                    let skin_uuid = uuid::Uuid::parse_str(&user.uuid)
+                        .unwrap_or_else(|_| zellkern::offline_uuid(&user.username));
+                    match OfflineSkinServer::start(OfflineCharacter {
+                        uuid: skin_uuid,
+                        username: user.username.clone(),
+                        skin_png,
+                        cape_png,
+                        slim: user.offline_skin_model.as_deref() == Some("slim"),
+                    })
+                    .await
+                    {
+                        Ok(server) => {
+                            let server_url = server.url();
+                            match yggdrasil::download_authlib_injector(&shared_dir).await {
+                                Ok(jar_path) => {
+                                    if let Ok(metadata) =
+                                        yggdrasil::fetch_metadata_prefetch(&server_url).await
+                                    {
+                                        builder = builder.yggdrasil_metadata_b64(metadata);
+                                    }
+                                    builder = builder
+                                        .access_token(user.access_token.clone())
+                                        .user_type("msa")
+                                        .authlib_injector_path(jar_path.clone());
+                                    extra_jvm_args.push(format!(
+                                        "-javaagent:{}={}",
+                                        jar_path.display(),
+                                        server_url
+                                    ));
+                                    extra_jvm_args
+                                        .push("-Dauthlibinjector.side=client".to_string());
+                                    offline_skin_server = Some(server);
+                                }
+                                Err(e) => {
+                                    warn!(
+                                        "No se pudo descargar authlib-injector para la skin offline: {}. Se lanza sin skin local.",
+                                        e
+                                    );
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            warn!(
+                                "No se pudo iniciar el servidor de skin local: {e}. Se lanza sin skin local."
+                            );
+                        }
+                    }
+                }
+            }
         }
 
         for (k, v) in &settings_m.env_vars {
@@ -1124,6 +1204,7 @@ impl Launcher {
                 let app_for_show = app_handle.clone();
                 tokio::spawn(async move {
                     let _shared_guard = shared_guard;
+                    let _offline_skin_server = offline_skin_server;
                     let readiness = wait_for_game_readiness(ready_rx, legacy_hide_deadline);
                     tokio::pin!(readiness);
                     let mut ready_seen = false;

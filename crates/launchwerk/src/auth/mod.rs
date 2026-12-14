@@ -3,6 +3,7 @@
 // src/auth/mod.rs
 #![cfg(feature = "auth")]
 pub mod microsoft;
+pub mod offline_server;
 pub mod storage;
 #[cfg(test)]
 #[path = "../tests/auth.rs"]
@@ -25,6 +26,16 @@ pub struct MinecraftUser {
     pub user_type: AccountType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub yggdrasil_server_url: Option<String>,
+    /// PNG local usado como skin en cuentas cracked, servido por el
+    /// Yggdrasil local al lanzar (ver `offline_server`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_skin_path: Option<String>,
+    /// `"slim"` o `"classic"`; `None` se trata como clásico.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_skin_model: Option<String>,
+    /// PNG local de la capa, servido junto a la skin por el Yggdrasil local.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_cape_path: Option<String>,
     #[serde(skip)]
     pub client_token: Option<String>,
 }
@@ -67,6 +78,9 @@ impl MinecraftUser {
             refresh_token: None,
             user_type: AccountType::Cracked,
             yggdrasil_server_url: None,
+            offline_skin_path: None,
+            offline_skin_model: None,
+            offline_cape_path: None,
             client_token: None,
         }
     }
@@ -97,6 +111,9 @@ impl MinecraftUser {
             refresh_token,
             user_type: AccountType::Microsoft,
             yggdrasil_server_url: None,
+            offline_skin_path: None,
+            offline_skin_model: None,
+            offline_cape_path: None,
             client_token: None,
         }
     }
@@ -116,6 +133,9 @@ impl MinecraftUser {
             refresh_token: None,
             user_type: AccountType::Yggdrasil,
             yggdrasil_server_url: Some(server_url),
+            offline_skin_path: None,
+            offline_skin_model: None,
+            offline_cape_path: None,
             client_token: Some(client_token),
         }
     }

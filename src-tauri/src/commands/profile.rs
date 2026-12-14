@@ -7,13 +7,14 @@ use crate::services::{
 };
 use base64::Engine as _;
 use base64::engine::general_purpose;
-use launchwerk::auth::AccountType;
+use launchwerk::auth::{AccountType, MinecraftUser};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 use tauri::command;
+use tokio::io::AsyncReadExt;
 use tokio::sync::Mutex as TokioMutex;
 use tracing::{error, info};
 
@@ -447,6 +448,191 @@ pub async fn read_skin_preview_data(file_path: String) -> Result<String, String>
         "data:image/png;base64,{}",
         general_purpose::STANDARD.encode(&bytes)
     ))
+}
+
+async fn validate_local_png(path: &str, label: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(path);
+    let metadata = tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| format!("No se pudo leer {label}: {e}"))?;
+    if metadata.len() > SKIN_URL_MAX_BYTES as u64 {
+        return Err(format!("{label} supera el tamaño máximo (1 MiB)"));
+    }
+    let mut header = [0u8; 8];
+    tokio::fs::File::open(&path)
+        .await
+        .map_err(|e| format!("No se pudo abrir {label}: {e}"))?
+        .read_exact(&mut header)
+        .await
+        .map_err(|e| format!("No se pudo leer {label}: {e}"))?;
+    if header != *b"\x89PNG\r\n\x1a\n" {
+        return Err(format!("{label} no es un PNG válido"));
+    }
+    Ok(path)
+}
+
+async fn update_cracked_user(
+    uuid: &str,
+    mutate: impl FnOnce(&mut MinecraftUser),
+) -> Result<MinecraftUser, String> {
+    let mut updated = None;
+    SettingsManager::write(|settings| {
+        if let Some(user) = settings
+            .user
+            .iter_mut()
+            .find(|u| u.uuid == uuid && u.user_type == AccountType::Cracked)
+        {
+            mutate(user);
+            updated = Some(user.clone());
+        }
+    })?;
+    let updated = updated.ok_or_else(|| {
+        "Solo las cuentas offline pueden tener skin local, o el usuario no existe".to_string()
+    })?;
+    SettingsManager::save().await?;
+    Ok(updated)
+}
+
+/// Guarda una copia de la skin en el armario local (best-effort: la skin
+/// asignada no depende de que el armario la copie).
+async fn stash_skin_in_closet(uuid: &str, model: &str, source: SkinImageSource) {
+    let result = async {
+        let bytes = match &source {
+            SkinImageSource::File(path) => tokio::fs::read(path)
+                .await
+                .map_err(|e| format!("No se pudo leer la skin: {e}"))?,
+            SkinImageSource::Url(url) => download_skin(url).await?,
+        };
+        let url = match &source {
+            SkinImageSource::Url(url) => url.clone(),
+            SkinImageSource::File(_) => String::new(),
+        };
+        let id = {
+            use sha2::{Digest, Sha256};
+            Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        };
+        if SkinClosetManager::get_entries(uuid)
+            .await
+            .iter()
+            .any(|entry| entry.id == id)
+        {
+            return Ok::<(), String>(());
+        }
+        let local_path = SkinClosetManager::store_image(uuid, &id, source).await?;
+        SkinClosetManager::sync_entry(
+            uuid,
+            SkinClosetEntry {
+                id,
+                url,
+                local_path: local_path.to_string_lossy().to_string(),
+                variant: model.to_uppercase(),
+                alias: String::new(),
+                saved_at: now_ts(),
+            },
+        )
+        .await
+    }
+    .await;
+    if let Err(e) = result {
+        error!("No se pudo guardar la skin offline en el armario: {}", e);
+    }
+}
+
+/// Asigna (o quita, con `file_path: null`) la skin local de una cuenta cracked.
+/// No sube nada a ningún servidor: el PNG se sirve desde localhost al lanzar.
+#[command]
+pub async fn set_offline_skin(
+    uuid: String,
+    file_path: Option<String>,
+    model: Option<String>,
+) -> Result<MinecraftUser, String> {
+    let (path, model) = match file_path.as_deref() {
+        None => (None, None),
+        Some(path) => {
+            let model = model.unwrap_or_else(|| "classic".to_string());
+            if model != "slim" && model != "classic" {
+                return Err("El modelo de la skin debe ser slim o classic".to_string());
+            }
+            let path = validate_local_png(path, "la skin").await?;
+            (Some(path.to_string_lossy().to_string()), Some(model))
+        }
+    };
+
+    let model_for_closet = model.clone();
+    let updated = update_cracked_user(&uuid, |user| {
+        user.offline_skin_path = path.clone();
+        user.offline_skin_model = model.clone();
+    })
+    .await?;
+    if let (Some(path), Some(model)) = (updated.offline_skin_path.clone(), model_for_closet) {
+        stash_skin_in_closet(&uuid, &model, SkinImageSource::File(PathBuf::from(path))).await;
+    }
+    Ok(updated)
+}
+
+/// Igual que `set_offline_skin` pero la imagen viene de una URL (catálogo):
+/// se descarga, se guarda en el armario y queda como archivo local.
+#[command]
+pub async fn set_offline_skin_url(
+    uuid: String,
+    skin_url: String,
+    model: String,
+) -> Result<MinecraftUser, String> {
+    if model != "slim" && model != "classic" {
+        return Err("El modelo de la skin debe ser slim o classic".to_string());
+    }
+    let id = {
+        use sha2::{Digest, Sha256};
+        let bytes = download_skin(&skin_url).await?;
+        Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let local_path =
+        SkinClosetManager::store_image(&uuid, &id, SkinImageSource::Url(skin_url.clone())).await?;
+    SkinClosetManager::sync_entry(
+        &uuid,
+        SkinClosetEntry {
+            id,
+            url: skin_url,
+            local_path: local_path.to_string_lossy().to_string(),
+            variant: model.to_uppercase(),
+            alias: String::new(),
+            saved_at: now_ts(),
+        },
+    )
+    .await?;
+    let path = local_path.to_string_lossy().to_string();
+    update_cracked_user(&uuid, |user| {
+        user.offline_skin_path = Some(path.clone());
+        user.offline_skin_model = Some(model.clone());
+    })
+    .await
+}
+
+/// Asigna (o quita, con `file_path: null`) la capa local de una cuenta cracked.
+#[command]
+pub async fn set_offline_cape(
+    uuid: String,
+    file_path: Option<String>,
+) -> Result<MinecraftUser, String> {
+    let path = match file_path.as_deref() {
+        None => None,
+        Some(path) => Some(
+            validate_local_png(path, "la capa")
+                .await?
+                .to_string_lossy()
+                .to_string(),
+        ),
+    };
+    update_cracked_user(&uuid, |user| {
+        user.offline_cape_path = path.clone();
+    })
+    .await
 }
 
 #[command]

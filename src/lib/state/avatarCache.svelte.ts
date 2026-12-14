@@ -107,6 +107,23 @@ export async function fetchAvatarSvg(
 	username?: string,
 ): Promise<string> {
 	if (userType === "Cracked") {
+		if (!uuid) return offlineAvatarSvg;
+		// La versión se lee antes del await para que el $effect que llama
+		// quede suscrito y recargue la miniatura al cambiar la skin.
+		const version = getAvatarVersion(uuid);
+		const key = cacheKey(uuid, version);
+		const cached = getCacheEntry(key);
+		if (cached) return cached.svg;
+		try {
+			const svg = await getAvatarSvg(uuid);
+			// El backend devuelve su SVG gris por defecto cuando no hay skin local.
+			if (svg && !svg.includes("#8a8a8a")) {
+				setAvatar(key, svg);
+				return svg;
+			}
+		} catch {
+			// Sin skin local legible se usa el avatar genérico offline.
+		}
 		return offlineAvatarSvg;
 	}
 

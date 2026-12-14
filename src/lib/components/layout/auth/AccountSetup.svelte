@@ -4,6 +4,8 @@
 	import { launcherStore } from "#lib/state/state.svelte.js";
 	import { saveSettings } from "#lib/api/launcherService.js";
 	import ModalBase from "../ModalBase.svelte";
+	import OfflineSkinManager from "#lib/components/profiles/OfflineSkinManager.svelte";
+	import type { SkinModel } from "#lib/utils/skinModel.js";
 	import AuthModal from "./AuthModal.svelte";
 	import YggdrasilModal from "../YggdrasilModal/YggdrasilModal.svelte";
 	import {
@@ -29,6 +31,9 @@
 
 	let open = $state(true);
 	let username = $state("");
+	let offlineSkinPath = $state<string | null>(null);
+	let offlineSkinModel = $state<SkinModel>("classic");
+	let offlineCapePath = $state<string | null>(null);
 	let saving = $state(false);
 	let error = $state("");
 	let container: HTMLDivElement;
@@ -76,6 +81,9 @@
 					access_token: "",
 					refresh_token: null,
 					user_type: "Cracked",
+					offline_skin_path: offlineSkinPath,
+					offline_skin_model: offlineSkinModel,
+					offline_cape_path: offlineCapePath,
 				});
 				idx = launcherStore.settings.user.length - 1;
 			}
@@ -117,6 +125,17 @@
 					autocomplete="username"
 					required
 					disabled={saving}
+				/>
+				<OfflineSkinManager
+					compact
+					skinPath={offlineSkinPath}
+					skinModel={offlineSkinModel}
+					capePath={offlineCapePath}
+					onChange={(path, model, cape) => {
+						offlineSkinPath = path;
+						offlineSkinModel = model;
+						offlineCapePath = cape;
+					}}
 				/>
 				{#if error}<p role="alert">{error}</p>{/if}
 				<button
