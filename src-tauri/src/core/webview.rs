@@ -1,5 +1,5 @@
-use tauri::WebviewUrl;
 use tauri::utils::config::{Config, WindowConfig};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub(crate) fn secondary_window_config(
     config: &Config,
@@ -23,6 +23,18 @@ pub(crate) fn secondary_window_config(
         scroll_bar_style: main.scroll_bar_style.clone(),
         ..Default::default()
     })
+}
+
+/// Secondary windows need the same explicit icon as main: from_config does not
+/// propagate it, so their title/taskbar entry falls back to a generic image.
+pub(crate) fn apply_default_icon<'a, R: tauri::Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+    app: &'a AppHandle<R>,
+) -> tauri::Result<WebviewWindowBuilder<'a, R, M>> {
+    match app.default_window_icon() {
+        Some(icon) => builder.icon(icon.clone()),
+        None => Ok(builder),
+    }
 }
 
 #[cfg(test)]

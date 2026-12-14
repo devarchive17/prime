@@ -1,6 +1,6 @@
 use crate::commands::others::open_url;
 use crate::core::errors::{AuthError, CoreError};
-use crate::core::webview::secondary_window_config;
+use crate::core::webview::{apply_default_icon, secondary_window_config};
 use crate::services::SettingsManager;
 use launchwerk::auth::MinecraftUser;
 use launchwerk::auth::microsoft::MicrosoftAuth;
@@ -102,42 +102,46 @@ pub async fn start_webview_auth(app_handle: tauri::AppHandle) -> Result<Minecraf
                 .map_err(|e: url::ParseError| e.to_string())?,
         ),
     )?;
-    let window = WebviewWindowBuilder::from_config(&app_handle, &window_config)
-        .map_err(|e| AuthError::SpawnBlocking(e.to_string()).to_string())?
-        .title("Iniciar sesión con Microsoft")
-        .inner_size(800.0, 700.0)
-        .resizable(true)
-        .center()
-        .on_navigation(move |url| {
-            let url_str = url.as_str();
-            if url_str.starts_with(&redirect_for_nav) {
-                if let Some(code) = url
+    let window = apply_default_icon(
+        WebviewWindowBuilder::from_config(&app_handle, &window_config)
+            .map_err(|e| AuthError::SpawnBlocking(e.to_string()).to_string())?,
+        &app_handle,
+    )
+    .map_err(|e| AuthError::SpawnBlocking(e.to_string()).to_string())?
+    .title("Iniciar sesión con Microsoft")
+    .inner_size(800.0, 700.0)
+    .resizable(true)
+    .center()
+    .on_navigation(move |url| {
+        let url_str = url.as_str();
+        if url_str.starts_with(&redirect_for_nav) {
+            if let Some(code) = url
+                .query_pairs()
+                .find(|(key, _)| key == "code")
+                .map(|(_, value)| value.to_string())
+            {
+                // Validate state
+                let returned_state = url
                     .query_pairs()
-                    .find(|(key, _)| key == "code")
+                    .find(|(key, _)| key == "state")
                     .map(|(_, value)| value.to_string())
-                {
-                    // Validate state
-                    let returned_state = url
-                        .query_pairs()
-                        .find(|(key, _)| key == "state")
-                        .map(|(_, value)| value.to_string())
-                        .unwrap_or_default();
-                    if returned_state == nav_state {
-                        drop(tx_nav.send(code));
-                    }
-                } else if let Some(error) = url
-                    .query_pairs()
-                    .find(|(key, _)| key == "error")
-                    .map(|(_, value)| value.to_string())
-                {
-                    drop(tx_nav.send(format!("ERROR:{}", error)));
+                    .unwrap_or_default();
+                if returned_state == nav_state {
+                    drop(tx_nav.send(code));
                 }
-                return false;
+            } else if let Some(error) = url
+                .query_pairs()
+                .find(|(key, _)| key == "error")
+                .map(|(_, value)| value.to_string())
+            {
+                drop(tx_nav.send(format!("ERROR:{}", error)));
             }
-            true
-        })
-        .build()
-        .map_err(|e| AuthError::SpawnBlocking(e.to_string()).to_string())?;
+            return false;
+        }
+        true
+    })
+    .build()
+    .map_err(|e| AuthError::SpawnBlocking(e.to_string()).to_string())?;
 
     let close_tx = tx_window;
     window.on_window_event(move |event| {

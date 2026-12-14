@@ -1,6 +1,6 @@
 use crate::core::http_client::HTTP;
 use crate::core::sanitize::redact_log_line;
-use crate::core::webview::secondary_window_config;
+use crate::core::webview::{apply_default_icon, secondary_window_config};
 use crate::services::launcher::{LogLine, get_log_history};
 use dashmap::DashMap;
 use std::collections::HashMap;
@@ -102,15 +102,18 @@ async fn open_log_window_with(
 
     let window_config =
         secondary_window_config(app.config(), &label, WebviewUrl::App(path.into()))?;
-    let window = WebviewWindowBuilder::from_config(&app, &window_config)
-        .map_err(|e| e.to_string())?
-        .title(format!("Logs — {}", instance_name))
-        .inner_size(800.0, 500.0)
-        .min_inner_size(400.0, 300.0)
-        .resizable(true)
-        .decorations(true)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let window = apply_default_icon(
+        WebviewWindowBuilder::from_config(&app, &window_config).map_err(|e| e.to_string())?,
+        &app,
+    )
+    .map_err(|e| e.to_string())?
+    .title(format!("Logs — {}", instance_name))
+    .inner_size(800.0, 500.0)
+    .min_inner_size(400.0, 300.0)
+    .resizable(true)
+    .decorations(true)
+    .build()
+    .map_err(|e| e.to_string())?;
 
     let id = instance_id.clone();
     window.on_window_event(move |event| {
