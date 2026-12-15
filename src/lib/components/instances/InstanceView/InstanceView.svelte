@@ -15,7 +15,6 @@
 		getOverallPct,
 	} from "#lib/state/downloadQueueState.svelte.js";
 	import InstanceHeader from "./InstanceHeader.svelte";
-	import InstanceModpack from "./InstanceModpack.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import PanelSkeleton from "#lib/components/ui/PanelSkeleton.svelte";
 	import MarketCatalogSkeleton from "#lib/components/market/MarketCatalogSkeleton.svelte";
@@ -177,18 +176,7 @@
 		bind:activeSection
 		onPlay={handlePlay}
 		{onback}
-	>
-		{#snippet modpack()}
-			{#key instance.uuid}
-				<InstanceModpack
-					id={instance.uuid}
-					busy={bannerState === "Started" ||
-						bannerState === "Starting" ||
-						!!downloadKind}
-				/>
-			{/key}
-		{/snippet}
-	</InstanceHeader>
+	/>
 
 	<div
 		class="tab-content"

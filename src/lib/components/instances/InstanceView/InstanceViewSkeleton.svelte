@@ -26,7 +26,6 @@
 				<span class="sk-block launch-btn"></span>
 			</div>
 			<div class="details-row">
-				<span class="sk-block modpack-chip"></span>
 				<span class="sk-block path-row"></span>
 				<span class="sk-block playtime"></span>
 			</div>
@@ -174,12 +173,6 @@
 		gap: 14px;
 		margin-top: auto;
 		min-width: 0;
-	}
-
-	.modpack-chip {
-		width: 120px;
-		height: 24px;
-		border-radius: var(--border-radius-sm);
 	}
 
 	.path-row {

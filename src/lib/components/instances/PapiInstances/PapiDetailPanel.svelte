@@ -22,6 +22,7 @@
 	import InstanceIcon from "#lib/components/instances/InstanceIcon.svelte";
 	import DeleteInstanceModal from "#lib/components/layout/Sidebar/DeleteInstanceModal.svelte";
 	import ContentTab from "#lib/components/instances/InstanceView/ContentTab.svelte";
+	import InstanceModpack from "#lib/components/instances/InstanceView/InstanceModpack.svelte";
 	import ChangeVersionDialog from "./ChangeVersionDialog.svelte";
 	import ContainerTransferDialog from "./ContainerTransferDialog.svelte";
 	import MrpackExportModal from "#lib/components/layout/Sidebar/MrpackExportModal.svelte";
@@ -228,6 +229,8 @@
 			</button>
 		</div>
 	</section>
+
+	<InstanceModpack id={instance.uuid} busy={running} />
 
 	<ContentTab
 		{instance}

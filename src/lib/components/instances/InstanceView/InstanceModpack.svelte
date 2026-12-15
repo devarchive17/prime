@@ -113,67 +113,90 @@
 </script>
 
 {#if loading || error || pack}
-	<div
-		class="pack-summary"
+	<section
+		class="pack-block"
 		aria-label={t("modpack.title")}
 		aria-busy={loading || changing}
 	>
-		{#if loading}
+		<h3>
+			<Icon name="instance:puzzle" size={16} />
+			{t("modpack.title")}
+		</h3>
+		{#if loading && !pack}
 			<span class="pack-spinner" aria-hidden="true"></span>
 		{/if}
 		{#if error}
-			<span class="pack-error" role="alert" title={error}>{error}</span>
-			<button
-				type="button"
-				class="chip-btn warn"
-				title={t("modpack.retry")}
-				aria-label={t("modpack.retry")}
-				disabled={loading || changing}
-				onclick={() => load(id)}
-			>
-				<Icon name="ui:refresh" size={14} />
-			</button>
-		{/if}
-		{#if pack}
-			<span class="pack-chip" title={chipTitle}>
-				<Icon name="instance:puzzle" size={13} />
-				<strong class="pack-name">{pack.name}</strong>
-				<span class="lock-dot" class:locked={pack.locked}></span>
-			</span>
-			<button
-				type="button"
-				class="chip-btn"
-				title={lockLabel}
-				aria-label={lockLabel}
-				disabled={busy || changing || loading}
-				onclick={toggleLock}
-			>
-				<Icon name={pack.locked ? "ui:lock" : "ui:unlock"} size={14} />
-			</button>
-			<button
-				type="button"
-				class="chip-btn"
-				title={t("modpack.update")}
-				aria-label={t("modpack.update")}
-				disabled={busy || changing || loading}
-				onclick={() => (updateOpen = true)}
-			>
-				<Icon name="ui:refresh" size={14} />
-			</button>
-			{#if pack.needs_inventory}
+			<div class="pack-row">
+				<span class="pack-error" role="alert" title={error}
+					>{error}</span
+				>
 				<button
 					type="button"
 					class="chip-btn warn"
-					title={t("modpack.needsInventory")}
-					aria-label={t("modpack.restoreInventory")}
-					disabled={busy || changing || loading}
-					onclick={restoreInventory}
+					title={t("modpack.retry")}
+					aria-label={t("modpack.retry")}
+					disabled={loading || changing}
+					onclick={() => load(id)}
 				>
-					<Icon name="ui:download" size={14} />
+					<Icon name="ui:refresh" size={14} />
 				</button>
-			{/if}
+			</div>
 		{/if}
-	</div>
+		{#if pack}
+			<div class="pack-info" title={chipTitle}>
+				<strong class="pack-name">{pack.name}</strong>
+				<span class="pack-meta">
+					{pack.version} · {t("modpack.installationVersion")}: {pack.game_version}
+					·
+					{pack.source}
+				</span>
+				<span class="lock-state">
+					<span class="lock-dot" class:locked={pack.locked}></span>
+					{t(pack.locked ? "modpack.locked" : "modpack.unlocked")}
+				</span>
+			</div>
+			<div class="pack-actions">
+				<button
+					type="button"
+					class="btn-secondary pack-btn"
+					title={lockLabel}
+					aria-label={lockLabel}
+					disabled={busy || changing || loading}
+					onclick={toggleLock}
+				>
+					<Icon
+						name={pack.locked ? "ui:lock" : "ui:unlock"}
+						size={14}
+					/>
+					{lockLabel}
+				</button>
+				<button
+					type="button"
+					class="btn-secondary pack-btn"
+					title={t("modpack.update")}
+					aria-label={t("modpack.update")}
+					disabled={busy || changing || loading}
+					onclick={() => (updateOpen = true)}
+				>
+					<Icon name="ui:refresh" size={14} />
+					{t("modpack.update")}
+				</button>
+				{#if pack.needs_inventory}
+					<button
+						type="button"
+						class="btn-secondary pack-btn warn"
+						title={t("modpack.needsInventory")}
+						aria-label={t("modpack.restoreInventory")}
+						disabled={busy || changing || loading}
+						onclick={restoreInventory}
+					>
+						<Icon name="ui:download" size={14} />
+						{t("modpack.restoreInventory")}
+					</button>
+				{/if}
+			</div>
+		{/if}
+	</section>
 {/if}
 {#if updateOpen && pack}
 	<div use:portal>
@@ -188,25 +211,49 @@
 {/if}
 
 <style>
-	.pack-summary {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
-	}
-	.pack-chip {
+	.pack-block h3 {
+		margin: 0 0 8px;
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		font-size: 0.95rem;
+	}
+	.pack-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.pack-info {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 		min-width: 0;
-		max-width: 180px;
-		padding: 3px 8px;
-		border: 1px solid var(--border);
-		border-radius: 5px;
-		background: var(--bg-card);
+		margin-bottom: 8px;
+		font-size: 0.8rem;
 		color: var(--text-secondary);
-		font-size: 0.7rem;
-		font-weight: 600;
+	}
+	.pack-meta {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.lock-state {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.pack-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.pack-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.pack-btn.warn {
+		color: var(--color-error);
 	}
 	.pack-name {
 		min-width: 0;

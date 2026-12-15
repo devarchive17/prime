@@ -3,7 +3,6 @@
 	import { invoke } from "@tauri-apps/api/core";
 	import { onMount } from "svelte";
 	import { SvelteSet } from "svelte/reactivity";
-	import type { Snippet } from "svelte";
 	import { subscribeLogPreview } from "#lib/api/logStream.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import { getLoaderLogo, getDisplayIconSrc } from "#lib/icons/logos.js";
@@ -20,7 +19,6 @@
 		activeSection = $bindable("detalles"),
 		onPlay = () => {},
 		onback = undefined,
-		modpack = undefined,
 	}: {
 		instance: InstanceDto;
 		bannerState: string;
@@ -29,7 +27,6 @@
 		activeSection: string;
 		onPlay: () => void;
 		onback?: () => void;
-		modpack?: Snippet;
 	} = $props();
 
 	const loaderIcon = $derived(getLoaderLogo(instance.loader));
@@ -300,10 +297,6 @@
 				<div class="launch-area">
 					{@render launchButton()}
 				</div>
-			</div>
-
-			<div class="details-row">
-				{#if modpack}{@render modpack()}{/if}
 			</div>
 		</div>
 		<div
@@ -638,14 +631,6 @@
 	.download-percent {
 		font-variant-numeric: tabular-nums;
 		color: var(--accent);
-	}
-
-	.details-row {
-		display: flex;
-		flex-wrap: nowrap;
-		align-items: center;
-		gap: 12px;
-		min-width: 0;
 	}
 
 	.actions-row {
