@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tracing::warn;
 
 use crate::services::{InstanceHandle, InstanceManager};
+use std::collections::BTreeSet;
 
 use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, LinkKind};
 use super::store::{self, AvailableContent, InstanceScan, Linker};
@@ -25,6 +26,78 @@ pub fn sync_options_txt(
         .map(|e| e.file_name.clone())
         .collect();
     crate::services::options_profiles::sync_resource_packs(game_dir, &enabled, &disabled)
+}
+
+/// Ruta lógica (`kind/file_name`) que usa el inventario del pack; la carpeta
+/// física puede diferir (`texturepacks`) y no es la clave del inventario.
+fn entry_pack_path(entry: &ContainerContentEntry) -> Option<String> {
+    Some(format!("{}/{}", entry.kind.dir_name()?, entry.file_name))
+}
+
+/// Si el manifiesto entrante toca (borra, desactiva o cambia el sha de) una
+/// entrada del pack bloqueado, devuelve el error a mostrar. La verdad es el
+/// `PackState` del backend: el `pack_locked` que envíe el frontend se ignora.
+pub(crate) fn protected_change_error(
+    previous: &[ContainerContentEntry],
+    incoming: &[ContainerContentEntry],
+    state: Option<&crate::services::modpack::PackState>,
+    _version: &str,
+) -> Option<String> {
+    let state = state?;
+    for old in previous {
+        let Some(path) = entry_pack_path(old) else {
+            continue;
+        };
+        if !crate::services::modpack::is_pack_controlled(state, &path) {
+            continue;
+        }
+        let kept = incoming.iter().any(|e| {
+            e.kind == old.kind
+                && e.id == old.id
+                && e.file_name == old.file_name
+                && e.enabled == old.enabled
+        });
+        if !kept {
+            return Some(format!(
+                "Este archivo es provisto por: {}. Desbloqueá el modpack para modificarlo.",
+                state.name
+            ));
+        }
+    }
+    None
+}
+
+/// Agrega al manifiesto las entradas adoptadas que no estén, por `kind` +
+/// `file_name` sin importar mayúsculas ni que el sha haya cambiado (update).
+pub(crate) fn merge_adopted_entries(
+    manifest: &mut ContainerManifest,
+    adopted: Vec<ContainerContentEntry>,
+) -> usize {
+    let mut added = 0;
+    for entry in adopted {
+        if manifest
+            .entries
+            .iter()
+            .any(|e| e.kind == entry.kind && e.file_name.eq_ignore_ascii_case(&entry.file_name))
+        {
+            continue;
+        }
+        manifest.entries.push(entry);
+        added += 1;
+    }
+    added
+}
+
+/// Un inventario legacy sin reconstruir no dice qué archivos son del pack;
+/// se reconstruye (o falla claro) antes de adoptar.
+pub(crate) async fn prepare_pack_state(
+    root: &Path,
+    state: crate::services::modpack::PackState,
+) -> Result<crate::services::modpack::PackState, String> {
+    if !state.needs_inventory {
+        return Ok(state);
+    }
+    crate::services::modpack_update::restore_legacy(root, state).await
 }
 
 /// Punto único de gestión del contenido de los contenedores.
@@ -49,6 +122,13 @@ impl ContainerManager {
             }
             entry.broken = store::entry_broken(&root, &game_dir, &version, entry);
         }
+        let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
+        for entry in &mut manifest.entries {
+            entry.pack_locked = state.as_ref().is_some_and(|state| {
+                entry_pack_path(entry)
+                    .is_some_and(|path| crate::services::modpack::is_pack_controlled(state, &path))
+            });
+        }
         Ok(manifest)
     }
 
@@ -56,6 +136,7 @@ impl ContainerManager {
         manifest.validate()?;
         for entry in &mut manifest.entries {
             entry.broken = false;
+            entry.pack_locked = false;
         }
         let handle = InstanceManager::get()
             .get_handle(id)
@@ -68,11 +149,58 @@ impl ContainerManager {
                 "No se puede editar el contenido mientras el contenedor está en ejecución".into(),
             );
         }
+        let previous = handle.get_content_manifest().await;
+        let version = handle.get_version().await;
+        let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
+        if let Some(err) = protected_change_error(
+            &previous.entries,
+            &manifest.entries,
+            state.as_ref(),
+            &version,
+        ) {
+            return Err(err);
+        }
         handle.set_content_manifest(manifest).await;
         guard
             .save_if_dirty()
             .await
             .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))
+    }
+
+    /// Adopta al manifiesto los archivos planos del pack que estén en el
+    /// gameDir. Idempotente: no duplica entradas por kind + file_name.
+    /// El caller debe sostener el lock de archivos (`guard`).
+    pub async fn adopt_pack_content(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+    ) -> Result<(usize, Vec<String>), String> {
+        let root = handle.get_instance_dir().await;
+        let Some(state) = crate::services::modpack::read_state(&root).await? else {
+            return Ok((0, Vec::new()));
+        };
+        let state = prepare_pack_state(&root, state).await?;
+        let game_dir = handle.get_game_dir().await;
+        let version = handle.get_version().await;
+        let pack_files: BTreeSet<String> = state.files.keys().cloned().collect();
+        let store_root = store::content_root();
+        let (adopted, warnings) = tokio::task::spawn_blocking(move || {
+            super::transfer::adopt_pack_files(&game_dir, &version, &store_root, &pack_files)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        if adopted.is_empty() {
+            return Ok((0, warnings));
+        }
+        let mut manifest = handle.get_content_manifest().await;
+        let added = merge_adopted_entries(&mut manifest, adopted);
+        if added > 0 {
+            handle.set_content_manifest(manifest).await;
+            guard
+                .save_if_dirty()
+                .await
+                .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))?;
+        }
+        Ok((added, warnings))
     }
 
     pub async fn add_content(
@@ -156,6 +284,16 @@ impl ContainerManager {
             .position(|e| e.id == content_id && e.file_name == file_name)
             .ok_or_else(|| "Contenido no encontrado en el manifiesto".to_string())?;
         let entry = manifest.entries.remove(index);
+        let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
+        if let Some(state) = &state
+            && let Some(path) = entry_pack_path(&entry)
+            && crate::services::modpack::is_pack_controlled(state, &path)
+        {
+            return Err(format!(
+                "Este archivo es provisto por: {}. Desbloqueá el modpack para modificarlo.",
+                state.name
+            ));
+        }
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
         let root = store::content_root();

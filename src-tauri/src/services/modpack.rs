@@ -646,6 +646,12 @@ fn owned<'a>(state: &'a PackState, relative: &str) -> Option<&'a PackFile> {
         .map(|(_, file)| file)
 }
 
+/// Mismo criterio que `ensure_paths_mutable` para un path, usable fuera de
+/// disco (entradas del manifiesto) sin leer archivos.
+pub fn is_pack_controlled(state: &PackState, relative: &str) -> bool {
+    state.locked && (state.needs_inventory || owned(state, relative).is_some())
+}
+
 pub async fn ensure_paths_mutable(root: &Path, relative_paths: &[String]) -> Result<()> {
     let root = root.to_path_buf();
     let paths = relative_paths.to_vec();

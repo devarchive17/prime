@@ -49,6 +49,10 @@ export function filterEntries(
 	);
 }
 
+export function isPackLockedEntry(entry: ContainerContentEntry): boolean {
+	return entry.packLocked === true;
+}
+
 export function isAlreadyAdded(
 	item: AvailableContent,
 	entries: ContainerContentEntry[],

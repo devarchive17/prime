@@ -17,6 +17,7 @@ fn entry() -> ContainerContentEntry {
         added_at: 1_700_000_000,
         link_kind: Some(LinkKind::Symlink),
         broken: false,
+        pack_locked: false,
     }
 }
 
@@ -485,6 +486,7 @@ fn scan_available_dedups_by_sha1_and_flags_loose_files_as_legacy() {
             added_at: 1,
             link_kind: Some(LinkKind::Copy),
             broken: false,
+            pack_locked: false,
         }],
     };
     let instances = vec![InstanceScan {
@@ -656,6 +658,7 @@ async fn deploy_patches_options_txt_in_the_configured_game_dir() {
         added_at: 1,
         link_kind: None,
         broken: false,
+        pack_locked: false,
     });
     let handle = InstanceHandle::new(data);
     let game_dir = handle.get_game_dir().await;
@@ -916,4 +919,161 @@ fn scan_available_lists_store_worlds_with_their_sidecar_name() {
     assert_eq!(found[0].id, id);
     assert_eq!(found[0].file_name, "Nombre visible");
     assert_eq!(found[0].origin, ContentOrigin::Store);
+}
+
+fn pack_state(
+    locked: bool,
+    needs_inventory: bool,
+    files: &[&str],
+) -> crate::services::modpack::PackState {
+    crate::services::modpack::PackState {
+        schema_version: 1,
+        source: "local".into(),
+        project_id: None,
+        version_id: None,
+        name: "Pack".into(),
+        author: None,
+        icon_url: None,
+        version: "1.0".into(),
+        game_version: "1.21".into(),
+        locked,
+        files: files
+            .iter()
+            .map(|f| {
+                (
+                    (*f).to_string(),
+                    crate::services::modpack::PackFile {
+                        sha1: String::new(),
+                        downloads: Vec::new(),
+                        size: 0,
+                    },
+                )
+            })
+            .collect(),
+        identities: Default::default(),
+        needs_inventory,
+        provenance: Default::default(),
+    }
+}
+
+#[test]
+fn adopt_pack_files_only_adopts_pack_files_and_leaves_loose_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let game = temp.path().join("game");
+    let root = temp.path().join("store");
+    for (dir, name) in [
+        ("mods", "pack.jar"),
+        ("mods", "user.jar"),
+        ("resourcepacks", "pack.zip"),
+        ("shaderpacks", "sh.zip"),
+    ] {
+        let folder = game.join(dir);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), b"data").unwrap();
+    }
+    let pack_files: std::collections::BTreeSet<String> = [
+        "mods/Pack.jar",
+        "resourcepacks/pack.zip",
+        "shaderpacks/sh.zip",
+        "config/pack.toml",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+
+    let (entries, warnings) = super::transfer::adopt_pack_files(&game, "1.21", &root, &pack_files);
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let mut names: Vec<String> = entries
+        .iter()
+        .map(|e| format!("{:?}/{}", e.kind, e.file_name))
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "Mod/pack.jar".to_string(),
+            "ResourcePack/pack.zip".to_string(),
+            "ShaderPack/sh.zip".to_string(),
+        ]
+    );
+    // decisión a): el archivo suelto queda en su sitio; solo se publica el blob.
+    assert!(game.join("mods/pack.jar").is_file());
+    assert!(game.join("mods/user.jar").is_file());
+}
+
+#[test]
+fn merge_adopted_entries_is_idempotent_by_kind_and_file_name_even_if_sha_changes() {
+    let mut manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        entries: vec![entry()],
+    };
+    let mut updated = entry();
+    updated.id = "b".repeat(40);
+    updated.file_name = "Sodium.jar".into();
+
+    let added = super::manager::merge_adopted_entries(&mut manifest, vec![updated]);
+
+    assert_eq!(added, 0);
+    assert_eq!(manifest.entries.len(), 1);
+    assert_eq!(manifest.entries[0].id, "a".repeat(40));
+}
+
+#[test]
+fn protected_change_detection_uses_backend_state_not_frontend_pack_locked() {
+    let state = pack_state(true, false, &["mods/sodium.jar"]);
+    let prev = vec![entry()];
+    // El frontend forja pack_locked=false y desactiva: igual debe rechazarse.
+    let mut forged = entry();
+    forged.enabled = false;
+    forged.pack_locked = false;
+    let err = super::manager::protected_change_error(&prev, &[forged], Some(&state), "1.21");
+    assert!(err.is_some(), "toggle protegido no rechazado");
+    // Borrada completa también es cambio protegido.
+    assert!(super::manager::protected_change_error(&prev, &[], Some(&state), "1.21").is_some());
+    // Cambiar el sha (p. ej. tras update) vía set_manifest también se rechaza.
+    let mut new_sha = entry();
+    new_sha.id = "c".repeat(40);
+    assert!(
+        super::manager::protected_change_error(&prev, &[new_sha], Some(&state), "1.21").is_some()
+    );
+
+    // Desbloqueado: el backend manda y el flag del frontend no bloquea.
+    let unlocked = pack_state(false, false, &["mods/sodium.jar"]);
+    let mut forged_locked = entry();
+    forged_locked.enabled = false;
+    forged_locked.pack_locked = true;
+    assert!(
+        super::manager::protected_change_error(&prev, &[forged_locked], Some(&unlocked), "1.21")
+            .is_none()
+    );
+
+    // Entrada ajena al pack: sin restricción.
+    let mut user = entry();
+    user.file_name = "user.jar".into();
+    let mut user_off = entry();
+    user_off.file_name = "user.jar".into();
+    user_off.enabled = false;
+    assert!(
+        super::manager::protected_change_error(&[user], &[user_off], Some(&state), "1.21")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn prepare_pack_state_without_version_fails_clearly_when_inventory_is_missing() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = pack_state(true, true, &[]);
+    let err = super::manager::prepare_pack_state(temp.path(), state)
+        .await
+        .unwrap_err();
+    assert!(err.contains("versión original"), "{err}");
+
+    // Sin inventario pendiente no toca la red ni el disco de packs.
+    let state = pack_state(true, false, &["mods/sodium.jar"]);
+    let prepared = super::manager::prepare_pack_state(temp.path(), state)
+        .await
+        .unwrap();
+    assert!(!prepared.needs_inventory);
+    assert!(prepared.locked);
 }

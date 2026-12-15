@@ -57,19 +57,23 @@ pub async fn set_modpack_locked(id: String, locked: bool) -> Result<PackSummary,
         let mut state = modpack::read_state(&root)
             .await?
             .ok_or("La instancia no tiene modpack")?;
+        // Fuera del camino bloqueante: restore_legacy descarga el pack original.
+        state = modpack_update::restore_legacy(&root, state).await?;
         state.locked = locked;
-        let state = tokio::task::spawn_blocking(move || {
-            let _guard = guard;
-            modpack::save(&root, &state)?;
-            Ok::<_, String>(state)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let summary = state.summary();
+        let save_root = root.clone();
+        tokio::task::spawn_blocking(move || modpack::save(&save_root, &state))
+            .await
+            .map_err(|e| e.to_string())??;
+        if !locked {
+            crate::services::container::ContainerManager::adopt_pack_content(&handle, &guard)
+                .await?;
+        }
         emit(AppEvent::InstanceEdited {
             id: id.into(),
             dto: Some(handle.to_dto().await),
         });
-        Ok(state.summary())
+        Ok(summary)
     })
     .await
     .map_err(|e| e.to_string())?

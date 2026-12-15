@@ -22,6 +22,7 @@
 		CONTENT_KINDS,
 		KIND_ICONS,
 		filterEntries,
+		isPackLockedEntry,
 		type ContentSort,
 	} from "#lib/utils/contentList.js";
 	import AddContentDialog from "./AddContentDialog.svelte";
@@ -147,6 +148,7 @@
 	}
 
 	async function toggle(entry: ContainerContentEntry) {
+		if (isPackLockedEntry(entry)) return;
 		await persist(
 			entries.map((e) =>
 				e.id === entry.id && e.fileName === entry.fileName
@@ -167,7 +169,7 @@
 	}
 
 	async function remove(entry: ContainerContentEntry) {
-		if (busy) return;
+		if (busy || isPackLockedEntry(entry)) return;
 		busy = true;
 		try {
 			await removeContainerContent(
@@ -263,6 +265,9 @@
 									<li
 										class="row"
 										class:disabled-entry={!entry.enabled}
+										class:locked-entry={isPackLockedEntry(
+											entry,
+										)}
 									>
 										<Icon
 											name={KIND_ICONS[section.kind]}
@@ -296,11 +301,27 @@
 												)}>!</span
 											>
 										{/if}
+										{#if isPackLockedEntry(entry)}
+											<span
+												class="lock-badge"
+												role="img"
+												title={t("modpack.protected")}
+												aria-label={t(
+													"modpack.protected",
+												)}
+												><Icon
+													name="ui:lock"
+													size={13}
+												/></span
+											>
+										{/if}
 										<label class="content-toggle">
 											<input
 												type="checkbox"
 												checked={entry.enabled}
-												disabled={running || busy}
+												disabled={running ||
+													busy ||
+													isPackLockedEntry(entry)}
 												aria-label={t(
 													"containerContent.toggle",
 													{
@@ -314,7 +335,9 @@
 										<button
 											type="button"
 											class="remove-btn"
-											disabled={running || busy}
+											disabled={running ||
+												busy ||
+												isPackLockedEntry(entry)}
 											aria-label={t(
 												"containerContent.remove",
 												{
@@ -503,6 +526,17 @@
 	}
 	.row.disabled-entry {
 		opacity: 0.55;
+	}
+	.row.locked-entry {
+		opacity: 0.55;
+	}
+	.lock-badge {
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		flex-shrink: 0;
+		color: var(--text-secondary);
 	}
 	.row-name {
 		flex: 1;

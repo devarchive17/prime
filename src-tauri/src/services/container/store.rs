@@ -424,6 +424,7 @@ fn add_world_entry(
         added_at: now_secs(),
         link_kind: Some(LinkKind::Copy),
         broken: false,
+        pack_locked: false,
     };
     entry.validate()?;
 
@@ -474,6 +475,7 @@ pub fn add_entry(
         added_at: now_secs(),
         link_kind: None,
         broken: false,
+        pack_locked: false,
     };
     entry.validate()?;
 
@@ -525,6 +527,7 @@ pub fn publish_download(
         added_at: now_secs(),
         link_kind: None,
         broken: false,
+        pack_locked: false,
     };
     entry.validate()?;
     let blob_file = blob_path(root, kind, &entry.id, file_name)?;

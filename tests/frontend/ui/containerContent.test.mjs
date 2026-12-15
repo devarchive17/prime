@@ -4,6 +4,7 @@ import {
 	filterAvailable,
 	filterEntries,
 	isAlreadyAdded,
+	isPackLockedEntry,
 	sortEntries,
 } from "../../../src/lib/utils/contentList.ts";
 
@@ -164,6 +165,16 @@ test("dialog data flow handles store, legacy and local entries", () => {
 			!isAlreadyAdded(i, manifestEntries),
 	);
 	expect(adoptable.map((i) => i.fileName)).toEqual(["suelto.jar"]);
+});
+
+test("isPackLockedEntry only trusts the backend pack_locked flag", () => {
+	expect(isPackLockedEntry(entry("pack.jar"))).toBe(false);
+	expect(isPackLockedEntry({ ...entry("pack.jar"), packLocked: true })).toBe(
+		true,
+	);
+	expect(
+		isPackLockedEntry({ ...entry("pack.jar"), packLocked: undefined }),
+	).toBe(false);
 });
 
 test("worlds are a content kind, last after shaderpacks", () => {

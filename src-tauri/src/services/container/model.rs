@@ -75,6 +75,10 @@ pub struct ContainerContentEntry {
     /// Calculado al servir el manifiesto (blob ausente); nunca se persiste.
     #[serde(default, skip_serializing)]
     pub broken: bool,
+    /// Del pack y con el pack bloqueado; se deriva del PackState en el
+    /// backend al servir. Nunca se persiste ni se cree lo que envíe el frontend.
+    #[serde(default, skip_serializing)]
+    pub pack_locked: bool,
 }
 
 impl ContainerContentEntry {

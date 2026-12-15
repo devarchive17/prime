@@ -1,5 +1,6 @@
 use crate::core::PathManager;
 use crate::core::{AppEvent, InstanceError, emit};
+use crate::services::container::ContainerManager;
 use crate::services::{DownloadQueue, InstanceManager};
 use serde::Serialize;
 use std::borrow::Cow;
@@ -310,6 +311,10 @@ async fn install_mrpack_inner(
         DownloadQueue::get().finish_work(&download_label).await;
         return Err(format!("Failed to record mrpack inventory: {}", e));
     }
+    if let Err(e) = ContainerManager::adopt_pack_content(&handle, &files_guard).await {
+        DownloadQueue::get().finish_work(&download_label).await;
+        return Err(format!("Failed to adopt mrpack content: {e}"));
+    }
 
     match &game_version.loader {
         zellkern::Loader::Fabric(_)
@@ -569,6 +574,10 @@ async fn install_curseforge_modpack_inner(
             "Failed to record CurseForge modpack inventory: {}",
             e
         ));
+    }
+    if let Err(e) = ContainerManager::adopt_pack_content(&handle, &files_guard).await {
+        DownloadQueue::get().finish_work(&download_label).await;
+        return Err(format!("Failed to adopt CurseForge modpack content: {e}"));
     }
 
     match &game_version.loader {

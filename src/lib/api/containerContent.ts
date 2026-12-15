@@ -12,6 +12,8 @@ export interface ContainerContentEntry {
 	addedAt: number;
 	linkKind: LinkKind | null;
 	broken: boolean;
+	/** Del pack con el pack bloqueado, calculado en el backend. */
+	packLocked: boolean;
 }
 
 export interface ContainerManifest {

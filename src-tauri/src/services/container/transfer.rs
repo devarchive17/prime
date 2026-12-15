@@ -12,7 +12,7 @@
 use super::model::{ContainerContentEntry, ContentKind};
 use super::store::{self, Linker};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -388,6 +388,28 @@ pub fn adopt_flat_content_with_disabled(
     root: &Path,
     content_disabled: &HashSet<String>,
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
+    adopt_flat_inner(game_dir, version, root, content_disabled, None)
+}
+
+/// Como `adopt_flat_content`, pero solo adopta archivos cuyas claves
+/// `carpeta/nombre` (carpeta lógica) están en `pack_files`, sin importar mayúsculas.
+pub fn adopt_pack_files(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    pack_files: &BTreeSet<String>,
+) -> (Vec<ContainerContentEntry>, Vec<String>) {
+    let allowed: HashSet<String> = pack_files.iter().map(|p| p.to_lowercase()).collect();
+    adopt_flat_inner(game_dir, version, root, &HashSet::new(), Some(&allowed))
+}
+
+fn adopt_flat_inner(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    content_disabled: &HashSet<String>,
+    allowed: Option<&HashSet<String>>,
+) -> (Vec<ContainerContentEntry>, Vec<String>) {
     let mut entries = Vec::new();
     let mut warnings = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -396,7 +418,7 @@ pub fn adopt_flat_content_with_disabled(
         (ContentKind::ResourcePack, "resourcepacks"),
         (ContentKind::ShaderPack, "shaderpacks"),
     ] {
-        let folder = game_dir.join(dir);
+        let folder = game_dir.join(crate::services::pack_dir::physical_pack_dir(version, dir));
         let Ok(read) = std::fs::read_dir(&folder) else {
             continue;
         };
@@ -419,6 +441,11 @@ pub fn adopt_flat_content_with_disabled(
             };
             let disabled =
                 suffixed_disabled || content_disabled.contains(&format!("{dir}/{file_name}"));
+            if let Some(allowed) = allowed
+                && !allowed.contains(&format!("{dir}/{file_name}").to_lowercase())
+            {
+                continue;
+            }
             if !seen.insert(format!("{dir}/{file_name}")) {
                 warnings.push(format!("{file_name}: ya existe en el contenedor importado"));
                 continue;
