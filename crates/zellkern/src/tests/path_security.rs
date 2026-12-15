@@ -2,6 +2,31 @@ use super::*;
 use std::io::Cursor;
 
 #[test]
+fn retry_on_blocked_recovers_from_transient_locks_and_surfaces_real_errors() {
+    let mut attempts = 0;
+    let value = retry_on_blocked(|| {
+        attempts += 1;
+        if attempts < 3 {
+            Err(io::Error::new(io::ErrorKind::PermissionDenied, "locked"))
+        } else {
+            Ok(7)
+        }
+    })
+    .unwrap();
+    assert_eq!(value, 7);
+    assert_eq!(attempts, 3);
+
+    let mut attempts = 0;
+    let error = retry_on_blocked::<()>(|| {
+        attempts += 1;
+        Err(io::Error::new(io::ErrorKind::NotFound, "gone"))
+    })
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert_eq!(attempts, 1);
+}
+
+#[test]
 fn rejects_portable_traversal_and_windows_aliases() {
     for name in [
         "../../test.txt",

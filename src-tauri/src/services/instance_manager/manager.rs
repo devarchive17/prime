@@ -11,7 +11,7 @@ use tokio::fs as tokio_fs;
 use tokio::sync::RwLock;
 use tokio::sync::oneshot;
 use tokio::time::{self, Duration};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use super::data::{InstOverrides, InstanceData, validate_instance_name};
 use super::handle::InstanceHandle;
@@ -101,8 +101,15 @@ impl InstanceManager {
             futures::future::join_all(names.iter().map(|name| InstanceHandle::load(name))).await;
 
         let mut guard = manager.instances.write().await;
-        for handle in handles.into_iter().flatten() {
-            guard.insert(handle.uuid.to_string(), handle);
+        for (name, handle) in names.into_iter().zip(handles) {
+            match handle {
+                Some(handle) => {
+                    guard.insert(handle.uuid.to_string(), handle);
+                }
+                None => warn!(
+                    "No se pudo cargar la instancia {name:?}; su carpeta queda en disco pero fuera de la lista"
+                ),
+            }
         }
         drop(guard);
 
@@ -449,10 +456,10 @@ async fn cleanup_deleted_instances(trash: &Path) {
             if uuid::Uuid::parse_str(&name.to_string_lossy()).is_err() {
                 continue;
             }
-            if let Err(e) = directory.remove_dir_all(Path::new(&name))
-                && e.kind() != io::ErrorKind::NotFound
-            {
-                error!("No se pudo limpiar instancia eliminada {name:?}: {e}");
+            match directory.remove_dir_all(Path::new(&name)) {
+                Ok(()) => info!("Se eliminó la instancia en cuarentena {name:?}"),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => error!("No se pudo limpiar instancia eliminada {name:?}: {e}"),
             }
         }
         Ok(())

@@ -3,9 +3,34 @@ use cap_primitives::fs::FollowSymlinks;
 use cap_std::fs::{Dir, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
+}
+
+/// Windows Defender holds freshly written files briefly (sharing violation),
+/// so remove/rename/persist fail transiently there. A short bounded retry
+/// absorbs that platform lock instead of failing the whole operation;
+/// genuine errors resurface unchanged after the last attempt.
+pub fn retry_on_blocked<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut blocked = 0;
+    loop {
+        match op() {
+            Ok(value) => return Ok(value),
+            Err(error)
+                if blocked < 4
+                    && matches!(
+                        error.kind(),
+                        io::ErrorKind::PermissionDenied | io::ErrorKind::WouldBlock
+                    ) =>
+            {
+                blocked += 1;
+                std::thread::sleep(Duration::from_millis(50 * blocked));
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// Symlinks are not the only reparse points Windows can put in a path.
@@ -403,7 +428,7 @@ impl ConfinedDir {
     pub fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         let (source, from) = self.parent(from, false)?;
         let (destination, to) = self.parent(to, false)?;
-        source.rename(from, &destination, to)
+        retry_on_blocked(|| source.rename(&from, &destination, &to))
     }
 
     pub fn entries(&self) -> io::Result<Vec<std::ffi::OsString>> {
@@ -415,7 +440,7 @@ impl ConfinedDir {
 
     pub fn remove_dir_all(&self, relative: &Path) -> io::Result<()> {
         let (dir, name) = self.parent(relative, false)?;
-        dir.remove_dir_all(name)
+        retry_on_blocked(|| dir.remove_dir_all(&name))
     }
 }
 

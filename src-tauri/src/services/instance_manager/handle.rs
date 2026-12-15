@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
-use tracing::warn;
+use tracing::{error, warn};
 
 use super::data::{ContainerCard, ContainerCounts, InstanceData, InstanceDto};
 
@@ -134,13 +134,19 @@ impl InstanceHandle {
         let root = crate::core::PathManager::get()
             .get_instance_dir()
             .join(name);
-        if let Err(error) =
-            tokio::task::spawn_blocking(move || crate::services::modpack_update::recover(&root))
-                .await
-                .ok()?
+        // Una recuperación fallida no descarta la instancia: sigue en disco y
+        // el journal pendiente bloquea mutaciones vía try_lock_files. Antes
+        // este `?` la hacía desaparecer de la lista en silencio.
+        match tokio::task::spawn_blocking(move || crate::services::modpack_update::recover(&root))
+            .await
         {
-            tracing::error!(%error, name, "Cannot restore interrupted modpack update");
-            return None;
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                error!(%error, name, "No se pudo restaurar la actualización de modpack interrumpida; se carga la instancia igual")
+            }
+            Err(error) => {
+                error!(%error, name, "La tarea de restauración de modpack falló; se carga la instancia igual")
+            }
         }
         let mut data = InstanceData::load(name).await?;
 

@@ -14,7 +14,8 @@ members = [
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# Sin panic="abort": un panic en una tarea spawn_blocking debe llegar como
+# JoinError y no tumbar el proceso (en Windows eso se veía como cierre seco).
 strip = "symbols"
 debug-assertions = false
 overflow-checks = false

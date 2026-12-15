@@ -720,7 +720,8 @@ pub fn recover(root: &Path) -> Result<()> {
     let journal_path = transaction.join("journal.json");
     if !journal_path.exists() {
         // No mutations occur before the complete backup journal is durable.
-        return fs::remove_dir_all(transaction).map_err(|e| e.to_string());
+        return zellkern::path_security::retry_on_blocked(|| fs::remove_dir_all(&transaction))
+            .map_err(|e| e.to_string());
     }
     let journal: Journal =
         serde_json::from_reader(File::open(&journal_path).map_err(|e| e.to_string())?)
@@ -731,12 +732,14 @@ pub fn recover(root: &Path) -> Result<()> {
             if existed {
                 atomic_copy(&transaction.join("backup").join(&relative), &target)?;
             } else if target.exists() {
-                fs::remove_file(&target).map_err(|e| e.to_string())?;
+                zellkern::path_security::retry_on_blocked(|| fs::remove_file(&target))
+                    .map_err(|e| e.to_string())?;
                 sync_directory(target.parent().ok_or("Ruta inválida")?)?;
             }
         }
     }
-    fs::remove_dir_all(transaction).map_err(|e| e.to_string())
+    zellkern::path_security::retry_on_blocked(|| fs::remove_dir_all(&transaction))
+        .map_err(|e| e.to_string())
 }
 
 fn journal_path_for_recovery(root: &Path, path: &str) -> Result<PathBuf> {
