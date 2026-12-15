@@ -392,27 +392,25 @@
 			<div class="save-actions-float" in:fly={{ y: 10, duration: 200 }}>
 				<button
 					type="button"
-					class="icon-btn discard-icon"
+					class="btn-secondary save-btn"
 					onclick={discardChanges}
 					disabled={processing}
-					aria-label={t("userMenu.skinCape.discardChanges")}
-					title={t("userMenu.skinCape.discardChanges")}
 				>
-					<Icon name="ui:close" size={14} />
+					<Icon name="ui:close" size={16} />
+					<span>{t("userMenu.skinCape.discardChanges")}</span>
 				</button>
 				<button
 					type="button"
-					class="icon-btn save-icon"
+					class="btn-primary save-btn save-primary"
 					onclick={() => void handleSaveChanges()}
 					disabled={processing}
-					aria-label={t("userMenu.skinCape.saveChanges")}
-					title={t("userMenu.skinCape.saveChanges")}
 				>
 					{#if processing}
 						<span class="spinner"></span>
 					{:else}
-						<Icon name="ui:check" size={14} />
+						<Icon name="ui:check" size={16} />
 					{/if}
+					<span>{t("userMenu.accountSetup.offlineSkinSave")}</span>
 				</button>
 			</div>
 		{/if}
@@ -424,13 +422,13 @@
 				class:drop-active={draggingPng && dropTargetActive}
 				onclick={() => void handleFileUpload()}
 				disabled={processing}
-				title={t("userMenu.skinCape.uploadSkin")}
+				title={t("userMenu.skinCape.uploadHint")}
 			>
-				<Icon name="ui:upload" size={15} />
+				<Icon name="ui:upload" size={17} />
 				<span>
 					{draggingPng && dropTargetActive
 						? t("userMenu.skinCape.dropSkinHere")
-						: t("userMenu.skinCape.uploadHint")}
+						: t("userMenu.skinCape.uploadSkin")}
 				</span>
 			</button>
 			{#if uuid}
@@ -679,28 +677,33 @@
 		z-index: 5;
 		display: flex;
 		gap: 6px;
-		max-width: calc(100% - 108px);
+		max-width: calc(100% - 24px);
 	}
 
 	.upload-cta {
 		min-width: 0;
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 7px 12px;
+		gap: 8px;
+		padding: 11px 18px;
 		border-radius: var(--border-radius-sm);
 		font-family: inherit;
-		font-size: 0.7rem;
-		font-weight: 600;
+		font-size: 0.8rem;
+		font-weight: 700;
 		cursor: pointer;
-		background: rgba(var(--bg-card-rgb, 0, 0, 0), 0.72);
-		backdrop-filter: blur(4px);
-		border: 1px solid var(--border);
-		color: var(--text-primary);
+		background: var(--accent);
+		border: 1px solid var(--accent);
+		color: var(--accent-text);
+		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 		transition:
 			background 0.15s ease,
 			border-color 0.15s ease,
-			color 0.15s ease;
+			color 0.15s ease,
+			transform 0.1s ease;
+	}
+
+	.upload-cta:active:not(:disabled) {
+		transform: scale(0.97);
 	}
 
 	.upload-cta span {
@@ -711,17 +714,31 @@
 
 	.catalog-cta {
 		flex-shrink: 0;
+		background: rgba(var(--bg-card-rgb, 0, 0, 0), 0.72);
+		backdrop-filter: blur(4px);
+		border: 1px solid var(--border);
+		color: var(--text-primary);
+		font-weight: 600;
+		box-shadow: none;
 	}
 
 	.upload-cta:hover:not(:disabled) {
+		background: var(--accent-hover);
+		border-color: var(--accent-hover);
+		color: var(--accent-text);
+	}
+
+	.catalog-cta:hover:not(:disabled) {
+		background: var(--surface-hover);
 		border-color: var(--accent);
 		color: var(--accent);
 	}
 
 	.upload-cta.drop-active {
-		border-color: var(--accent);
-		color: var(--accent);
-		background: rgba(var(--accent-rgb), 0.16);
+		background: var(--accent-hover);
+		border-color: var(--accent-hover);
+		color: var(--accent-text);
+		transform: scale(1.04);
 	}
 
 	.upload-cta:disabled {
@@ -733,46 +750,44 @@
 		position: absolute;
 		bottom: 12px;
 		right: 12px;
-		z-index: 5;
+		z-index: 6;
 		display: flex;
 		align-items: center;
 		gap: 6px;
 	}
 
-	.save-actions-float .icon-btn {
-		width: 32px;
-		height: 32px;
-		border-radius: 50%;
-		background: var(--bg-card);
-		border: 1px solid var(--border);
-		color: var(--text-secondary);
-		display: flex;
+	.save-btn {
+		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		cursor: pointer;
+		gap: 7px;
+		padding: 11px 18px;
+		font-size: 0.8rem;
+		font-weight: 700;
+		border-radius: var(--border-radius-sm);
+		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 		transition:
 			background 0.15s ease,
+			border-color 0.15s ease,
 			color 0.15s ease,
-			opacity 0.15s ease;
+			transform 0.1s ease;
 	}
 
-	.save-actions-float .icon-btn:hover:not(:disabled) {
-		background: var(--surface-hover);
-		color: var(--text-primary);
+	.save-btn:active:not(:disabled) {
+		transform: scale(0.97);
 	}
 
-	.save-actions-float .icon-btn:disabled {
-		opacity: 0.5;
+	.save-btn:disabled {
+		opacity: 0.6;
 		cursor: not-allowed;
 	}
 
-	.save-actions-float .save-icon {
+	.save-primary {
 		background: var(--accent);
-		border-color: var(--accent);
+		border: 1px solid var(--accent);
 		color: var(--accent-text);
 	}
 
-	.save-actions-float .save-icon:hover:not(:disabled) {
+	.save-primary:hover:not(:disabled) {
 		background: var(--accent-hover);
 		border-color: var(--accent-hover);
 	}

@@ -14,7 +14,12 @@
 		markLocalSettingsChange,
 	} from "#lib/api/launcherService.js";
 	import { t } from "#lib/i18n/index.js";
-	import { logout, switchUser, removeUser } from "#lib/api/cubicApi.js";
+	import {
+		logout,
+		switchUser,
+		removeUser,
+		createOfflineUser,
+	} from "#lib/api/cubicApi.js";
 	import AccountSetup from "#lib/components/layout/auth/AccountSetup.svelte";
 	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import AddAccountCard from "#lib/components/layout/UserMenu/AddAccountCard.svelte";
@@ -92,13 +97,6 @@
 		if (idx === -1) return;
 		launcherStore.settings.user.splice(idx, 1);
 		if (launcherStore.settings.user.length === 0) {
-			launcherStore.settings.user.push({
-				username: "Steve",
-				uuid: "",
-				access_token: "",
-				refresh_token: null,
-				user_type: "Cracked",
-			});
 			launcherStore.settings.active_user_idx = 0;
 		} else if (idx <= launcherStore.settings.active_user_idx) {
 			launcherStore.settings.active_user_idx = Math.max(
@@ -110,6 +108,26 @@
 		selectedIdx = launcherStore.settings.active_user_idx;
 		markLocalSettingsChange();
 		await removeUser(uuid);
+		if (launcherStore.settings.user.length === 0) {
+			// El backend ya creó el Steve por defecto; esto lo trae con su UUID real.
+			const steve = await createOfflineUser(
+				"Steve",
+				null,
+				"classic",
+				null,
+			);
+			if (
+				!launcherStore.settings.user.some((u) => u.uuid === steve.uuid)
+			) {
+				launcherStore.settings.user.push(steve);
+			}
+			launcherStore.settings.active_user_idx =
+				launcherStore.settings.user.findIndex(
+					(u) => u.uuid === steve.uuid,
+				);
+			selectedIdx = launcherStore.settings.active_user_idx;
+			await saveSettings();
+		}
 	}
 
 	function openAccountSetup(

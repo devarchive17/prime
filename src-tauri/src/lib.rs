@@ -213,6 +213,7 @@ pub fn run() {
             commands::auth::switch_user,
             commands::auth::remove_user,
             commands::auth::get_user_list,
+            commands::auth::create_offline_user,
             commands::auth::get_yggdrasil_server_info,
             commands::auth::yggdrasil_authenticate,
             commands::auth::yggdrasil_refresh_token,

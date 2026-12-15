@@ -3,6 +3,7 @@
 	import { t } from "#lib/i18n/index.js";
 	import { launcherStore } from "#lib/state/state.svelte.js";
 	import { saveSettings } from "#lib/api/launcherService.js";
+	import { createOfflineUser, getUserList } from "#lib/api/cubicApi.js";
 	import ModalBase from "../ModalBase.svelte";
 	import OfflineSkinManager from "#lib/components/profiles/OfflineSkinManager.svelte";
 	import type { SkinModel } from "#lib/utils/skinModel.js";
@@ -75,17 +76,19 @@
 					user.user_type === "Cracked" && user.username === name,
 			);
 			if (idx < 0) {
-				launcherStore.settings.user.push({
-					username: name,
-					uuid: "",
-					access_token: "",
-					refresh_token: null,
-					user_type: "Cracked",
-					offline_skin_path: offlineSkinPath,
-					offline_skin_model: offlineSkinModel,
-					offline_cape_path: offlineCapePath,
-				});
-				idx = launcherStore.settings.user.length - 1;
+				// El backend crea la cuenta con su UUID real: sin él, la skin,
+				// la capa, el avatar y el armario quedan asociados a "".
+				const created = await createOfflineUser(
+					name,
+					offlineSkinPath,
+					offlineSkinModel,
+					offlineCapePath,
+				);
+				launcherStore.settings.user = await getUserList();
+				idx = launcherStore.settings.user.findIndex(
+					(user) => user.uuid === created.uuid,
+				);
+				if (idx < 0) idx = launcherStore.settings.user.length - 1;
 			}
 			launcherStore.settings.active_user_idx = idx;
 			await saveSettings();

@@ -293,7 +293,17 @@ export function flushSettingsSaves(): Promise<void> {
 
 async function persistSettings(): Promise<void> {
 	const prev = launcherStore.settings.discord_presence;
+	const revision = _settingsRevision;
 	await updateSettings(launcherStore.settings);
+	// El backend normaliza datos al guardar (p. ej. el UUID de cuentas
+	// offline): si nadie editó durante el guardado, se refleja acá para
+	// que el frontend no siga operando con valores vacíos ya reparados.
+	if (revision === _settingsRevision) {
+		const settings = await getSettings();
+		if (settings && revision === _settingsRevision) {
+			Object.assign(launcherStore.settings, settings);
+		}
+	}
 	if (launcherStore.settings.discord_presence && !prev) {
 		await initDiscordPresence();
 	} else if (!launcherStore.settings.discord_presence && prev) {

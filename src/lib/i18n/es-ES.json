@@ -881,6 +881,7 @@
 			"offlineSkin": "Skin",
 			"offlineSkinHint": "Se aplica solo en tu juego, sin crear ninguna cuenta. En servidores premium otros jugadores no la van a ver.",
 			"offlineSkinRemove": "Quitar skin",
+			"offlineSkinSave": "Guardar skin",
 			"offlineCape": "Capa",
 			"offlineCapeRemove": "Quitar capa",
 			"offlineSkinNone": "Sin skin: se usa Steve/Alex según el nombre.",

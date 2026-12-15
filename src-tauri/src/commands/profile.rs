@@ -450,7 +450,7 @@ pub async fn read_skin_preview_data(file_path: String) -> Result<String, String>
     ))
 }
 
-async fn validate_local_png(path: &str, label: &str) -> Result<PathBuf, String> {
+pub(crate) async fn validate_local_png(path: &str, label: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
     let metadata = tokio::fs::metadata(&path)
         .await
@@ -495,7 +495,7 @@ async fn update_cracked_user(
 
 /// Guarda una copia de la skin en el armario local (best-effort: la skin
 /// asignada no depende de que el armario la copie).
-async fn stash_skin_in_closet(uuid: &str, model: &str, source: SkinImageSource) {
+pub(crate) async fn stash_skin_in_closet(uuid: &str, model: &str, source: SkinImageSource) {
     let result = async {
         let bytes = match &source {
             SkinImageSource::File(path) => tokio::fs::read(path)

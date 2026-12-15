@@ -1009,6 +1009,20 @@ export async function logout(): Promise<void> {
 	return invokeVoid("logout");
 }
 
+export async function createOfflineUser(
+	username: string,
+	skinPath: string | null,
+	skinModel: "slim" | "classic",
+	capePath: string | null,
+): Promise<MinecraftUser> {
+	return invoke<MinecraftUser>("create_offline_user", {
+		username,
+		skinPath,
+		skinModel,
+		capePath,
+	});
+}
+
 export async function switchUser(idx: number): Promise<MinecraftUser | null> {
 	return (
 		(await invokeWithFallback<MinecraftUser>("switch_user", { idx })) ??

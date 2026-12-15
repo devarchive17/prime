@@ -79,8 +79,8 @@ fn failed_save_keeps_changes_pending_and_preserves_the_previous_settings() {
 fn offline_profiles_from_ui_are_persisted_with_stable_uuids() {
     let mut settings: SettingsManager = serde_json::from_value(serde_json::json!({
         "user": [
-            {"username": "Steve", "uuid": "", "user_type": "Cracked"},
-            {"username": "Alex", "uuid": "", "user_type": "Cracked"}
+            {"username": "Steve", "uuid": "", "user_type": "Cracked", "offline_skin_path": "/tmp/steve.png", "offline_cape_path": "/tmp/steve-cape.png"},
+            {"username": "Alex", "uuid": "", "user_type": "Cracked", "offline_skin_path": "/tmp/alex.png", "offline_cape_path": "/tmp/alex-cape.png"}
         ],
         "active_user_idx": 1
     }))
@@ -95,6 +95,16 @@ fn offline_profiles_from_ui_are_persisted_with_stable_uuids() {
     assert_eq!(
         settings.get_user().uuid,
         "36532b5e-c442-3dbb-a24c-c7e55d0f979a"
+    );
+    // Cada cuenta conserva su propia skin/capa tras normalizar los UUID.
+    assert_ne!(settings.user[0].uuid, settings.user[1].uuid);
+    assert_eq!(
+        settings.user[0].offline_skin_path.as_deref(),
+        Some("/tmp/steve.png")
+    );
+    assert_eq!(
+        settings.user[1].offline_cape_path.as_deref(),
+        Some("/tmp/alex-cape.png")
     );
 
     let json = serde_json::to_vec(&settings).unwrap();

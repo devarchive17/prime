@@ -273,6 +273,98 @@ pub async fn remove_user(uuid: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Crea (o activa, si ya existe) una cuenta offline y la devuelve con su
+/// UUID ya asignado. El frontend no debe inventar cuentas con UUID vacío:
+/// todo el sistema de skins/avatar identifica cuentas por UUID.
+#[command]
+pub async fn create_offline_user(
+    username: String,
+    skin_path: Option<String>,
+    skin_model: Option<String>,
+    cape_path: Option<String>,
+) -> Result<MinecraftUser, String> {
+    let username = username.trim().to_string();
+    if username.len() < 3
+        || username.len() > 16
+        || !username
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err(
+            "El nombre debe tener entre 3 y 16 caracteres y solo contener letras, números y guiones bajos (_)."
+                .to_string(),
+        );
+    }
+
+    let skin_model = skin_model.unwrap_or_else(|| "classic".to_string());
+    if skin_path.is_some() && skin_model != "slim" && skin_model != "classic" {
+        return Err("El modelo de la skin debe ser slim o classic".to_string());
+    }
+    let skin_path = match skin_path.as_deref() {
+        Some(path) => Some(
+            crate::commands::profile::validate_local_png(path, "la skin")
+                .await?
+                .to_string_lossy()
+                .to_string(),
+        ),
+        None => None,
+    };
+    let cape_path = match cape_path.as_deref() {
+        Some(path) => Some(
+            crate::commands::profile::validate_local_png(path, "la capa")
+                .await?
+                .to_string_lossy()
+                .to_string(),
+        ),
+        None => None,
+    };
+
+    let existing_idx = SettingsManager::read().user.iter().position(|u| {
+        u.user_type == launchwerk::auth::AccountType::Cracked && u.username == username
+    });
+    if let Some(idx) = existing_idx {
+        let mut user = SettingsManager::read().user[idx].clone();
+        if let Err(e) = user.load_tokens() {
+            warn!("Error cargando tokens: {:?}", e);
+        }
+        SettingsManager::write(|settings| {
+            settings.active_user_idx = idx;
+        })?;
+        SettingsManager::save().await?;
+        return Ok(user);
+    }
+
+    let mut user = MinecraftUser::cracked(username);
+    user.offline_skin_path = skin_path;
+    user.offline_skin_model = if user.offline_skin_path.is_some() {
+        Some(skin_model.clone())
+    } else {
+        None
+    };
+    user.offline_cape_path = cape_path;
+
+    SettingsManager::write(|settings| {
+        settings.add_user(user.clone());
+        settings.active_user_idx = settings.user.len() - 1;
+    })?;
+    SettingsManager::save().await?;
+
+    if let Some(path) = user.offline_skin_path.clone() {
+        let uuid = user.uuid.clone();
+        crate::commands::profile::stash_skin_in_closet(
+            &uuid,
+            &skin_model,
+            crate::services::skin_closet_manager::SkinImageSource::File(std::path::PathBuf::from(
+                path,
+            )),
+        )
+        .await;
+    }
+
+    info!("Cuenta offline creada: {}", user.username);
+    Ok(user)
+}
+
 #[command]
 pub fn get_user_list() -> Vec<MinecraftUser> {
     let settings = SettingsManager::read();
