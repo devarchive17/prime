@@ -1,3 +1,4 @@
+import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 import type { ContainerCard } from "#lib/api/papiInstances.js";
 
 export type PapiSortMode =
@@ -7,13 +8,8 @@ export function filterCards(
 	cards: ContainerCard[],
 	query: string,
 ): ContainerCard[] {
-	const q = query.trim().toLocaleLowerCase();
-	if (!q) return [...cards];
-	return cards.filter(
-		(c) =>
-			c.name.toLocaleLowerCase().includes(q) ||
-			c.version.toLocaleLowerCase().includes(q) ||
-			c.loader.toLocaleLowerCase().includes(q),
+	return cards.filter((c) =>
+		matchesQuery(query, [c.name, c.version, c.loader]),
 	);
 }
 

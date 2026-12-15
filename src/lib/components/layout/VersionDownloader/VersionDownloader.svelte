@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { onMount, untrack } from "svelte";
 	import { SvelteSet } from "svelte/reactivity";
 	import {
@@ -375,11 +376,7 @@
 			}));
 	});
 	const filteredItems = $derived(
-		normalizedSearch
-			? catalogItems.filter((item) =>
-					item.searchText.includes(normalizedSearch),
-				)
-			: catalogItems,
+		catalogItems.filter((item) => matchesQuery(search, [item.searchText])),
 	);
 	const installedVersions = $derived(
 		new Set(versionsState.rawVersions ?? []),

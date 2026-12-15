@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { onDestroy, untrack } from "svelte";
 	import { t } from "#lib/i18n/index.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
@@ -74,10 +75,7 @@
 		worlds.filter((w) => !managedWorldNames.has(w.folder)),
 	);
 	const looseWorldRows = $derived.by<WorldDto[]>(() => {
-		const q = search.trim().toLocaleLowerCase();
-		return looseWorlds.filter(
-			(w) => !q || w.name.toLocaleLowerCase().includes(q),
-		);
+		return looseWorlds.filter((w) => matchesQuery(search, [w.name]));
 	});
 	const worldNameByFolder = $derived(
 		new Map(worlds.map((w) => [w.folder, w.name])),

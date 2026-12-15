@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { onDestroy, untrack } from "svelte";
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { open, save } from "@tauri-apps/plugin-dialog";
@@ -51,13 +52,8 @@
 	);
 	const disabled = $derived(loading || operation !== null);
 	const filtered = $derived.by(() => {
-		const query = search.trim().toLocaleLowerCase();
 		return worlds
-			.filter((world) =>
-				`${world.name} ${world.folder}`
-					.toLocaleLowerCase()
-					.includes(query),
-			)
+			.filter((world) => matchesQuery(search, [world.name, world.folder]))
 			.sort((a, b) =>
 				sort === "name"
 					? a.name.localeCompare(b.name)

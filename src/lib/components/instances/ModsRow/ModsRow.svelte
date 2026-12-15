@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { onDestroy } from "svelte";
 	import { isPackProtected } from "#lib/utils/modpackMods.js";
 	import {
@@ -28,23 +29,15 @@
 	});
 	let bulkDeleteModal = $state(false);
 
-	const normalizedSearchQuery = $derived(searchQuery.trim().toLowerCase());
-
-	let filteredMods = $derived.by(() => {
-		if (!normalizedSearchQuery) return mods;
-		return mods.filter(
-			(mod) =>
-				mod.name.toLowerCase().includes(normalizedSearchQuery) ||
-				(mod.description &&
-					mod.description
-						.toLowerCase()
-						.includes(normalizedSearchQuery)) ||
-				(mod.authors &&
-					mod.authors.some((a) =>
-						a.toLowerCase().includes(normalizedSearchQuery),
-					)),
-		);
-	});
+	let filteredMods = $derived.by(() =>
+		mods.filter((mod) =>
+			matchesQuery(searchQuery, [
+				mod.name,
+				mod.description ?? "",
+				...(mod.authors ?? []),
+			]),
+		),
+	);
 
 	$effect(() => {
 		const id = instanceId;

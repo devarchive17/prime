@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { t } from "#lib/i18n/index.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import Select from "#lib/components/layout/Select.svelte";
@@ -35,23 +36,19 @@
 			const all = OPTIONS_BY_CATEGORY[category];
 			const categoryMatches =
 				normalizedQuery.length > 0 &&
-				t(`optionsProfiles.categories.${category}`)
-					.toLowerCase()
-					.includes(normalizedQuery);
+				matchesQuery(query, [
+					t(`optionsProfiles.categories.${category}`),
+				]);
 			return {
 				category,
 				options: categoryMatches
 					? all
 					: all.filter((option) => {
 							if (!normalizedQuery) return true;
-							return (
-								option.key
-									.toLowerCase()
-									.includes(normalizedQuery) ||
-								labelFor(option)
-									.toLowerCase()
-									.includes(normalizedQuery)
-							);
+							return matchesQuery(query, [
+								option.key,
+								labelFor(option),
+							]);
 						}),
 			};
 		}).filter((group) => group.options.length > 0),

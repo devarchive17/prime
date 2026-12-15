@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { untrack } from "svelte";
 	import ModalBase from "#lib/components/layout/ModalBase.svelte";
 	import VirtualList from "#lib/components/layout/VirtualList.svelte";
@@ -42,12 +43,8 @@
 		return raw;
 	});
 	const filtered = $derived.by<string[]>(() => {
-		const q = search.trim().toLocaleLowerCase();
-		if (!q) return installed;
-		return installed.filter(
-			(raw) =>
-				raw.toLocaleLowerCase().includes(q) ||
-				describeInstalledVersion(raw).toLocaleLowerCase().includes(q),
+		return installed.filter((raw) =>
+			matchesQuery(search, [raw, describeInstalledVersion(raw)]),
 		);
 	});
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { t } from "#lib/i18n/index.js";
 	import { launcherStore, showError } from "#lib/state/state.svelte.js";
 	import { launchInstance } from "#lib/api/cubicApi.js";
@@ -42,13 +43,11 @@
 	);
 
 	function matches(instance: InstanceDto) {
-		const q = query.trim().toLocaleLowerCase();
-		return (
-			!q ||
-			instance.name.toLocaleLowerCase().includes(q) ||
-			instance.version.toLocaleLowerCase().includes(q) ||
-			instance.loader.toLocaleLowerCase().includes(q)
-		);
+		return matchesQuery(query, [
+			instance.name,
+			instance.version,
+			instance.loader,
+		]);
 	}
 	const favorites = $derived(
 		instances.filter((i) => favoriteIds.has(i.uuid) && matches(i)),

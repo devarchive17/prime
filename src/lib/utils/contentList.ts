@@ -1,3 +1,4 @@
+import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 import type {
 	AvailableContent,
 	ContainerContentEntry,
@@ -40,12 +41,9 @@ export function filterEntries(
 	search: string,
 	sort: ContentSort,
 ): ContainerContentEntry[] {
-	const query = search.trim().toLocaleLowerCase();
 	return sortEntries(
 		entries.filter(
-			(e) =>
-				e.kind === kind &&
-				(!query || e.fileName.toLocaleLowerCase().includes(query)),
+			(e) => e.kind === kind && matchesQuery(search, [e.fileName]),
 		),
 		sort,
 	);
@@ -63,12 +61,7 @@ export function filterAvailable(
 	kind: ContentKind,
 	search: string,
 ): AvailableContent[] {
-	const query = search.trim().toLocaleLowerCase();
 	return items
-		.filter(
-			(i) =>
-				i.kind === kind &&
-				(!query || i.fileName.toLocaleLowerCase().includes(query)),
-		)
+		.filter((i) => i.kind === kind && matchesQuery(search, [i.fileName]))
 		.sort((a, b) => a.fileName.localeCompare(b.fileName));
 }

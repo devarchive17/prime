@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { fly } from "svelte/transition";
 	import { t } from "#lib/i18n/index.js";
 	import CheckIcon from "#lib/icons/CheckIcon.svelte";
@@ -82,12 +83,9 @@
 		};
 	});
 
-	const shown = $derived.by(() => {
-		const words = query.trim().toLowerCase();
-		return words
-			? tags.filter((one) => one.tag.toLowerCase().includes(words))
-			: tags;
-	});
+	const shown = $derived.by(() =>
+		tags.filter((one) => matchesQuery(query, [one.tag])),
+	);
 
 	const summary = $derived(
 		chosen.length === 0

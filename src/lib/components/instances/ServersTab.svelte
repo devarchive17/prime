@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { onDestroy, onMount, untrack } from "svelte";
 	import { t } from "#lib/i18n/index.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
@@ -75,15 +76,10 @@
 	const selectedStatus = $derived(
 		selectedIndex === null ? undefined : statuses[selectedIndex],
 	);
-	const query = $derived(search.trim().toLocaleLowerCase());
 	const filtered = $derived(
-		!query
-			? list.servers
-			: list.servers.filter(
-					(server) =>
-						server.name.toLocaleLowerCase().includes(query) ||
-						server.address.toLocaleLowerCase().includes(query),
-				),
+		list.servers.filter((server) =>
+			matchesQuery(search, [server.name, server.address]),
+		),
 	);
 	const pages = $derived(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
 	const visible = $derived(

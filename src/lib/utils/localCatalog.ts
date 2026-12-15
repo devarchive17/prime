@@ -1,7 +1,8 @@
+import { matchScore, searchTokens } from "#lib/utils/fuzzySearch.js";
 import type { ModDto } from "#lib/types/types.js";
 import { localModToMarket, type MarketProject } from "#lib/types/market.js";
 
-const searchText = new WeakMap<MarketProject, string>();
+const searchText = new WeakMap<MarketProject, string[]>();
 
 function sameMod(a: ModDto, b: ModDto): boolean {
 	return (
@@ -58,17 +59,17 @@ export function matchesLocalQuery(
 	query: string,
 ): boolean {
 	if (!query) return true;
-	let text = searchText.get(project);
-	if (text === undefined) {
-		text = [
-			project.title,
-			project.description,
-			project.author,
-			project.installed?.filename ?? "",
-		]
-			.join("\n")
-			.toLowerCase();
-		searchText.set(project, text);
+	let tokens = searchText.get(project);
+	if (tokens === undefined) {
+		tokens = searchTokens(
+			[
+				project.title,
+				project.description,
+				project.author,
+				project.installed?.filename ?? "",
+			].join("\n"),
+		);
+		searchText.set(project, tokens);
 	}
-	return text.includes(query);
+	return matchScore(searchTokens(query), tokens) !== null;
 }
