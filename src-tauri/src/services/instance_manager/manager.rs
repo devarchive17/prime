@@ -341,7 +341,7 @@ impl InstanceManager {
             && pack.locked
         {
             return Err(format!(
-                "Minecraft y el loader son gestionados por {}. Hacé el pack editable para cambiarlos.",
+                "Minecraft y el loader son gestionados por {}. Haz el pack editable para cambiarlos.",
                 pack.name
             ));
         }

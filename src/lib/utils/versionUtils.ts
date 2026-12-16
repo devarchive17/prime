@@ -195,7 +195,7 @@ export interface ParsedVersionId {
 	loaderVersion: string;
 }
 
-const LOADER_LABELS: Record<ParsedVersionId["loader"], string> = {
+export const LOADER_LABELS: Record<ParsedVersionId["loader"], string> = {
 	vanilla: "",
 	fabric: "Fabric",
 	quilt: "Quilt",

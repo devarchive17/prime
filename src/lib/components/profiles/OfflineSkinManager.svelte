@@ -388,61 +388,67 @@
 			onDrop={(e) => e.preventDefault()}
 		/>
 
-		{#if hasPending}
-			<div class="save-actions-float" in:fly={{ y: 10, duration: 200 }}>
-				<button
-					type="button"
-					class="btn-secondary save-btn"
-					onclick={discardChanges}
-					disabled={processing}
+		<div class="preview-actions">
+			{#if hasPending}
+				<div
+					class="save-actions-float"
+					in:fly={{ y: 10, duration: 200 }}
 				>
-					<Icon name="ui:close" size={16} />
-					<span>{t("userMenu.skinCape.discardChanges")}</span>
-				</button>
-				<button
-					type="button"
-					class="btn-primary save-btn save-primary"
-					onclick={() => void handleSaveChanges()}
-					disabled={processing}
-				>
-					{#if processing}
-						<span class="spinner"></span>
-					{:else}
-						<Icon name="ui:check" size={16} />
-					{/if}
-					<span>{t("userMenu.accountSetup.offlineSkinSave")}</span>
-				</button>
-			</div>
-		{/if}
-
-		<div class="preview-ctas">
-			<button
-				type="button"
-				class="upload-cta"
-				class:drop-active={draggingPng && dropTargetActive}
-				onclick={() => void handleFileUpload()}
-				disabled={processing}
-				title={t("userMenu.skinCape.uploadHint")}
-			>
-				<Icon name="ui:upload" size={17} />
-				<span>
-					{draggingPng && dropTargetActive
-						? t("userMenu.skinCape.dropSkinHere")
-						: t("userMenu.skinCape.uploadSkin")}
-				</span>
-			</button>
-			{#if uuid}
-				<button
-					type="button"
-					class="upload-cta catalog-cta"
-					onclick={() => (catalogOpen = true)}
-					disabled={processing}
-					title={t("userMenu.skinCape.catalog.open")}
-				>
-					<Icon name="ui:search" size={15} />
-					<span>{t("userMenu.skinCape.catalog.open")}</span>
-				</button>
+					<button
+						type="button"
+						class="btn-secondary save-btn"
+						onclick={discardChanges}
+						disabled={processing}
+					>
+						<Icon name="ui:close" size={16} />
+						<span>{t("userMenu.skinCape.discardChanges")}</span>
+					</button>
+					<button
+						type="button"
+						class="btn-primary save-btn save-primary"
+						onclick={() => void handleSaveChanges()}
+						disabled={processing}
+					>
+						{#if processing}
+							<span class="spinner"></span>
+						{:else}
+							<Icon name="ui:check" size={16} />
+						{/if}
+						<span>{t("userMenu.accountSetup.offlineSkinSave")}</span
+						>
+					</button>
+				</div>
 			{/if}
+
+			<div class="preview-ctas">
+				<button
+					type="button"
+					class="upload-cta"
+					class:drop-active={draggingPng && dropTargetActive}
+					onclick={() => void handleFileUpload()}
+					disabled={processing}
+					title={t("userMenu.skinCape.uploadHint")}
+				>
+					<Icon name="ui:upload" size={17} />
+					<span>
+						{draggingPng && dropTargetActive
+							? t("userMenu.skinCape.dropSkinHere")
+							: t("userMenu.skinCape.uploadSkin")}
+					</span>
+				</button>
+				{#if uuid}
+					<button
+						type="button"
+						class="upload-cta catalog-cta"
+						onclick={() => (catalogOpen = true)}
+						disabled={processing}
+						title={t("userMenu.skinCape.catalog.open")}
+					>
+						<Icon name="ui:search" size={15} />
+						<span>{t("userMenu.skinCape.catalog.open")}</span>
+					</button>
+				{/if}
+			</div>
 		</div>
 	</div>
 
@@ -670,14 +676,29 @@
 		cursor: not-allowed;
 	}
 
-	.preview-ctas {
+	.preview-actions {
 		position: absolute;
 		left: 12px;
+		right: 12px;
 		bottom: 12px;
 		z-index: 5;
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		/* El overlay es un hermano de la zona de drop; solo los botones capturan eventos. */
+		pointer-events: none;
+	}
+
+	.preview-actions > * {
+		pointer-events: auto;
+	}
+
+	.preview-ctas {
+		order: 1;
+		display: flex;
 		gap: 6px;
-		max-width: calc(100% - 24px);
+		min-width: 0;
 	}
 
 	.upload-cta {
@@ -747,10 +768,9 @@
 	}
 
 	.save-actions-float {
-		position: absolute;
-		bottom: 12px;
-		right: 12px;
-		z-index: 6;
+		order: 2;
+		margin-left: auto;
+		flex-shrink: 0;
 		display: flex;
 		align-items: center;
 		gap: 6px;
@@ -956,13 +976,9 @@
 			right: 8px;
 		}
 
-		.save-actions-float {
-			bottom: 8px;
-			right: 8px;
-		}
-
-		.preview-ctas {
+		.preview-actions {
 			left: 8px;
+			right: 8px;
 			bottom: 8px;
 		}
 	}

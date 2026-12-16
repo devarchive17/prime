@@ -61,7 +61,7 @@ pub(crate) fn protected_change_error(
         });
         if !kept {
             return Some(format!(
-                "Este archivo es provisto por: {}. Hacé el pack editable para modificarlo.",
+                "Este archivo es provisto por: {}. Haz el pack editable para modificarlo.",
                 state.name
             ));
         }
@@ -391,7 +391,7 @@ impl ContainerManager {
             && crate::services::modpack::is_pack_controlled(state, &path)
         {
             return Err(format!(
-                "Este archivo es provisto por: {}. Hacé el pack editable para modificarlo.",
+                "Este archivo es provisto por: {}. Haz el pack editable para modificarlo.",
                 state.name
             ));
         }

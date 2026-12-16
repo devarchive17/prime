@@ -19,6 +19,7 @@
 		runPackLock,
 		type PackLockState,
 	} from "#lib/utils/packLock.js";
+	import { LOADER_LABELS, parseVersionId } from "#lib/utils/versionUtils.js";
 	import ModpackUpdateModal from "./ModpackUpdateModal.svelte";
 
 	let {
@@ -160,11 +161,24 @@
 		}
 	}
 
-	const chipTitle = $derived(
-		pack
-			? `${pack.name} · ${pack.version} · ${t("modpack.installationVersion")}: ${pack.game_version} · ${pack.source}`
-			: "",
-	);
+	const packChips = $derived.by(() => {
+		if (!pack) return [];
+		const parsed = parseVersionId(pack.game_version);
+		const candidates = [
+			pack.version.trim(),
+			parsed.loaderVersion
+				? `${LOADER_LABELS[parsed.loader]} ${parsed.loaderVersion}`.trim()
+				: "",
+			parsed.mcVersion.trim()
+				? `Minecraft ${parsed.mcVersion.trim()}`
+				: "",
+		];
+		const chips: string[] = [];
+		for (const chip of candidates) {
+			if (chip && !chips.includes(chip)) chips.push(chip);
+		}
+		return chips;
+	});
 	const lockLabel = $derived(
 		pack ? t(pack.locked ? "modpack.unlock" : "modpack.lock") : "",
 	);
@@ -190,13 +204,29 @@
 		aria-label={t("modpack.title")}
 		aria-busy={loading || changing || restoring}
 	>
-		<h3>
-			<Icon name="instance:puzzle" size={16} />
-			{t("modpack.title")}
-		</h3>
-		{#if loading && !pack}
-			<span class="pack-spinner" aria-hidden="true"></span>
-		{/if}
+		<header class="pack-head">
+			<h3>
+				<Icon name="instance:puzzle" size={16} />
+				{t("modpack.title")}
+			</h3>
+			{#if pack}
+				<span
+					class="pack-pill"
+					class:locked={pack.locked}
+					aria-label={t(
+						pack.locked ? "modpack.locked" : "modpack.unlocked",
+					)}
+				>
+					<Icon
+						name={pack.locked ? "ui:lock" : "nav:pencil"}
+						size={12}
+					/>
+					{t(pack.locked ? "modpack.locked" : "modpack.unlocked")}
+				</span>
+			{:else if loading}
+				<span class="pack-spinner" aria-hidden="true"></span>
+			{/if}
+		</header>
 		{#if error}
 			<div class="pack-row">
 				<span class="pack-error" role="alert" title={error}
@@ -215,17 +245,15 @@
 			</div>
 		{/if}
 		{#if pack}
-			<div class="pack-info" title={chipTitle}>
-				<strong class="pack-name">{pack.name}</strong>
-				<span class="pack-meta">
-					{pack.version} · {t("modpack.installationVersion")}: {pack.game_version}
-					·
-					{pack.source}
-				</span>
-				<span class="lock-state">
-					<span class="lock-dot" class:locked={pack.locked}></span>
-					{t(pack.locked ? "modpack.locked" : "modpack.unlocked")}
-				</span>
+			<div class="pack-info">
+				<strong class="pack-name" title={pack.name}>{pack.name}</strong>
+				{#if packChips.length}
+					<ul class="pack-chips">
+						{#each packChips as chip (chip)}
+							<li class="pack-chip" title={chip}>{chip}</li>
+						{/each}
+					</ul>
+				{/if}
 				<p class="pack-hint">
 					{t(
 						pack.locked
@@ -237,9 +265,10 @@
 			<div class="pack-actions">
 				<button
 					type="button"
-					class="btn-secondary pack-btn"
+					class="btn-primary pack-btn pack-btn-main"
 					title={lockLabel}
 					aria-label={lockLabel}
+					aria-busy={changing}
 					disabled={busy || changing || restoring || loading}
 					onclick={toggleLock}
 				>
@@ -270,6 +299,7 @@
 						class="btn-secondary pack-btn warn"
 						title={t("modpack.needsInventory")}
 						aria-label={t("modpack.restoreInventory")}
+						aria-busy={restoring}
 						disabled={busy || changing || restoring || loading}
 						onclick={restoreInventory}
 					>
@@ -278,9 +308,7 @@
 					</button>
 				{/if}
 			</div>
-			{#if changingStatus}
-				<p class="pack-status" role="status">{changingStatus}</p>
-			{/if}
+			<p class="pack-status" role="status">{changingStatus}</p>
 		{/if}
 	</section>
 {/if}
@@ -297,12 +325,40 @@
 {/if}
 
 <style>
-	.pack-block h3 {
-		margin: 0 0 8px;
+	.pack-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6px 8px;
+		margin-bottom: 8px;
+	}
+	.pack-head h3 {
+		margin: 0;
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		flex: 0 0 auto;
 		font-size: 0.95rem;
+	}
+	.pack-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 2px 8px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--bg-card);
+		color: var(--text-secondary);
+		font-size: 0.7rem;
+		font-weight: var(--font-weight-medium);
+		line-height: 1.5;
+	}
+	.pack-pill.locked {
+		border-color: rgba(var(--color-success-rgb), 0.35);
+		background: rgba(var(--color-success-rgb), 0.12);
+		color: var(--color-success);
 	}
 	.pack-row {
 		display: flex;
@@ -312,31 +368,51 @@
 	.pack-info {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: 4px;
 		min-width: 0;
 		margin-bottom: 8px;
 		font-size: 0.8rem;
 		color: var(--text-secondary);
 	}
-	.pack-meta {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.pack-name {
+		min-width: 0;
+		color: var(--text-primary);
+		font-weight: var(--font-weight-bold);
+		overflow-wrap: anywhere;
+	}
+	.pack-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.pack-chip {
+		max-width: 100%;
+		padding: 1px 8px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--bg-card);
+		color: var(--text-secondary);
+		font-size: 0.7rem;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
 	}
 	.pack-hint {
 		margin: 0;
 		font-size: 0.75rem;
+		line-height: 1.35;
 		color: var(--text-tertiary);
 	}
 	.pack-status {
-		margin: 8px 0 0;
-		font-size: 0.8rem;
-		color: var(--text-secondary);
-	}
-	.lock-state {
-		display: inline-flex;
+		margin: 6px 0 0;
+		min-height: 1.2rem;
+		display: flex;
 		align-items: center;
-		gap: 6px;
+		font-size: 0.8rem;
+		line-height: 1.2rem;
+		color: var(--text-secondary);
 	}
 	.pack-actions {
 		display: flex;
@@ -346,28 +422,21 @@
 	.pack-btn {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: 6px;
+		flex: 1 1 150px;
+		box-sizing: border-box;
+		height: 36px;
+		padding: 0 12px;
+		font-size: 0.8rem;
+		white-space: nowrap;
+	}
+	.pack-btn-main {
+		flex-grow: 2;
+		font-weight: var(--font-weight-bold);
 	}
 	.pack-btn.warn {
 		color: var(--color-error);
-	}
-	.pack-name {
-		min-width: 0;
-		color: var(--text-primary);
-		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.lock-dot {
-		width: 6px;
-		height: 6px;
-		flex-shrink: 0;
-		border-radius: 50%;
-		background: var(--text-tertiary);
-	}
-	.lock-dot.locked {
-		background: var(--accent);
 	}
 	.pack-error {
 		min-width: 0;
@@ -417,6 +486,10 @@
 		border: 2px solid var(--border);
 		border-top-color: var(--accent);
 		animation: pack-spin 0.8s linear infinite;
+	}
+	.pack-btn-main .pack-spinner {
+		border-color: color-mix(in srgb, currentColor 30%, transparent);
+		border-top-color: currentColor;
 	}
 	@keyframes pack-spin {
 		to {

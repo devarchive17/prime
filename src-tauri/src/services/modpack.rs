@@ -664,7 +664,7 @@ pub async fn ensure_paths_mutable(root: &Path, relative_paths: &[String]) -> Res
                 && (state.needs_inventory || owned(state, &relative).is_some())
             {
                 return Err(format!(
-                    "Este archivo es provisto por: {}. Hacé el pack editable para modificarlo.",
+                    "Este archivo es provisto por: {}. Haz el pack editable para modificarlo.",
                     state.name
                 ));
             }
