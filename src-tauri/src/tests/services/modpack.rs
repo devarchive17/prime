@@ -171,7 +171,7 @@ async fn mrpack_inventory_uses_client_overrides_regardless_of_zip_order() {
         assert_eq!(inventory.name, "Archive fixture");
         assert_eq!(inventory.version, "2.0");
         assert_eq!(inventory.game_version, "1.21.1");
-        assert!(inventory.locked);
+        assert!(!inventory.locked);
         assert!(!inventory.needs_inventory);
         assert_eq!(inventory.files.len(), 4);
         assert_eq!(
@@ -212,6 +212,10 @@ async fn record_install_verifies_bytes_and_preserves_previous_state_on_failure()
     .await
     .unwrap();
     let installed = load(&root).unwrap().unwrap();
+    assert!(!installed.locked);
+    ensure_paths_mutable(&root, &["config/a.json".into()])
+        .await
+        .unwrap();
     assert_eq!(installed.source, "modrinth");
     assert_eq!(installed.project_id.as_deref(), Some("project"));
     assert_eq!(installed.version_id.as_deref(), Some("release"));

@@ -1,8 +1,10 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tracing::warn;
+use std::time::Instant;
+use tracing::{info, warn};
 
+use crate::core::{AppEvent, emit};
 use crate::services::{InstanceHandle, InstanceManager};
 use std::collections::BTreeSet;
 
@@ -59,7 +61,7 @@ pub(crate) fn protected_change_error(
         });
         if !kept {
             return Some(format!(
-                "Este archivo es provisto por: {}. Desbloqueá el modpack para modificarlo.",
+                "Este archivo es provisto por: {}. Hacé el pack editable para modificarlo.",
                 state.name
             ));
         }
@@ -174,6 +176,14 @@ impl ContainerManager {
         handle: &InstanceHandle,
         guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
     ) -> Result<(usize, Vec<String>), String> {
+        Self::adopt_pack_content_at(handle, guard, &store::content_root()).await
+    }
+
+    pub(crate) async fn adopt_pack_content_at(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        store_root: &Path,
+    ) -> Result<(usize, Vec<String>), String> {
         let root = handle.get_instance_dir().await;
         let Some(state) = crate::services::modpack::read_state(&root).await? else {
             return Ok((0, Vec::new()));
@@ -182,9 +192,22 @@ impl ContainerManager {
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
         let pack_files: BTreeSet<String> = state.files.keys().cloned().collect();
-        let store_root = store::content_root();
+        let store_root = store_root.to_path_buf();
+        let progress_id = handle.uuid.to_string();
         let (adopted, warnings) = tokio::task::spawn_blocking(move || {
-            super::transfer::adopt_pack_files(&game_dir, &version, &store_root, &pack_files)
+            super::transfer::adopt_pack_files_with_progress(
+                &game_dir,
+                &version,
+                &store_root,
+                &pack_files,
+                &|current, total| {
+                    emit(AppEvent::PackAdoptProgress {
+                        id: progress_id.clone().into(),
+                        current: current as u64,
+                        total: total as u64,
+                    });
+                },
+            )
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -201,6 +224,77 @@ impl ContainerManager {
                 .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))?;
         }
         Ok((added, warnings))
+    }
+
+    /// Cambia el candado del pack. Al desbloquear: restaura el inventario si
+    /// falta, adopta al manifiesto y recién ahí guarda `locked=false`; si algo
+    /// falla, el pack sigue como estaba. Bloquear no toca el manifiesto.
+    pub async fn set_pack_locked(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        locked: bool,
+    ) -> Result<crate::services::modpack::PackState, String> {
+        Self::set_pack_locked_at(handle, guard, locked, &store::content_root()).await
+    }
+
+    pub(crate) async fn set_pack_locked_at(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        locked: bool,
+        store_root: &Path,
+    ) -> Result<crate::services::modpack::PackState, String> {
+        let root = handle.get_instance_dir().await;
+        let mut state = crate::services::modpack::read_state(&root)
+            .await?
+            .ok_or("La instancia no tiene modpack")?;
+        let total_started = Instant::now();
+        if !locked {
+            if state.needs_inventory {
+                let phase_started = Instant::now();
+                let restored = prepare_pack_state(&root, state).await;
+                info!(
+                    instance = %handle.uuid,
+                    phase = "restore_legacy",
+                    elapsed_ms = %phase_started.elapsed().as_millis(),
+                    "set_pack_locked fase"
+                );
+                state = restored?;
+            }
+            let phase_started = Instant::now();
+            let adopted = Self::adopt_pack_content_at(handle, guard, store_root).await;
+            info!(
+                instance = %handle.uuid,
+                phase = "adopt_pack_content",
+                elapsed_ms = %phase_started.elapsed().as_millis(),
+                "set_pack_locked fase"
+            );
+            adopted?;
+        }
+        state.locked = locked;
+        let save_root = root.clone();
+        let save_state = state.clone();
+        let phase_started = Instant::now();
+        let saved = tokio::task::spawn_blocking(move || {
+            crate::services::modpack::save(&save_root, &save_state)
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|result| result);
+        info!(
+            instance = %handle.uuid,
+            phase = "save_pack_state",
+            elapsed_ms = %phase_started.elapsed().as_millis(),
+            "set_pack_locked fase"
+        );
+        saved?;
+        info!(
+            instance = %handle.uuid,
+            phase = "total",
+            elapsed_ms = %total_started.elapsed().as_millis(),
+            locked,
+            "set_pack_locked fase"
+        );
+        Ok(state)
     }
 
     pub async fn add_content(
@@ -290,7 +384,7 @@ impl ContainerManager {
             && crate::services::modpack::is_pack_controlled(state, &path)
         {
             return Err(format!(
-                "Este archivo es provisto por: {}. Desbloqueá el modpack para modificarlo.",
+                "Este archivo es provisto por: {}. Hacé el pack editable para modificarlo.",
                 state.name
             ));
         }

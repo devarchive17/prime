@@ -73,6 +73,11 @@ pub enum AppEvent {
         id: CompactString,
         warnings: Vec<String>,
     },
+    PackAdoptProgress {
+        id: CompactString,
+        current: u64,
+        total: u64,
+    },
 }
 
 pub fn init(app: AppHandle) {

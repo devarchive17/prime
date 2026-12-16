@@ -230,7 +230,11 @@
 		</div>
 	</section>
 
-	<InstanceModpack id={instance.uuid} busy={running} />
+	<InstanceModpack
+		id={instance.uuid}
+		busy={running}
+		oncontentrefresh={() => contentRefresh++}
+	/>
 
 	<ContentTab
 		{instance}

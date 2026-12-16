@@ -1163,6 +1163,42 @@ fn seed_staging_reuses_present_files_and_skips_missing_ones() {
     assert!(!destination.join("mods/missing.jar").exists());
 }
 
+#[test]
+fn update_with_unlocked_pack_applies_and_stays_unlocked() {
+    let temp = fixture();
+    let old: &[(&str, &[u8])] = &[("mods/old.jar", b"old"), ("config/a.json", b"before")];
+    let next: &[(&str, &[u8])] = &[("mods/new.jar", b"new"), ("config/a.json", b"after")];
+    let local: &[(&str, &[u8])] = &[
+        ("mods/old.jar", b"old"),
+        ("config/a.json", b"before"),
+        ("mods/user.jar", b"user"),
+    ];
+    let mut prepared = prepare_fixture(&temp, old, next, local);
+    // Como hace `prepare` en producción: el estado nuevo hereda el candado actual.
+    prepared.old.locked = false;
+    prepared.next.locked = false;
+
+    apply_files(&prepared, &BTreeMap::new()).unwrap();
+
+    assert!(!prepared.root.join("mods/old.jar").exists());
+    assert_eq!(
+        fs::read(prepared.root.join("mods/new.jar")).unwrap(),
+        b"new"
+    );
+    assert_eq!(
+        fs::read(prepared.root.join("config/a.json")).unwrap(),
+        b"after"
+    );
+    assert_eq!(
+        fs::read(prepared.root.join("mods/user.jar")).unwrap(),
+        b"user"
+    );
+    let saved = modpack::load(&prepared.root).unwrap().unwrap();
+    assert!(!saved.locked);
+    assert_eq!(saved, prepared.next);
+    recover(&prepared.root).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn seed_staging_hardlinks_files_on_the_same_filesystem() {

@@ -981,7 +981,13 @@ fn adopt_pack_files_only_adopts_pack_files_and_leaves_loose_files() {
     .map(|s| s.to_string())
     .collect();
 
-    let (entries, warnings) = super::transfer::adopt_pack_files(&game, "1.21", &root, &pack_files);
+    let (entries, warnings) = super::transfer::adopt_pack_files_with_progress(
+        &game,
+        "1.21",
+        &root,
+        &pack_files,
+        &|_, _| {},
+    );
 
     assert!(warnings.is_empty(), "{warnings:?}");
     let mut names: Vec<String> = entries
@@ -1058,6 +1064,99 @@ fn protected_change_detection_uses_backend_state_not_frontend_pack_locked() {
         super::manager::protected_change_error(&[user], &[user_off], Some(&state), "1.21")
             .is_none()
     );
+}
+
+fn adopt_fixture(
+    temp: &tempfile::TempDir,
+    state: crate::services::modpack::PackState,
+) -> (InstanceHandle, PathBuf) {
+    let mut data = InstanceData::new("Pack".into(), "1.21".into(), None);
+    data.instance_root = temp.path().to_path_buf();
+    let instance_dir = data.get_instance_dir();
+    for (dir, name) in [("mods", "pack.jar"), ("resourcepacks", "pack.zip")] {
+        let folder = instance_dir.join(dir);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), b"data").unwrap();
+    }
+    crate::services::modpack::save(&instance_dir, &state).unwrap();
+    (InstanceHandle::new(data), instance_dir)
+}
+
+#[tokio::test]
+async fn adopt_on_unlock_populates_manifest_and_is_idempotent() {
+    let temp = tempfile::tempdir().unwrap();
+    let store_root = temp.path().join("store");
+    let state = pack_state(false, false, &["mods/pack.jar", "resourcepacks/pack.zip"]);
+    let (handle, _dir) = adopt_fixture(&temp, state);
+    let guard = handle.try_lock_files().unwrap();
+
+    let (added, warnings) = ContainerManager::adopt_pack_content_at(&handle, &guard, &store_root)
+        .await
+        .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(added, 2);
+    assert_eq!(handle.get_content_manifest().await.entries.len(), 2);
+
+    // Segundo desbloqueo: no duplica aunque el sha difiera tras un update.
+    let (added, _) = ContainerManager::adopt_pack_content_at(&handle, &guard, &store_root)
+        .await
+        .unwrap();
+    assert_eq!(added, 0);
+    assert_eq!(handle.get_content_manifest().await.entries.len(), 2);
+}
+
+#[tokio::test]
+async fn failed_adoption_on_unlock_leaves_pack_locked() {
+    let temp = tempfile::tempdir().unwrap();
+    let store_root = temp.path().join("store");
+    let state = pack_state(true, true, &[]);
+    let (handle, dir) = adopt_fixture(&temp, state);
+    let guard = handle.try_lock_files().unwrap();
+
+    let err = ContainerManager::set_pack_locked_at(&handle, &guard, false, &store_root)
+        .await
+        .unwrap_err();
+    assert!(err.contains("versión original"), "{err}");
+
+    let saved = crate::services::modpack::load(&dir).unwrap().unwrap();
+    assert!(saved.locked);
+    assert!(handle.get_content_manifest().await.entries.is_empty());
+}
+
+#[tokio::test]
+async fn unlock_adopts_then_saves_unlocked() {
+    let temp = tempfile::tempdir().unwrap();
+    let store_root = temp.path().join("store");
+    let state = pack_state(true, false, &["mods/pack.jar"]);
+    let (handle, dir) = adopt_fixture(&temp, state);
+    let guard = handle.try_lock_files().unwrap();
+
+    let saved = ContainerManager::set_pack_locked_at(&handle, &guard, false, &store_root)
+        .await
+        .unwrap();
+    assert!(!saved.locked);
+    assert!(
+        !crate::services::modpack::load(&dir)
+            .unwrap()
+            .unwrap()
+            .locked
+    );
+    assert_eq!(handle.get_content_manifest().await.entries.len(), 1);
+}
+
+#[tokio::test]
+async fn adopt_on_unlock_with_missing_inventory_and_no_version_errors_without_adopting() {
+    let temp = tempfile::tempdir().unwrap();
+    let store_root = temp.path().join("store");
+    let state = pack_state(false, true, &[]);
+    let (handle, _dir) = adopt_fixture(&temp, state);
+    let guard = handle.try_lock_files().unwrap();
+
+    let err = ContainerManager::adopt_pack_content_at(&handle, &guard, &store_root)
+        .await
+        .unwrap_err();
+    assert!(err.contains("versión original"), "{err}");
+    assert!(handle.get_content_manifest().await.entries.is_empty());
 }
 
 #[tokio::test]

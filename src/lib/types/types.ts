@@ -344,6 +344,14 @@ export type AppEvent =
 			};
 	  }
 	| {
+			type: "PackAdoptProgress";
+			data: {
+				id: string;
+				current: number;
+				total: number;
+			};
+	  }
+	| {
 			type: "InstanceCrashed";
 			data: {
 				id: string;

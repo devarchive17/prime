@@ -388,19 +388,27 @@ pub fn adopt_flat_content_with_disabled(
     root: &Path,
     content_disabled: &HashSet<String>,
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
-    adopt_flat_inner(game_dir, version, root, content_disabled, None)
+    adopt_flat_inner(game_dir, version, root, content_disabled, None, &|_, _| {})
 }
 
 /// Como `adopt_flat_content`, pero solo adopta archivos cuyas claves
 /// `carpeta/nombre` (carpeta lógica) están en `pack_files`, sin importar mayúsculas.
-pub fn adopt_pack_files(
+pub fn adopt_pack_files_with_progress(
     game_dir: &Path,
     version: &str,
     root: &Path,
     pack_files: &BTreeSet<String>,
+    progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
     let allowed: HashSet<String> = pack_files.iter().map(|p| p.to_lowercase()).collect();
-    adopt_flat_inner(game_dir, version, root, &HashSet::new(), Some(&allowed))
+    adopt_flat_inner(
+        game_dir,
+        version,
+        root,
+        &HashSet::new(),
+        Some(&allowed),
+        progress,
+    )
 }
 
 fn adopt_flat_inner(
@@ -409,9 +417,19 @@ fn adopt_flat_inner(
     root: &Path,
     content_disabled: &HashSet<String>,
     allowed: Option<&HashSet<String>>,
+    progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
-    let mut entries = Vec::new();
+    struct Candidate {
+        kind: ContentKind,
+        folder: PathBuf,
+        path: PathBuf,
+        raw_name: String,
+        file_name: String,
+        disabled: bool,
+        suffixed_disabled: bool,
+    }
     let mut warnings = Vec::new();
+    let mut candidates = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for (kind, dir) in [
         (ContentKind::Mod, "mods"),
@@ -450,23 +468,48 @@ fn adopt_flat_inner(
                 warnings.push(format!("{file_name}: ya existe en el contenedor importado"));
                 continue;
             }
-            let source = if suffixed_disabled {
-                let renamed = folder.join(&file_name);
-                if renamed.exists() {
-                    warnings.push(format!(
-                        "{raw_name}: ya existe {} sin desactivar; se deja suelto",
-                        file_name
-                    ));
-                    continue;
-                }
-                if let Err(e) = std::fs::rename(&path, &renamed) {
-                    warnings.push(format!("{raw_name}: no se pudo preparar: {e}"));
-                    continue;
-                }
-                renamed
+            candidates.push(Candidate {
+                kind,
+                folder: folder.clone(),
+                path,
+                raw_name,
+                file_name,
+                disabled,
+                suffixed_disabled,
+            });
+        }
+    }
+    let total = candidates.len();
+    progress(0, total);
+    let mut entries = Vec::new();
+    for (index, candidate) in candidates.into_iter().enumerate() {
+        let Candidate {
+            kind,
+            folder,
+            path,
+            raw_name,
+            file_name,
+            disabled,
+            suffixed_disabled,
+        } = candidate;
+        let source = if suffixed_disabled {
+            let renamed = folder.join(&file_name);
+            if renamed.exists() {
+                warnings.push(format!(
+                    "{raw_name}: ya existe {} sin desactivar; se deja suelto",
+                    file_name
+                ));
+                None
+            } else if let Err(e) = std::fs::rename(&path, &renamed) {
+                warnings.push(format!("{raw_name}: no se pudo preparar: {e}"));
+                None
             } else {
-                path.clone()
-            };
+                Some(renamed)
+            }
+        } else {
+            Some(path.clone())
+        };
+        if let Some(source) = source {
             match store::add_entry(
                 game_dir,
                 version,
@@ -488,6 +531,7 @@ fn adopt_flat_inner(
                 }
             }
         }
+        progress(index + 1, total);
     }
     (entries, warnings)
 }
