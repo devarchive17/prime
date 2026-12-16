@@ -358,3 +358,57 @@ async fn deleting_an_instance_does_not_follow_symlinks_out_of_it() {
     );
     assert_eq!(tokio_fs::read(&outside_file).await.unwrap(), b"jar");
 }
+
+#[tokio::test]
+async fn deleting_an_instance_keeps_shared_content_blobs() {
+    let (temp, manager) = fixture().await;
+    let handle = create(&manager).await;
+    let dir = handle.get_instance_dir().await;
+    let blob_dir = temp.path().join("store con espacios ñ");
+    tokio_fs::create_dir_all(&blob_dir).await.unwrap();
+    let blob = blob_dir.join("blob ñ.jar");
+    tokio_fs::write(&blob, b"mod-bytes").await.unwrap();
+    let mods = dir.join("mods");
+    tokio_fs::create_dir_all(&mods).await.unwrap();
+    let linked = mods.join("mod ñandú.jar");
+    std::fs::hard_link(&blob, &linked).unwrap();
+
+    manager.delete_instance(&handle.uuid).await.unwrap();
+
+    assert!(!dir.exists());
+    assert!(blob.is_file());
+    assert_eq!(std::fs::read(&blob).unwrap(), b"mod-bytes");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_deleting_an_instance_unlinks_junctions_without_touching_the_target() {
+    let (temp, manager) = fixture().await;
+    let handle = create(&manager).await;
+    let dir = handle.get_instance_dir().await;
+    let outside = temp.path().join("store outside");
+    tokio_fs::create_dir(&outside).await.unwrap();
+    tokio_fs::write(outside.join("blob.jar"), b"mod-bytes")
+        .await
+        .unwrap();
+    let junction = dir.join("mods");
+    let created = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&junction)
+        .arg(&outside)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !created {
+        eprintln!("skipping Windows junction test: mklink /J unavailable");
+        return;
+    }
+
+    manager.delete_instance(&handle.uuid).await.unwrap();
+
+    assert!(!dir.exists());
+    assert_eq!(
+        std::fs::read(outside.join("blob.jar")).unwrap(),
+        b"mod-bytes"
+    );
+}

@@ -1,5 +1,5 @@
 use super::model::{ContainerContentEntry, ContentKind, LinkKind, SCHEMA_VERSION};
-use super::store::{self, ContentOrigin, InstanceScan, Linker};
+use super::store::{self, ContentOrigin, InstanceScan, LinkMode};
 use super::*;
 use crate::services::InstanceHandle;
 use crate::services::compute_file_sha1;
@@ -183,39 +183,139 @@ async fn summary_reports_game_dir_and_content_count() {
 }
 
 #[test]
-fn linker_falls_back_to_hardlink_then_copy() {
+fn link_or_copy_uses_links_and_falls_back_to_atomic_copy() {
     let temp = tempfile::tempdir().unwrap();
     let blob = temp.path().join("blob.jar");
     std::fs::write(&blob, b"content").unwrap();
 
-    let hard = Linker {
-        symlink: false,
-        hardlink: true,
-    };
-    let hard_target = temp.path().join("hard.jar");
-    assert_eq!(
-        hard.create(&blob, &hard_target).unwrap(),
-        LinkKind::Hardlink
-    );
-    assert_eq!(std::fs::read(&hard_target).unwrap(), b"content");
-
-    let copy = Linker {
-        symlink: false,
-        hardlink: false,
-    };
-    let copy_target = temp.path().join("copy.jar");
-    assert_eq!(copy.create(&blob, &copy_target).unwrap(), LinkKind::Copy);
-    assert_eq!(std::fs::read(&copy_target).unwrap(), b"content");
-
+    let linked = temp.path().join("linked.jar");
+    let kind = store::link_or_copy(&blob, &linked).unwrap();
+    assert_eq!(std::fs::read(&linked).unwrap(), b"content");
     #[cfg(unix)]
     {
-        let link_target = temp.path().join("link.jar");
-        assert_eq!(
-            Linker::default().create(&blob, &link_target).unwrap(),
-            LinkKind::Symlink
-        );
-        assert_eq!(std::fs::read_link(&link_target).unwrap(), blob);
+        assert_eq!(kind, LinkKind::Symlink);
+        assert_eq!(std::fs::read_link(&linked).unwrap(), blob);
     }
+    #[cfg(windows)]
+    {
+        assert_ne!(kind, LinkKind::Symlink, "Windows no crea symlinks");
+        assert!(matches!(kind, LinkKind::Hardlink | LinkKind::Copy));
+    }
+
+    // Sin estrategia de enlace disponible (otro volumen o FS sin hardlinks)
+    // cae a una copia atómica.
+    let copy_target = temp.path().join("copia con espacios ñ.jar");
+    let kind = store::link_or_copy_with(&blob, &copy_target, |_, _| None).unwrap();
+    assert_eq!(kind, LinkKind::Copy);
+    assert_eq!(std::fs::read(&copy_target).unwrap(), b"content");
+
+    // Publicar sobre un destino existente falla sin sobrescribirlo.
+    let existing = temp.path().join("existing.jar");
+    std::fs::write(&existing, b"keep").unwrap();
+    assert!(store::copy_atomic(&blob, &existing).is_err());
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
+}
+
+#[test]
+fn content_paths_with_spaces_and_accents_roundtrip() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("store con espacios ñ");
+    let game_dir = temp.path().join("Instancia Ñandú");
+    let source = temp.path().join("mod ñandú.jar");
+    std::fs::write(&source, b"mod-bytes").unwrap();
+
+    let entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "Sodio Ñandú ++.jar".into(),
+        LinkMode::Native,
+    )
+    .unwrap();
+    let target = game_dir.join("mods").join("Sodio Ñandú ++.jar");
+    assert_eq!(std::fs::read(&target).unwrap(), b"mod-bytes");
+
+    let warnings = store::deploy(&game_dir, "1.21", &root, std::slice::from_ref(&entry)).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(std::fs::read(&target).unwrap(), b"mod-bytes");
+
+    store::remove_entry(&game_dir, "1.21", &root, &entry).unwrap();
+    assert!(!target.exists());
+    let blob = store::blob_path(&root, ContentKind::Mod, &entry.id, &entry.file_name).unwrap();
+    assert!(blob.is_file(), "el blob del store no se borra");
+}
+
+#[cfg(windows)]
+#[test]
+fn remove_entry_unlinks_a_world_junction_without_touching_the_blob() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game con espacios ñ");
+    let source = make_world(&temp.path().join("origen ñ"));
+    let entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::World,
+        "Mi mundo ñ".into(),
+        LinkMode::Native,
+    )
+    .unwrap();
+    let copy = game_dir.join("saves").join("Mi mundo ñ");
+    let blob = root.join("world").join(&entry.id);
+    std::fs::remove_dir_all(&copy).unwrap();
+    let created = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&copy)
+        .arg(&blob)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !created {
+        eprintln!("skipping Windows junction test: mklink /J unavailable");
+        return;
+    }
+
+    store::remove_entry(&game_dir, "1.21", &root, &entry).unwrap();
+
+    assert!(std::fs::symlink_metadata(&copy).is_err());
+    assert_eq!(std::fs::read(blob.join("data.txt")).unwrap(), b"original");
+    assert!(blob.join("level.dat").is_file());
+}
+
+#[test]
+fn hardlink_remove_only_unlinks_the_shared_inode() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"mod-bytes").unwrap();
+    let id = compute_file_sha1(&source).unwrap();
+
+    let blob = root.join("mods").join(format!("{id}.jar"));
+    std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
+    std::fs::write(&blob, b"mod-bytes").unwrap();
+    let target = game_dir.join("mods").join("sodium.jar");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::hard_link(&blob, &target).unwrap();
+    let entry = ContainerContentEntry {
+        id,
+        file_name: "sodium.jar".into(),
+        kind: ContentKind::Mod,
+        enabled: true,
+        added_at: 1,
+        link_kind: Some(LinkKind::Hardlink),
+        broken: false,
+        pack_locked: false,
+    };
+
+    store::remove_entry(&game_dir, "1.21", &root, &entry).unwrap();
+    assert!(!target.exists());
+    assert!(blob.is_file());
+    assert_eq!(std::fs::read(&blob).unwrap(), b"mod-bytes");
 }
 
 #[test]
@@ -233,10 +333,7 @@ fn add_and_remove_keep_the_blob() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
+        LinkMode::Copy,
     )
     .unwrap();
     assert_eq!(entry.link_kind, Some(LinkKind::Copy));
@@ -267,7 +364,7 @@ fn remove_only_unlinks_the_symlink_and_keeps_the_blob() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker::default(),
+        LinkMode::Native,
     )
     .unwrap();
     assert_eq!(entry.link_kind, Some(LinkKind::Symlink));
@@ -298,7 +395,7 @@ fn add_rejects_a_collision_and_never_overwrites() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker::default(),
+        LinkMode::Native,
     );
     assert!(result.is_err());
     assert_eq!(std::fs::read(&existing).unwrap(), b"user-file");
@@ -319,10 +416,7 @@ fn remove_refuses_a_file_that_changed() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
+        LinkMode::Copy,
     )
     .unwrap();
     let target = game_dir.join("mods").join("sodium.jar");
@@ -352,7 +446,7 @@ fn an_existing_blob_is_not_rewritten() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker::default(),
+        LinkMode::Native,
     );
     assert!(result.is_err());
     assert_eq!(std::fs::read(&blob).unwrap(), b"other-bytes");
@@ -373,10 +467,7 @@ fn deploy_removes_a_disabled_entry_but_keeps_the_blob() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
+        LinkMode::Copy,
     )
     .unwrap();
     entry.enabled = false;
@@ -403,10 +494,7 @@ fn deploy_recreates_a_missing_link() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
+        LinkMode::Copy,
     )
     .unwrap();
     let target = game_dir.join("mods").join("sodium.jar");
@@ -433,7 +521,7 @@ fn deploy_warns_when_a_symlink_is_broken() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker::default(),
+        LinkMode::Native,
     )
     .unwrap();
     let target = game_dir.join("mods").join("sodium.jar");
@@ -594,10 +682,7 @@ fn deploy_uses_the_configured_game_dir() {
         &source,
         ContentKind::Mod,
         "sodium.jar".into(),
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
+        LinkMode::Copy,
     )
     .unwrap();
     let warnings = store::deploy(&game_dir, "1.21", &root, &[entry]).unwrap();
@@ -634,10 +719,7 @@ fn importing_a_legacy_file_from_the_same_instance_keeps_it_in_place() {
         &legacy,
         ContentKind::Mod,
         "legacy.jar".into(),
-        Linker {
-            symlink: false,
-            hardlink: false,
-        },
+        LinkMode::Copy,
     )
     .unwrap();
 
@@ -774,7 +856,7 @@ fn world_add_copies_independently_and_remove_keeps_the_base() {
         &source,
         ContentKind::World,
         "Mi mundo".into(),
-        Linker::default(),
+        LinkMode::Native,
     )
     .unwrap();
     assert_eq!(entry.kind, ContentKind::World);
@@ -802,7 +884,7 @@ fn world_add_copies_independently_and_remove_keeps_the_base() {
         &blob,
         ContentKind::World,
         "Mi mundo".into(),
-        Linker::default(),
+        LinkMode::Native,
     )
     .unwrap();
     assert_eq!(again.id, entry.id);
@@ -822,7 +904,7 @@ fn world_deploy_toggle_stashes_and_restores_the_same_copy() {
         &source,
         ContentKind::World,
         "Mi mundo".into(),
-        Linker::default(),
+        LinkMode::Native,
     )
     .unwrap();
 
@@ -863,7 +945,7 @@ fn world_deploy_recopies_from_the_base_when_the_local_copy_is_gone() {
         &source,
         ContentKind::World,
         "Mi mundo".into(),
-        Linker::default(),
+        LinkMode::Native,
     )
     .unwrap();
 
@@ -892,7 +974,7 @@ fn world_add_rejects_a_name_collision_without_overwriting() {
         &source,
         ContentKind::World,
         "Mi mundo".into(),
-        Linker::default(),
+        LinkMode::Native,
     );
     assert!(result.is_err());
     assert_eq!(

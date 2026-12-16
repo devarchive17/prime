@@ -276,6 +276,61 @@ fn windows_reparse_points_are_refused() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn remove_dir_all_unlinks_symlinks_without_touching_targets() {
+    let temp = tempfile::tempdir().unwrap();
+    let inside = temp.path().join("inside");
+    let outside = temp.path().join("outside");
+    std::fs::create_dir_all(inside.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(inside.join("sub/keep.txt"), b"keep").unwrap();
+    std::fs::write(outside.join("sentinel"), b"outside-data").unwrap();
+    std::os::unix::fs::symlink(&outside, inside.join("sub/linked-dir")).unwrap();
+    std::os::unix::fs::symlink(outside.join("sentinel"), inside.join("sub/linked-file")).unwrap();
+
+    let root = ConfinedDir::open(&inside).unwrap();
+    root.remove_dir_all(Path::new("sub")).unwrap();
+    assert!(!inside.join("sub").exists());
+    assert_eq!(
+        std::fs::read(outside.join("sentinel")).unwrap(),
+        b"outside-data"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_remove_dir_all_unlinks_junctions_without_touching_the_target() {
+    let temp = tempfile::tempdir().unwrap();
+    let inside = temp.path().join("inside");
+    let outside = temp.path().join("outside");
+    std::fs::create_dir_all(inside.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(inside.join("sub/file.txt"), b"file").unwrap();
+    std::fs::write(outside.join("sentinel"), b"outside-data").unwrap();
+
+    let junction = inside.join("sub").join("j");
+    let created = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&junction)
+        .arg(&outside)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !created {
+        eprintln!("skipping Windows junction test: mklink /J unavailable");
+        return;
+    }
+
+    let root = ConfinedDir::open(&inside).unwrap();
+    root.remove_dir_all(Path::new("sub")).unwrap();
+    assert!(!inside.join("sub").exists());
+    assert_eq!(
+        std::fs::read(outside.join("sentinel")).unwrap(),
+        b"outside-data"
+    );
+}
+
 #[cfg(windows)]
 #[test]
 fn windows_reparse_root_is_refused() {

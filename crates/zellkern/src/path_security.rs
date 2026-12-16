@@ -49,6 +49,21 @@ fn is_link_or_reparse(meta: &cap_std::fs::Metadata) -> bool {
     }
 }
 
+/// Like [`is_link_or_reparse`] for `std::fs` metadata: on Windows every
+/// reparse point (junctions included) counts as a link.
+pub fn is_link_metadata(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 /// Ask cap-std to resolve the final component without following links.
 /// This is the hook the upstream `cap-fs-ext` crate uses; it maps to
 /// `O_NOFOLLOW` on Unix and `OBJ_DONT_REPARSE` on Windows.
@@ -59,10 +74,46 @@ fn nofollow(options: &mut OpenOptions) {
 /// Open a child directory relative to an already-open directory, refusing to
 /// traverse a symlink or reparse point. The returned handle remains valid even
 /// if the path is later replaced.
-fn open_dir_nofollow(dir: &Dir, name: &str) -> io::Result<Dir> {
+fn open_dir_nofollow(dir: &Dir, name: impl AsRef<Path>) -> io::Result<Dir> {
     let start = dir.try_clone()?.into_std_file();
-    let file = cap_primitives::fs::open_dir_nofollow(&start, Path::new(name))?;
+    let file = cap_primitives::fs::open_dir_nofollow(&start, name.as_ref())?;
     Ok(Dir::from_std_file(file))
+}
+
+fn remove_leaf(dir: &Dir, name: &Path, meta: &cap_std::fs::Metadata) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use cap_std::fs::MetadataExt;
+        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+        if meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 {
+            return retry_on_blocked(|| dir.remove_dir(name));
+        }
+    }
+    let _ = meta;
+    retry_on_blocked(|| dir.remove_file(name))
+}
+
+/// Recursive removal that treats every symlink/reparse point as a leaf and
+/// unlinks it without opening or descending into its target.
+fn remove_tree_entry(dir: &Dir, name: &Path) -> io::Result<()> {
+    let meta = match dir.symlink_metadata(name) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if is_link_or_reparse(&meta) {
+        return remove_leaf(dir, name, &meta);
+    }
+    if meta.is_dir() {
+        let child = open_dir_nofollow(dir, name)?;
+        for entry in child.entries()? {
+            let entry = entry?;
+            remove_tree_entry(&child, Path::new(&entry.file_name()))?;
+        }
+        drop(child);
+        return retry_on_blocked(|| dir.remove_dir(name));
+    }
+    retry_on_blocked(|| dir.remove_file(name))
 }
 
 fn create_dir_private(dir: &Dir, name: &str) -> io::Result<()> {
@@ -440,7 +491,27 @@ impl ConfinedDir {
 
     pub fn remove_dir_all(&self, relative: &Path) -> io::Result<()> {
         let (dir, name) = self.parent(relative, false)?;
-        retry_on_blocked(|| dir.remove_dir_all(&name))
+        let name = Path::new(&name);
+        let meta = match dir.symlink_metadata(name) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        if is_link_or_reparse(&meta) {
+            return remove_leaf(&dir, name, &meta);
+        }
+        // Un archivo regular en la raíz no se borra: remove_dir_all solo
+        // elimina carpetas (o enlaces a carpetas).
+        if !meta.is_dir() {
+            return dir.remove_dir(name);
+        }
+        let child = open_dir_nofollow(&dir, name)?;
+        for entry in child.entries()? {
+            let entry = entry?;
+            remove_tree_entry(&child, Path::new(&entry.file_name()))?;
+        }
+        drop(child);
+        retry_on_blocked(|| dir.remove_dir(name))
     }
 }
 

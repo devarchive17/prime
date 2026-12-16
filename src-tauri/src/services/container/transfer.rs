@@ -10,12 +10,13 @@
 //! `shaderpacks/`, `config/` y `saves/`.
 
 use super::model::{ContainerContentEntry, ContentKind};
-use super::store::{self, Linker};
+use super::store::{self, LinkMode};
 use serde::Serialize;
 use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use zellkern::path_security::is_link_metadata;
 use zip::read::ZipArchive;
 
 type Result<T> = std::result::Result<T, String>;
@@ -194,7 +195,10 @@ pub fn count_existing_files(game_dir: &Path) -> u64 {
     let mut total = 0u64;
     for name in REPLACE_FOLDERS {
         let root = game_dir.join(name);
-        if !root.is_dir() {
+        let Ok(meta) = std::fs::symlink_metadata(&root) else {
+            continue;
+        };
+        if !meta.is_dir() || is_link_metadata(&meta) {
             continue;
         }
         let mut stack = vec![root];
@@ -204,9 +208,8 @@ pub fn count_existing_files(game_dir: &Path) -> u64 {
             };
             for entry in read.flatten() {
                 let path = entry.path();
-                let is_dir = entry
-                    .file_type()
-                    .map(|t| t.is_dir() && !t.is_symlink())
+                let is_dir = std::fs::symlink_metadata(&path)
+                    .map(|meta| meta.is_dir() && !is_link_metadata(&meta))
                     .unwrap_or(false);
                 if is_dir {
                     stack.push(path);
@@ -254,7 +257,7 @@ impl FolderSwap {
             let path = self.game_dir.join(name);
             match std::fs::symlink_metadata(&path) {
                 Ok(meta) => {
-                    if meta.file_type().is_symlink() || !meta.is_dir() {
+                    if is_link_metadata(&meta) || !meta.is_dir() {
                         return Err(format!(
                             "{name} no es una carpeta normal en el contenedor; no se puede reemplazar"
                         ));
@@ -320,10 +323,9 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
         let entry = entry.map_err(|e| e.to_string())?;
         let from = entry.path();
         let to = dest.join(entry.file_name());
-        let meta = entry
-            .file_type()
+        let meta = std::fs::symlink_metadata(&from)
             .map_err(|e| format!("No se pudo leer {:?}: {e}", from))?;
-        if meta.is_dir() && !meta.is_symlink() {
+        if meta.is_dir() && !is_link_metadata(&meta) {
             copy_tree(&from, &to)?;
         } else {
             std::fs::copy(&from, &to).map_err(|e| format!("No se pudo copiar {:?}: {e}", from))?;
@@ -517,7 +519,7 @@ fn adopt_flat_inner(
                 &source,
                 kind,
                 file_name.clone(),
-                Linker::default(),
+                LinkMode::Native,
             ) {
                 Ok(mut entry) => {
                     entry.enabled = !disabled;
@@ -670,9 +672,8 @@ fn collect_files_recursive(root: &Path) -> Vec<PathBuf> {
         };
         for entry in read.flatten() {
             let path = entry.path();
-            let is_dir = entry
-                .file_type()
-                .map(|t| t.is_dir() && !t.is_symlink())
+            let is_dir = std::fs::symlink_metadata(&path)
+                .map(|meta| meta.is_dir() && !is_link_metadata(&meta))
                 .unwrap_or(false);
             if is_dir {
                 stack.push(path);

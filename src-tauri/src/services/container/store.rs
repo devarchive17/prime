@@ -7,65 +7,74 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::core::path_manager::PathManager;
 use crate::services::{compute_file_sha1, compute_file_sha1_cached, pack_dir};
+use zellkern::path_security::{is_link_metadata, retry_on_blocked};
 
 use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, LinkKind};
 
-/// Estrategia de enlace, inyectable para poder probar cada fallback.
-#[derive(Debug, Clone, Copy)]
-pub struct Linker {
-    pub symlink: bool,
-    pub hardlink: bool,
+/// Cómo se crea el archivo de contenido en el gameDir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LinkMode {
+    Native,
+    /// Fuerza la copia atómica; las pruebas simulan un volumen sin enlaces.
+    #[cfg(test)]
+    Copy,
 }
 
-impl Default for Linker {
-    fn default() -> Self {
-        Self {
-            symlink: true,
-            hardlink: true,
-        }
+/// Crea la entrada del blob inmutable en el gameDir. Unix: symlink → hardlink
+/// → copia atómica. Windows: hardlink → copia atómica; nunca symlinks, que
+/// exigen administrador o Modo desarrollador.
+pub(super) fn link_or_copy(blob: &Path, target: &Path) -> Result<LinkKind, String> {
+    link_or_copy_with(blob, target, platform_link)
+}
+
+fn platform_link(blob: &Path, target: &Path) -> Option<LinkKind> {
+    #[cfg(unix)]
+    if retry_on_blocked(|| std::os::unix::fs::symlink(blob, target)).is_ok() {
+        return Some(LinkKind::Symlink);
     }
-}
-
-impl Linker {
-    pub fn create(&self, blob: &Path, target: &Path) -> Result<LinkKind, String> {
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
-        }
-        if self.symlink && create_symlink(blob, target).is_ok() {
-            return Ok(LinkKind::Symlink);
-        }
-        if self.hardlink && fs::hard_link(blob, target).is_ok() {
-            return Ok(LinkKind::Hardlink);
-        }
-        copy_atomic(blob, target)?;
-        Ok(LinkKind::Copy)
+    if retry_on_blocked(|| fs::hard_link(blob, target)).is_ok() {
+        return Some(LinkKind::Hardlink);
     }
+    None
 }
 
-#[cfg(unix)]
-fn create_symlink(blob: &Path, target: &Path) -> io::Result<()> {
-    std::os::unix::fs::symlink(blob, target)
+pub(super) fn link_or_copy_with(
+    blob: &Path,
+    target: &Path,
+    link: impl FnOnce(&Path, &Path) -> Option<LinkKind>,
+) -> Result<LinkKind, String> {
+    if let Some(parent) = target.parent() {
+        retry_on_blocked(|| fs::create_dir_all(parent))
+            .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+    }
+    if let Some(kind) = link(blob, target) {
+        return Ok(kind);
+    }
+    copy_atomic(blob, target)?;
+    Ok(LinkKind::Copy)
 }
 
-#[cfg(windows)]
-fn create_symlink(blob: &Path, target: &Path) -> io::Result<()> {
-    std::os::windows::fs::symlink_file(blob, target)
+fn persist_noclobber_retry(temp: tempfile::NamedTempFile, target: &Path) -> Result<(), String> {
+    let mut temp = Some(temp);
+    retry_on_blocked(|| {
+        let file = temp.take().expect("temporary file restored on retry");
+        match file.persist_noclobber(target) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                let error = e.error;
+                temp = Some(e.file);
+                Err(error)
+            }
+        }
+    })
+    .map_err(|e| format!("No se pudo publicar {:?}: {e}", target))
 }
 
-#[cfg(not(any(unix, windows)))]
-fn create_symlink(_blob: &Path, _target: &Path) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "symlinks no soportados",
-    ))
-}
-
-fn copy_atomic(blob: &Path, target: &Path) -> Result<(), String> {
+pub(super) fn copy_atomic(blob: &Path, target: &Path) -> Result<(), String> {
     let parent = target
         .parent()
         .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", target))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)
+    let mut temp = retry_on_blocked(|| tempfile::NamedTempFile::new_in(parent))
         .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
     io::copy(
         &mut fs::File::open(blob).map_err(|e| e.to_string())?,
@@ -75,9 +84,7 @@ fn copy_atomic(blob: &Path, target: &Path) -> Result<(), String> {
     temp.as_file()
         .sync_all()
         .map_err(|e| format!("No se pudo sincronizar la copia: {e}"))?;
-    temp.persist_noclobber(target)
-        .map_err(|e| format!("No se pudo publicar {:?}: {}", target, e.error))?;
-    Ok(())
+    persist_noclobber_retry(temp, target)
 }
 
 pub fn content_root() -> PathBuf {
@@ -116,7 +123,7 @@ fn world_local_copy(game_dir: &Path, version: &str, entry: &ContainerContentEntr
 
 fn is_real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path)
-        .map(|m| m.is_dir() && !m.file_type().is_symlink())
+        .map(|m| m.is_dir() && !is_link_metadata(&m))
         .unwrap_or(false)
 }
 
@@ -143,7 +150,7 @@ pub fn entry_broken(
 
 fn is_regular(path: &Path) -> bool {
     fs::symlink_metadata(path)
-        .map(|m| m.is_file() && !m.file_type().is_symlink())
+        .map(|m| m.is_file() && !is_link_metadata(&m))
         .unwrap_or(false)
 }
 
@@ -240,8 +247,9 @@ fn publish_blob(
     let parent = dest
         .parent()
         .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", dest))?;
-    fs::create_dir_all(parent).map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)
+    retry_on_blocked(|| fs::create_dir_all(parent))
+        .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+    let mut temp = retry_on_blocked(|| tempfile::NamedTempFile::new_in(parent))
         .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
     io::copy(
         &mut fs::File::open(source).map_err(|e| format!("No se pudo abrir {:?}: {e}", source))?,
@@ -255,8 +263,7 @@ fn publish_blob(
     if actual != entry.id {
         return Err("El archivo cambió mientras se copiaba al store".into());
     }
-    temp.persist_noclobber(&dest)
-        .map_err(|e| format!("No se pudo publicar el blob {:?}: {}", dest, e.error))?;
+    persist_noclobber_retry(temp, &dest)?;
     Ok(dest)
 }
 
@@ -287,7 +294,7 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
             let path = entry.path();
             let meta = fs::symlink_metadata(&path)
                 .map_err(|e| format!("No se pudo leer {:?}: {e}", path))?;
-            if meta.file_type().is_symlink() {
+            if is_link_metadata(&meta) {
                 return Err(format!(
                     "El mundo contiene un enlace que no se copia: {:?}",
                     path
@@ -295,13 +302,15 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
             }
             let dest = dst.join(entry.file_name());
             if meta.is_dir() {
-                fs::create_dir(&dest).map_err(|e| format!("No se pudo crear {:?}: {e}", dest))?;
+                retry_on_blocked(|| fs::create_dir(&dest))
+                    .map_err(|e| format!("No se pudo crear {:?}: {e}", dest))?;
                 stack.push((path, dest));
             } else if meta.is_file() {
                 if src == source && entry.file_name() == "session.lock" {
                     continue;
                 }
-                fs::copy(&path, &dest).map_err(|e| format!("No se pudo copiar {:?}: {e}", path))?;
+                retry_on_blocked(|| fs::copy(&path, &dest))
+                    .map_err(|e| format!("No se pudo copiar {:?}: {e}", path))?;
             } else {
                 return Err(format!("{:?} no es un archivo ni una carpeta", path));
             }
@@ -316,16 +325,19 @@ fn copy_tree_atomic(source: &Path, target: &Path) -> Result<(), String> {
     let parent = target
         .parent()
         .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", target))?;
-    fs::create_dir_all(parent).map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
-    let stage = tempfile::Builder::new()
-        .prefix(".papi-world-")
-        .tempdir_in(parent)
-        .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
+    retry_on_blocked(|| fs::create_dir_all(parent))
+        .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+    let stage = retry_on_blocked(|| {
+        tempfile::Builder::new()
+            .prefix(".papi-world-")
+            .tempdir_in(parent)
+    })
+    .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
     copy_tree(source, stage.path())?;
     if fs::symlink_metadata(target).is_ok() {
         return Err(format!("Ya existe '{:?}'", target));
     }
-    fs::rename(stage.path(), target)
+    retry_on_blocked(|| fs::rename(stage.path(), target))
         .map_err(|e| format!("No se pudo publicar {:?}: {e}", target))?;
     Ok(())
 }
@@ -341,7 +353,7 @@ fn dir_size(dir: &Path) -> u64 {
             let Ok(meta) = fs::symlink_metadata(entry.path()) else {
                 continue;
             };
-            if meta.is_dir() && !meta.file_type().is_symlink() {
+            if meta.is_dir() && !is_link_metadata(&meta) {
                 stack.push(entry.path());
             } else if meta.is_file() {
                 total += meta.len();
@@ -358,7 +370,7 @@ pub fn publish_world(root: &Path, source: &Path, file_name: &str) -> Result<Stri
     let id = world_id(source)?;
     let dest = root.join("world").join(&id);
     match fs::symlink_metadata(&dest) {
-        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+        Ok(meta) if meta.is_dir() && !is_link_metadata(&meta) => {
             if world_id(&dest)? != id {
                 return Err(format!(
                     "La base existente no coincide con su level.dat; no se sobrescribe: {:?}",
@@ -376,14 +388,16 @@ pub fn publish_world(root: &Path, source: &Path, file_name: &str) -> Result<Stri
             let parent = dest
                 .parent()
                 .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", dest))?;
-            fs::create_dir_all(parent)
+            retry_on_blocked(|| fs::create_dir_all(parent))
                 .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
-            let stage = tempfile::Builder::new()
-                .prefix(".papi-world-")
-                .tempdir_in(parent)
-                .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
+            let stage = retry_on_blocked(|| {
+                tempfile::Builder::new()
+                    .prefix(".papi-world-")
+                    .tempdir_in(parent)
+            })
+            .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
             copy_tree(source, stage.path())?;
-            if let Err(e) = fs::rename(stage.path(), &dest) {
+            if let Err(e) = retry_on_blocked(|| fs::rename(stage.path(), &dest)) {
                 // Otro proceso pudo publicarla; si ahora coincide, vale.
                 if fs::symlink_metadata(&dest).is_err()
                     || world_id(&dest).ok().as_deref() != Some(&id)
@@ -458,7 +472,7 @@ pub fn add_entry(
     source: &Path,
     kind: ContentKind,
     file_name: String,
-    linker: Linker,
+    mode: LinkMode,
 ) -> Result<ContainerContentEntry, String> {
     if kind == ContentKind::World {
         return add_world_entry(game_dir, version, root, source, file_name);
@@ -499,7 +513,11 @@ pub fn add_entry(
     }
 
     let blob = publish_blob(root, source, &entry)?;
-    entry.link_kind = Some(linker.create(&blob, &target)?);
+    entry.link_kind = Some(match mode {
+        LinkMode::Native => link_or_copy(&blob, &target)?,
+        #[cfg(test)]
+        LinkMode::Copy => link_or_copy_with(&blob, &target, |_, _| None)?,
+    });
     Ok(entry)
 }
 
@@ -516,7 +534,7 @@ pub fn publish_download(
     let target = link_path(game_dir, version, kind, file_name)?;
     let meta =
         fs::symlink_metadata(&target).map_err(|e| format!("No se pudo leer {:?}: {e}", target))?;
-    if meta.file_type().is_symlink() || !meta.is_file() {
+    if is_link_metadata(&meta) || !meta.is_file() {
         return Err(format!("{:?} no es un archivo regular", target));
     }
     let mut entry = ContainerContentEntry {
@@ -546,7 +564,8 @@ pub fn publish_download(
     // El blob se guarda como `<sha1><ext>`; el nombre original va en un
     // sidecar para poder mostrarlo y reutilizarlo al enlazar.
     let _ = fs::write(format!("{}.name", blob.display()), &entry.file_name);
-    fs::remove_file(&target).map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
+    retry_on_blocked(|| fs::remove_file(&target))
+        .map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
     Ok(entry)
 }
 
@@ -562,9 +581,14 @@ fn remove_world_entry(
     let mut removed = false;
     for path in [&target, &stash] {
         match fs::symlink_metadata(path) {
-            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
-                fs::remove_dir_all(path)
+            Ok(meta) if meta.is_dir() && !is_link_metadata(&meta) => {
+                retry_on_blocked(|| fs::remove_dir_all(path))
                     .map_err(|e| format!("No se pudo borrar {:?}: {e}", path))?;
+                removed = true;
+            }
+            Ok(meta) if is_link_metadata(&meta) => {
+                remove_link(path, &meta)
+                    .map_err(|e| format!("No se pudo borrar el enlace {:?}: {e}", path))?;
                 removed = true;
             }
             Ok(_) => {
@@ -600,7 +624,7 @@ pub fn remove_entry(
         Err(e) => return Err(format!("No se pudo leer {:?}: {e}", target)),
     };
 
-    if meta.file_type().is_symlink() {
+    if is_link_metadata(&meta) {
         let blob = blob_path(root, entry.kind, &entry.id, &entry.file_name)?;
         let points = fs::read_link(&target)
             .map_err(|e| format!("No se pudo leer el enlace {:?}: {e}", target))?;
@@ -612,13 +636,13 @@ pub fn remove_entry(
                 .unwrap_or_else(|| Path::new(""))
                 .join(points)
         };
-        if resolved != blob {
+        if !same_path(&resolved, &blob) {
             return Err(format!(
                 "El enlace {:?} no apunta al store; no se borra",
                 target
             ));
         }
-        fs::remove_file(&target)
+        remove_link(&target, &meta)
             .map_err(|e| format!("No se pudo borrar el enlace {:?}: {e}", target))?;
     } else if meta.is_file() {
         let actual = compute_file_sha1(&target)?;
@@ -628,7 +652,8 @@ pub fn remove_entry(
                 target
             ));
         }
-        fs::remove_file(&target).map_err(|e| format!("No se pudo borrar {:?}: {e}", target))?;
+        retry_on_blocked(|| fs::remove_file(&target))
+            .map_err(|e| format!("No se pudo borrar {:?}: {e}", target))?;
     } else {
         return Err(format!("{:?} no es un archivo ni un enlace", target));
     }
@@ -688,14 +713,50 @@ pub fn deploy(
 }
 
 fn resolve_link(target: &Path, points: &Path) -> PathBuf {
-    if points.is_absolute() {
+    let resolved = if points.is_absolute() {
         points.to_path_buf()
     } else {
         target
             .parent()
             .unwrap_or_else(|| Path::new(""))
             .join(points)
+    };
+    // Windows devuelve el destino de una junction con prefijo `\\?\`.
+    #[cfg(windows)]
+    if let Some(text) = resolved.to_str() {
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
     }
+    resolved
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Quita el enlace sin seguir su destino. En Windows una junction o symlink de
+/// carpeta se elimina con `remove_dir` (quita el reparse point, no el destino).
+fn remove_link(target: &Path, meta: &fs::Metadata) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+        if meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 {
+            return retry_on_blocked(|| fs::remove_dir(target));
+        }
+    }
+    let _ = meta;
+    retry_on_blocked(|| fs::remove_file(target))
 }
 
 enum LinkCheck {
@@ -713,10 +774,10 @@ fn ensure_link(
     let target = link_path(game_dir, version, entry.kind, &entry.file_name)?;
 
     if let Ok(meta) = fs::symlink_metadata(&target) {
-        if meta.file_type().is_symlink() {
+        if is_link_metadata(&meta) {
             let points = fs::read_link(&target)
                 .map_err(|e| format!("No se pudo leer el enlace {:?}: {e}", target))?;
-            if resolve_link(&target, &points) == blob {
+            if same_path(&resolve_link(&target, &points), &blob) {
                 if blob.is_file() {
                     return Ok(LinkCheck::Ready);
                 }
@@ -751,9 +812,7 @@ fn ensure_link(
             target
         )));
     }
-    Linker::default()
-        .create(&blob, &target)
-        .map_err(|e| format!("No se pudo escribir en el gameDir: {e}"))?;
+    link_or_copy(&blob, &target).map_err(|e| format!("No se pudo escribir en el gameDir: {e}"))?;
     Ok(LinkCheck::Ready)
 }
 
@@ -779,10 +838,10 @@ fn ensure_world_active(
     }
     if is_real_dir(&stash) {
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)
+            retry_on_blocked(|| fs::create_dir_all(parent))
                 .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
         }
-        fs::rename(&stash, &target)
+        retry_on_blocked(|| fs::rename(&stash, &target))
             .map_err(|e| format!("No se pudo reactivar {:?}: {e}", target))?;
         return Ok(LinkCheck::Ready);
     }
@@ -815,7 +874,7 @@ fn stash_world(
                 target
             )));
         }
-        Ok(meta) if !meta.is_dir() || meta.file_type().is_symlink() => {
+        Ok(meta) if !meta.is_dir() || is_link_metadata(&meta) => {
             return Ok(LinkCheck::Warning(format!(
                 "{:?} no es una carpeta de mundo regular; no se toca",
                 target
@@ -830,14 +889,14 @@ fn stash_world(
         )));
     }
     if let Some(parent) = stash.parent()
-        && let Err(e) = fs::create_dir_all(parent)
+        && let Err(e) = retry_on_blocked(|| fs::create_dir_all(parent))
     {
         return Ok(LinkCheck::Warning(format!(
             "No se pudo crear {:?}: {e}",
             parent
         )));
     }
-    match fs::rename(&target, &stash) {
+    match retry_on_blocked(|| fs::rename(&target, &stash)) {
         Ok(()) => Ok(LinkCheck::Ready),
         Err(e) => Ok(LinkCheck::Warning(format!(
             "No se pudo desactivar {:?}: {e}",
@@ -1012,7 +1071,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 }) {
                     continue;
                 }
-                if meta.file_type().is_symlink() {
+                if is_link_metadata(&meta) {
                     let Ok(points) = fs::read_link(entry.path()) else {
                         continue;
                     };

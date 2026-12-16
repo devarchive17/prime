@@ -9,7 +9,7 @@ use crate::services::{InstanceHandle, InstanceManager};
 use std::collections::BTreeSet;
 
 use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, LinkKind};
-use super::store::{self, AvailableContent, InstanceScan, Linker};
+use super::store::{self, AvailableContent, InstanceScan, LinkMode};
 
 /// Ajusta `resourcePacks` en el `options.txt` de `game_dir` según el manifiesto.
 /// Lo comparte el deploy y el auto-apply de perfiles, que le sigue y pisaría la clave.
@@ -347,7 +347,7 @@ impl ContainerManager {
                     &source,
                     kind,
                     file_name,
-                    Linker::default(),
+                    LinkMode::Native,
                 )
             })
             .await
