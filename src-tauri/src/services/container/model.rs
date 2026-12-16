@@ -77,7 +77,7 @@ pub struct ContainerContentEntry {
     pub broken: bool,
     /// Del pack y con el pack bloqueado; se deriva del PackState en el
     /// backend al servir. Nunca se persiste ni se cree lo que envíe el frontend.
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub pack_locked: bool,
 }
 

@@ -146,6 +146,11 @@ async fn inventory_annotation_preserves_enriched_catalog_and_leaves_user_mods_un
     crate::services::modpack::record_install(root.path(), &archive, "local", None, None, None)
         .await
         .unwrap();
+    let mut state = crate::services::modpack::load(root.path())
+        .unwrap()
+        .unwrap();
+    state.locked = true;
+    crate::services::modpack::save(root.path(), &state).unwrap();
 
     let cold = snapshot(ID, &mods_dir, false);
     enrich_local(mods_dir.clone(), cold.missing).await;

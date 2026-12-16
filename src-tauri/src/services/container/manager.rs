@@ -107,6 +107,7 @@ pub struct ContainerManager;
 
 impl ContainerManager {
     pub async fn get_manifest(id: &str) -> Result<ContainerManifest, String> {
+        let started = Instant::now();
         let handle = InstanceManager::get()
             .get_handle(id)
             .await
@@ -131,6 +132,12 @@ impl ContainerManager {
                     .is_some_and(|path| crate::services::modpack::is_pack_controlled(state, &path))
             });
         }
+        info!(
+            instance = %id,
+            entries = manifest.entries.len(),
+            elapsed_ms = %started.elapsed().as_millis(),
+            "get_manifest"
+        );
         Ok(manifest)
     }
 

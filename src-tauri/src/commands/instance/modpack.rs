@@ -3,6 +3,8 @@ use crate::services::modpack::{self, PackSummary};
 use crate::services::modpack_update::{self, PackVersion, Preview};
 use crate::services::{InstanceHandle, InstanceManager};
 use std::collections::BTreeMap;
+use std::time::Instant;
+use tracing::info;
 
 async fn instance(id: &str) -> Result<InstanceHandle, String> {
     super::launch::validate_uuid(id)?;
@@ -48,19 +50,25 @@ pub async fn restore_modpack_inventory(id: String) -> Result<PackSummary, String
 #[tauri::command]
 pub async fn set_modpack_locked(id: String, locked: bool) -> Result<PackSummary, String> {
     tokio::spawn(async move {
+        let started = Instant::now();
         let handle = instance(&id).await?;
         let guard = handle.try_lock_files()?;
         if handle.is_busy() {
             return Err("La instancia está en ejecución".into());
         }
+        // Sin InstanceEdited: el candado no cambia el DTO de la instancia y el
+        // evento dispararía el refresco pesado de mods/RPs/shaders en el frontend.
         let state =
             crate::services::container::ContainerManager::set_pack_locked(&handle, &guard, locked)
                 .await?;
-        emit(AppEvent::InstanceEdited {
-            id: id.into(),
-            dto: Some(handle.to_dto().await),
-        });
-        Ok(state.summary())
+        let summary = state.summary();
+        info!(
+            instance = %id,
+            locked,
+            elapsed_ms = %started.elapsed().as_millis(),
+            "set_modpack_locked"
+        );
+        Ok(summary)
     })
     .await
     .map_err(|e| e.to_string())?

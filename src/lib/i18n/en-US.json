@@ -46,6 +46,7 @@
 		"lockedHint": "Blocked: pack files cannot be removed or disabled; yours stay editable.",
 		"unlockedHint": "Editable: you can remove or disable pack files and yours.",
 		"preparing": "Preparing modpack content…",
+		"saving": "Saving…",
 		"locking": "Blocking…",
 		"unlockDone": "The pack is now editable.",
 		"lockDone": "The pack is now blocked.",
@@ -271,6 +272,8 @@
 		"empty": "No content in this section",
 		"noResults": "No search results",
 		"running": "The container is running; content cannot be edited",
+		"updatingList": "Updating list…",
+		"packGroup": "Modpack ({count})",
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",

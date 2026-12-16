@@ -21,6 +21,10 @@ pub(crate) fn count_entries(dir: &Path, dirs_only: bool) -> usize {
     };
     read.flatten()
         .filter(|e| {
+            // Internal caches (e.g. .mod_cache.crep) are hidden dotfiles.
+            if e.file_name().to_string_lossy().starts_with('.') {
+                return false;
+            }
             if dirs_only {
                 e.path().is_dir()
             } else {

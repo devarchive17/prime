@@ -59,6 +59,9 @@ async fn installed_pack(root: &Path) -> std::path::PathBuf {
     crate::services::modpack::record_install(&instance, &archive, "local", None, None, None)
         .await
         .unwrap();
+    let mut state = crate::services::modpack::load(&instance).unwrap().unwrap();
+    state.locked = true;
+    crate::services::modpack::save(&instance, &state).unwrap();
     instance
 }
 

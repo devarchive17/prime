@@ -42,6 +42,7 @@ fn card_counts_skip_dirs_and_created_at_falls_back_to_instance_file() {
     std::fs::create_dir_all(mods.join("subdir")).unwrap();
     std::fs::write(mods.join("a.jar"), b"a").unwrap();
     std::fs::write(mods.join("b.jar"), b"b").unwrap();
+    std::fs::write(mods.join(".mod_cache.crep"), b"cache").unwrap();
     let saves = temp.path().join("saves");
     std::fs::create_dir_all(saves.join("world1")).unwrap();
     std::fs::create_dir_all(saves.join("world2")).unwrap();
@@ -49,6 +50,11 @@ fn card_counts_skip_dirs_and_created_at_falls_back_to_instance_file() {
 
     assert_eq!(count_entries(&mods, false), 2);
     assert_eq!(count_entries(&saves, true), 2);
+
+    let mut locked = entry();
+    locked.pack_locked = true;
+    let json = serde_json::to_value(&locked).unwrap();
+    assert_eq!(json["packLocked"], true);
     assert_eq!(count_entries(&temp.path().join("missing"), false), 0);
 
     let instance_dir = temp.path().join("inst");

@@ -6,6 +6,7 @@ import {
 	isAlreadyAdded,
 	isPackLockedEntry,
 	sortEntries,
+	splitPackEntries,
 } from "../../../src/lib/utils/contentList.ts";
 
 const entry = (fileName, kind = "mod", addedAt = 0, id = fileName) => ({
@@ -178,7 +179,12 @@ test("isPackLockedEntry only trusts the backend pack_locked flag", () => {
 });
 
 test("worlds are a content kind, last after shaderpacks", () => {
-	expect(CONTENT_KINDS).toEqual(["mod", "resourcepack", "shaderpack", "world"]);
+	expect(CONTENT_KINDS).toEqual([
+		"mod",
+		"resourcepack",
+		"shaderpack",
+		"world",
+	]);
 	const worldEntries = [
 		entry("Mi mundo", "world", 5, "a".repeat(40)),
 		entry("Otro mundo", "world", 9, "b".repeat(40)),
@@ -187,7 +193,9 @@ test("worlds are a content kind, last after shaderpacks", () => {
 		filterEntries(worldEntries, "world", "", "az").map((e) => e.fileName),
 	).toEqual(["Mi mundo", "Otro mundo"]);
 	expect(
-		filterEntries(worldEntries, "world", "otro", "az").map((e) => e.fileName),
+		filterEntries(worldEntries, "world", "otro", "az").map(
+			(e) => e.fileName,
+		),
 	).toEqual(["Otro mundo"]);
 	const storeWorld = {
 		...entry("Mi mundo", "world", 0, "a".repeat(40)),
@@ -198,4 +206,60 @@ test("worlds are a content kind, last after shaderpacks", () => {
 	expect(
 		filterAvailable([storeWorld], "world", "").map((i) => i.fileName),
 	).toEqual(["Mi mundo"]);
+});
+
+test("blocked pack splits only pack_locked entries into the pack group", () => {
+	const lockedEntry = (fileName, id = fileName) => ({
+		...entry(fileName, "mod", 0, id),
+		packLocked: true,
+	});
+	const rows = [
+		lockedEntry("pack-a.jar"),
+		entry("user.jar"),
+		lockedEntry("pack-b.jar"),
+	];
+	const { pack, user } = splitPackEntries(rows);
+	expect(pack.map((e) => e.fileName)).toEqual(["pack-a.jar", "pack-b.jar"]);
+	expect(user.map((e) => e.fileName)).toEqual(["user.jar"]);
+});
+
+test("editable pack leaves every entry outside the group", () => {
+	const rows = [
+		{ ...entry("editable.jar"), packLocked: false },
+		entry("user.jar"),
+	];
+	const { pack, user } = splitPackEntries(rows);
+	expect(pack).toEqual([]);
+	expect(user.map((e) => e.fileName)).toEqual(["editable.jar", "user.jar"]);
+});
+
+test("pack group only contains read-only (pack_locked) entries", () => {
+	const rows = [
+		{ ...entry("pack.jar"), packLocked: true },
+		entry("user.jar"),
+	];
+	const { pack } = splitPackEntries(rows);
+	expect(pack.every(isPackLockedEntry)).toBe(true);
+});
+
+test("locked group appears when manifest and locked update without remount", () => {
+	const userRow = entry("user.jar");
+	const rawRow = entry("pack.jar");
+	const initial = splitPackEntries([rawRow, userRow], false);
+	expect(initial.pack).toEqual([]);
+	expect(initial.user).toHaveLength(2);
+
+	const afterManifest = splitPackEntries(
+		[{ ...rawRow, packLocked: true }, userRow],
+		true,
+	);
+	expect(afterManifest.pack.map((e) => e.fileName)).toEqual(["pack.jar"]);
+	expect(afterManifest.user.map((e) => e.fileName)).toEqual(["user.jar"]);
+
+	const editable = splitPackEntries(
+		[{ ...rawRow, packLocked: true }, userRow],
+		false,
+	);
+	expect(editable.pack).toEqual([]);
+	expect(editable.user).toHaveLength(2);
 });

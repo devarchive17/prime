@@ -46,6 +46,7 @@
 		"lockedHint": "Bloqueado: los archivos del pack no se pueden quitar ni desactivar; los tuyos siguen editables.",
 		"unlockedHint": "Editable: podés quitar o desactivar archivos del pack y los tuyos.",
 		"preparing": "Preparando contenido del modpack…",
+		"saving": "Guardando…",
 		"locking": "Bloqueando…",
 		"unlockDone": "El pack quedó editable.",
 		"lockDone": "El pack quedó bloqueado.",
@@ -271,6 +272,8 @@
 		"empty": "No hay contenido en esta sección",
 		"noResults": "Sin resultados para la búsqueda",
 		"running": "El contenedor está en ejecución; el contenido no se puede editar",
+		"updatingList": "Actualizando lista…",
+		"packGroup": "Modpack ({count})",
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",

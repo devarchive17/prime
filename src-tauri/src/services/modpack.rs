@@ -676,10 +676,11 @@ pub async fn ensure_paths_mutable(root: &Path, relative_paths: &[String]) -> Res
 }
 
 pub async fn annotate_mods(root: &Path, subdir: &str, mods: &mut [ModDto]) -> Result<()> {
+    let started = std::time::Instant::now();
     let Some(state) = read_state(root).await? else {
         return Ok(());
     };
-    for item in mods {
+    for item in &mut *mods {
         let relative = format!("{subdir}/{}", item.filename);
         if let Some(file) = owned(&state, &relative) {
             item.pack_name = Some(state.name.clone());
@@ -691,6 +692,12 @@ pub async fn annotate_mods(root: &Path, subdir: &str, mods: &mut [ModDto]) -> Re
             item.pack_locked = state.locked;
         }
     }
+    tracing::info!(
+        subdir,
+        mods = mods.len(),
+        elapsed_ms = %started.elapsed().as_millis(),
+        "annotate_mods"
+    );
     Ok(())
 }
 

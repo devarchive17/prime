@@ -26,6 +26,7 @@ pub struct WorldResult {
 
 #[tauri::command]
 pub async fn get_instance_worlds(instance_id: String) -> Result<Vec<worlds::WorldDto>, String> {
+    let started = std::time::Instant::now();
     validate_uuid(&instance_id)?;
     let handle = InstanceManager::get()
         .get_handle(&instance_id)
@@ -46,7 +47,7 @@ pub async fn get_instance_worlds(instance_id: String) -> Result<Vec<worlds::Worl
         .acquire_owned()
         .await
         .map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(move || {
+    let worlds = tokio::task::spawn_blocking(move || {
         let _guard = guard;
         let _slot = slot;
         let mut list = worlds::list_worlds(&worlds::saves_dir(&dir, false)?)?;
@@ -56,7 +57,13 @@ pub async fn get_instance_worlds(instance_id: String) -> Result<Vec<worlds::Worl
         Ok(list)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    tracing::info!(
+        instance = %instance_id,
+        elapsed_ms = %started.elapsed().as_millis(),
+        "get_instance_worlds"
+    );
+    worlds
 }
 
 #[tauri::command]

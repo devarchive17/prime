@@ -299,6 +299,7 @@ pub(super) async fn list(
     include_icons: bool,
     handle: InstanceHandle,
 ) -> Vec<ModDto> {
+    let started = std::time::Instant::now();
     let scan_id = id.clone();
     let scan_dir = dir.clone();
     let scan =
@@ -306,6 +307,13 @@ pub(super) async fn list(
     let Ok(Snapshot { items, missing }) = scan else {
         return Vec::new();
     };
+    tracing::info!(
+        instance = %id,
+        mods = items.len(),
+        missing = missing.len(),
+        elapsed_ms = %started.elapsed().as_millis(),
+        "mod_catalog list"
+    );
     if missing.is_empty() {
         return items;
     }

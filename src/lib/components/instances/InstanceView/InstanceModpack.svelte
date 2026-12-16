@@ -14,22 +14,29 @@
 	import { showErrorParsed, showSuccess } from "#lib/state/state.svelte.js";
 	import { t } from "#lib/i18n/index.js";
 	import Icon from "#lib/icons/Icon.svelte";
+	import {
+		acceptPackAdoptProgress,
+		runPackLock,
+		type PackLockState,
+	} from "#lib/utils/packLock.js";
 	import ModpackUpdateModal from "./ModpackUpdateModal.svelte";
 
 	let {
 		id,
 		busy = false,
 		oncontentrefresh,
+		onlockedchange,
 	}: {
 		id: string;
 		busy?: boolean;
 		oncontentrefresh?: () => void;
+		onlockedchange?: (locked: boolean) => void;
 	} = $props();
 	let pack = $state<PackSummary | null>(null);
 	let loading = $state(true);
-	let changing = $state(false);
-	let lockTarget = $state<boolean | null>(null);
-	let adoptProgress = $state("");
+	let restoring = $state(false);
+	let lock = $state<PackLockState>({ phase: "idle", progress: null });
+	const changing = $derived(lock.phase !== "idle");
 	let error = $state("");
 	let updateOpen = $state(false);
 	let reloadPending = $state(false);
@@ -55,7 +62,10 @@
 		error = "";
 		try {
 			const result = await getInstanceModpack(instanceId);
-			if (!disposed && request === generation) pack = result;
+			if (!disposed && request === generation) {
+				pack = result;
+				onlockedchange?.(result?.locked === true);
+			}
 		} catch (e) {
 			if (!disposed && request === generation) error = String(e);
 		} finally {
@@ -70,20 +80,20 @@
 		const unregisterRefresh = registerModsRefreshCallback(
 			instanceId,
 			() => {
-				if (changing || updateOpen) reloadPending = true;
+				if (changing || restoring || updateOpen) reloadPending = true;
 				else void load(instanceId);
 			},
 		);
 		const unregisterProgress = onAppEvent(
 			"PackAdoptProgress",
 			(payload) => {
-				const data = payload.data as {
-					id?: string;
-					current?: number;
-					total?: number;
-				};
-				if (data?.id !== instanceId || !data.total) return;
-				adoptProgress = `${data.current}/${data.total}`;
+				acceptPackAdoptProgress(
+					lock,
+					instanceId,
+					payload.data as
+						| { id?: string; current?: number; total?: number }
+						| undefined,
+				);
 			},
 		);
 		return () => {
@@ -92,7 +102,7 @@
 		};
 	});
 	$effect(() => {
-		if (reloadPending && !changing && !updateOpen) {
+		if (reloadPending && !changing && !restoring && !updateOpen) {
 			reloadPending = false;
 			void load(id);
 		}
@@ -101,54 +111,52 @@
 	async function toggleLock() {
 		if (!pack || busy || changing) return;
 		const instanceId = id;
-		const request = generation;
 		const target = !pack.locked;
-		changing = true;
-		lockTarget = target;
-		adoptProgress = "";
 		error = "";
-		try {
-			const result = await setModpackLocked(instanceId, target);
-			refreshInstanceMods(instanceId);
-			// ContentTab solo recarga su manifiesto (get_manifest), sin recargar la vista.
-			oncontentrefresh?.();
-			if (!disposed && request === generation) {
-				pack = result;
-				showSuccess(
-					t(target ? "modpack.locked" : "modpack.unlocked"),
-					t(target ? "modpack.lockDone" : "modpack.unlockDone"),
-				);
-			}
-		} catch (e) {
-			if (!disposed && request === generation) {
-				error = String(e);
-				showErrorParsed(e);
-			}
-		} finally {
-			if (!disposed && request === generation) {
-				changing = false;
-				lockTarget = null;
-				adoptProgress = "";
-			}
+		const outcome = await runPackLock(lock, target, () =>
+			setModpackLocked(instanceId, target),
+		);
+		if (disposed || instanceId !== id) return;
+		if (!outcome.ok) {
+			error = String(outcome.error);
+			showErrorParsed(outcome.error);
+			return;
 		}
+		pack = outcome.pack;
+		onlockedchange?.(outcome.pack.locked);
+		showSuccess(
+			t(target ? "modpack.locked" : "modpack.unlocked"),
+			t(target ? "modpack.lockDone" : "modpack.unlockDone"),
+		);
+		oncontentrefresh?.();
 	}
 
 	async function restoreInventory() {
-		if (!pack?.needs_inventory || busy || changing || loading || disposed)
+		if (
+			!pack?.needs_inventory ||
+			busy ||
+			changing ||
+			restoring ||
+			loading ||
+			disposed
+		)
 			return;
 		const instanceId = id;
 		const request = ++generation;
-		changing = true;
+		restoring = true;
 		error = "";
 		try {
 			const result = await restoreModpackInventory(instanceId);
 			refreshInstanceMods(instanceId);
 			oncontentrefresh?.();
-			if (!disposed && request === generation) pack = result;
+			if (!disposed && request === generation) {
+				pack = result;
+				onlockedchange?.(result.locked);
+			}
 		} catch (e) {
 			if (!disposed && request === generation) error = String(e);
 		} finally {
-			if (!disposed && request === generation) changing = false;
+			if (!disposed && request === generation) restoring = false;
 		}
 	}
 
@@ -160,22 +168,27 @@
 	const lockLabel = $derived(
 		pack ? t(pack.locked ? "modpack.unlock" : "modpack.lock") : "",
 	);
-	const changingStatus = $derived(
-		changing && lockTarget !== null
-			? lockTarget
-				? t("modpack.locking")
-				: adoptProgress
-					? `${t("modpack.preparing")} (${adoptProgress})`
-					: t("modpack.preparing")
-			: "",
-	);
+	const changingStatus = $derived.by(() => {
+		switch (lock.phase) {
+			case "locking":
+				return t("modpack.locking");
+			case "unlocking":
+				return lock.progress
+					? `${t("modpack.preparing")} (${lock.progress.current}/${lock.progress.total})`
+					: t("modpack.preparing");
+			case "saving":
+				return t("modpack.saving");
+			default:
+				return "";
+		}
+	});
 </script>
 
 {#if loading || error || pack}
 	<section
 		class="pack-block"
 		aria-label={t("modpack.title")}
-		aria-busy={loading || changing}
+		aria-busy={loading || changing || restoring}
 	>
 		<h3>
 			<Icon name="instance:puzzle" size={16} />
@@ -194,7 +207,7 @@
 					class="chip-btn warn"
 					title={t("modpack.retry")}
 					aria-label={t("modpack.retry")}
-					disabled={loading || changing}
+					disabled={loading || changing || restoring}
 					onclick={() => load(id)}
 				>
 					<Icon name="ui:refresh" size={14} />
@@ -227,10 +240,10 @@
 					class="btn-secondary pack-btn"
 					title={lockLabel}
 					aria-label={lockLabel}
-					disabled={busy || changing || loading}
+					disabled={busy || changing || restoring || loading}
 					onclick={toggleLock}
 				>
-					{#if changing && lockTarget !== null}
+					{#if changing}
 						<span class="pack-spinner" aria-hidden="true"></span>
 					{:else}
 						<Icon
@@ -245,7 +258,7 @@
 					class="btn-secondary pack-btn"
 					title={t("modpack.update")}
 					aria-label={t("modpack.update")}
-					disabled={busy || changing || loading}
+					disabled={busy || changing || restoring || loading}
 					onclick={() => (updateOpen = true)}
 				>
 					<Icon name="ui:refresh" size={14} />
@@ -257,7 +270,7 @@
 						class="btn-secondary pack-btn warn"
 						title={t("modpack.needsInventory")}
 						aria-label={t("modpack.restoreInventory")}
-						disabled={busy || changing || loading}
+						disabled={busy || changing || restoring || loading}
 						onclick={restoreInventory}
 					>
 						<Icon name="ui:download" size={14} />

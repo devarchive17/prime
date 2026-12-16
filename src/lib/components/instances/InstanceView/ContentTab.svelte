@@ -23,6 +23,7 @@
 		KIND_ICONS,
 		filterEntries,
 		isPackLockedEntry,
+		splitPackEntries,
 		type ContentSort,
 	} from "#lib/utils/contentList.js";
 	import AddContentDialog from "./AddContentDialog.svelte";
@@ -31,6 +32,7 @@
 	let {
 		instance,
 		withWorlds = false,
+		locked = false,
 		refreshToken = 0,
 		onchanged,
 		onviewinstalled,
@@ -38,6 +40,7 @@
 	}: {
 		instance: InstanceDto;
 		withWorlds?: boolean;
+		locked?: boolean;
 		refreshToken?: number;
 		onchanged?: () => void;
 		onviewinstalled?: (kind: ContentKind) => void;
@@ -63,6 +66,8 @@
 	type Section = {
 		kind: ContentKind;
 		rows: ContainerContentEntry[];
+		pack: ContainerContentEntry[];
+		user: ContainerContentEntry[];
 		count: number;
 	};
 	// Mundos sueltos en saves/ (creados jugando o anteriores a la gestión):
@@ -83,13 +88,19 @@
 	);
 	const sections = $derived.by<Section[]>(() =>
 		CONTENT_KINDS.filter((kind) => withWorlds || kind !== "world").map(
-			(kind) => ({
-				kind,
-				rows: filterEntries(entries, kind, search, sort),
-				count:
-					entries.filter((e) => e.kind === kind).length +
-					(kind === "world" ? looseWorlds.length : 0),
-			}),
+			(kind) => {
+				const rows = filterEntries(entries, kind, search, sort);
+				const { pack, user } = splitPackEntries(rows, locked);
+				return {
+					kind,
+					rows,
+					pack,
+					user,
+					count:
+						entries.filter((e) => e.kind === kind).length +
+						(kind === "world" ? looseWorlds.length : 0),
+				};
+			},
 		),
 	);
 
@@ -99,6 +110,7 @@
 	});
 
 	async function load() {
+		const started = performance.now();
 		const token = ++request;
 		loading = true;
 		error = "";
@@ -117,7 +129,12 @@
 				if (alive && token === request) worlds = [];
 			}
 		}
-		if (alive && token === request) loading = false;
+		if (alive && token === request) {
+			loading = false;
+			console.info(
+				`[content-tab] load ${instance.uuid}: ${Math.round(performance.now() - started)}ms`,
+			);
+		}
 	}
 
 	$effect(() => {
@@ -193,6 +210,73 @@
 	}
 </script>
 
+{#snippet contentRow(
+	entry: ContainerContentEntry,
+	kind: ContentKind,
+	readonly: boolean,
+)}
+	<li
+		class="row"
+		class:disabled-entry={!entry.enabled}
+		class:locked-entry={readonly}
+	>
+		<Icon name={KIND_ICONS[kind]} size={16} />
+		<span
+			class="row-name"
+			title={kind === "world"
+				? (worldNameByFolder.get(entry.fileName) ?? entry.fileName)
+				: entry.fileName}
+			>{kind === "world"
+				? (worldNameByFolder.get(entry.fileName) ?? entry.fileName)
+				: entry.fileName}</span
+		>
+		<span class="row-date">{addedDate(entry)}</span>
+		{#if entry.broken}
+			<span
+				class="broken-badge"
+				role="img"
+				title={t("containerContent.broken")}
+				aria-label={t("containerContent.broken")}>!</span
+			>
+		{/if}
+		{#if readonly}
+			<span
+				class="lock-badge"
+				role="img"
+				title={t("modpack.protected")}
+				aria-label={t("modpack.protected")}
+				><Icon name="ui:lock" size={13} /></span
+			>
+		{:else}
+			<label class="content-toggle">
+				<input
+					type="checkbox"
+					checked={entry.enabled}
+					disabled={running || busy}
+					aria-label={t("containerContent.toggle", {
+						name: entry.fileName,
+					})}
+					onchange={() => void toggle(entry)}
+				/>
+			</label>
+			<button
+				type="button"
+				class="remove-btn"
+				disabled={running || busy}
+				aria-label={t("containerContent.remove", {
+					name: entry.fileName,
+				})}
+				title={t("containerContent.remove", {
+					name: entry.fileName,
+				})}
+				onclick={() => void remove(entry)}
+			>
+				<TrashIcon width={15} height={15} />
+			</button>
+		{/if}
+	</li>
+{/snippet}
+
 <section class="content-tab" aria-label={t("containerContent.title")}>
 	<div class="toolbar">
 		<div class="search-field">
@@ -229,6 +313,12 @@
 	</div>
 	{#if running}<p class="hint">{t("containerContent.running")}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if loading && manifest}
+		<p class="hint updating" role="status">
+			<span class="list-spinner" aria-hidden="true"></span>
+			{t("containerContent.updatingList")}
+		</p>
+	{/if}
 	{#if loading && !manifest}
 		<ListSkeleton rows={6} label={t("common.loading")} />
 	{:else}
@@ -259,102 +349,42 @@
 								: t("containerContent.noResults")}
 						</p>
 					{:else}
-						{#if section.rows.length > 0}
-							<ul class="rows">
-								{#each section.rows as entry (entry.id + ":" + entry.fileName)}
-									<li
-										class="row"
-										class:disabled-entry={!entry.enabled}
-										class:locked-entry={isPackLockedEntry(
-											entry,
-										)}
+						{#if section.pack.length > 0}
+							<details class="pack-group">
+								<summary>
+									<span
+										class="pack-chevron"
+										aria-hidden="true"
 									>
 										<Icon
-											name={KIND_ICONS[section.kind]}
-											size={16}
+											name="ui:chevron-right"
+											size={15}
 										/>
-										<span
-											class="row-name"
-											title={section.kind === "world"
-												? (worldNameByFolder.get(
-														entry.fileName,
-													) ?? entry.fileName)
-												: entry.fileName}
-											>{section.kind === "world"
-												? (worldNameByFolder.get(
-														entry.fileName,
-													) ?? entry.fileName)
-												: entry.fileName}</span
-										>
-										<span class="row-date"
-											>{addedDate(entry)}</span
-										>
-										{#if entry.broken}
-											<span
-												class="broken-badge"
-												role="img"
-												title={t(
-													"containerContent.broken",
-												)}
-												aria-label={t(
-													"containerContent.broken",
-												)}>!</span
-											>
-										{/if}
-										{#if isPackLockedEntry(entry)}
-											<span
-												class="lock-badge"
-												role="img"
-												title={t("modpack.protected")}
-												aria-label={t(
-													"modpack.protected",
-												)}
-												><Icon
-													name="ui:lock"
-													size={13}
-												/></span
-											>
-										{/if}
-										<label class="content-toggle">
-											<input
-												type="checkbox"
-												checked={entry.enabled}
-												disabled={running ||
-													busy ||
-													isPackLockedEntry(entry)}
-												aria-label={t(
-													"containerContent.toggle",
-													{
-														name: entry.fileName,
-													},
-												)}
-												onchange={() =>
-													void toggle(entry)}
-											/>
-										</label>
-										<button
-											type="button"
-											class="remove-btn"
-											disabled={running ||
-												busy ||
-												isPackLockedEntry(entry)}
-											aria-label={t(
-												"containerContent.remove",
-												{
-													name: entry.fileName,
-												},
-											)}
-											title={t(
-												"containerContent.remove",
-												{
-													name: entry.fileName,
-												},
-											)}
-											onclick={() => void remove(entry)}
-										>
-											<TrashIcon width={15} height={15} />
-										</button>
-									</li>
+									</span>
+									<Icon name="ui:lock" size={14} />
+									{t("containerContent.packGroup", {
+										count: section.pack.length,
+									})}
+								</summary>
+								<ul class="rows pack-rows">
+									{#each section.pack as entry (entry.id + ":" + entry.fileName)}
+										{@render contentRow(
+											entry,
+											section.kind,
+											true,
+										)}
+									{/each}
+								</ul>
+							</details>
+						{/if}
+						{#if section.user.length > 0}
+							<ul class="rows">
+								{#each section.user as entry (entry.id + ":" + entry.fileName)}
+									{@render contentRow(
+										entry,
+										section.kind,
+										false,
+									)}
 								{/each}
 							</ul>
 						{/if}
@@ -515,6 +545,35 @@
 		flex-direction: column;
 		gap: 8px;
 	}
+	.pack-group {
+		margin-bottom: 8px;
+	}
+	.pack-group summary {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 0;
+		list-style: none;
+		cursor: pointer;
+		font-size: 0.85rem;
+		color: var(--text-secondary);
+	}
+	.pack-group summary::-webkit-details-marker {
+		display: none;
+	}
+	.pack-group summary:hover {
+		color: var(--text-primary);
+	}
+	.pack-chevron {
+		display: flex;
+		transition: transform 0.15s ease;
+	}
+	.pack-group[open] .pack-chevron {
+		transform: rotate(90deg);
+	}
+	.pack-rows {
+		margin-top: 2px;
+	}
 	.row {
 		display: flex;
 		align-items: center;
@@ -614,6 +673,25 @@
 		margin: 0;
 		color: var(--text-secondary);
 		font-size: 0.82rem;
+	}
+	.updating {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.list-spinner {
+		width: 12px;
+		height: 12px;
+		flex-shrink: 0;
+		border-radius: 50%;
+		border: 2px solid var(--border);
+		border-top-color: var(--accent-primary);
+		animation: list-spin 0.8s linear infinite;
+	}
+	@keyframes list-spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 	.error {
 		margin: 0;

@@ -53,6 +53,22 @@ export function isPackLockedEntry(entry: ContainerContentEntry): boolean {
 	return entry.packLocked === true;
 }
 
+export function splitPackEntries(
+	entries: ContainerContentEntry[],
+	locked = true,
+): {
+	pack: ContainerContentEntry[];
+	user: ContainerContentEntry[];
+} {
+	if (!locked) return { pack: [], user: [...entries] };
+	const pack: ContainerContentEntry[] = [];
+	const user: ContainerContentEntry[] = [];
+	for (const entry of entries) {
+		(isPackLockedEntry(entry) ? pack : user).push(entry);
+	}
+	return { pack, user };
+}
+
 export function isAlreadyAdded(
 	item: AvailableContent,
 	entries: ContainerContentEntry[],

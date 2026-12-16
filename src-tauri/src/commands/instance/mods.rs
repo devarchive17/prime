@@ -96,8 +96,16 @@ pub async fn get_instance_mods(
     id: String,
     include_icons: Option<bool>,
 ) -> Result<Vec<ModDto>, String> {
+    let started = std::time::Instant::now();
     let (instance_dir, mods) = list_instance_mods(&id, include_icons.unwrap_or(true)).await?;
-    annotate_pack_inventory(&instance_dir, "mods", mods).await
+    let mods = annotate_pack_inventory(&instance_dir, "mods", mods).await?;
+    info!(
+        instance = %id,
+        mods = mods.len(),
+        elapsed_ms = %started.elapsed().as_millis(),
+        "get_instance_mods"
+    );
+    Ok(mods)
 }
 
 /// Mods of an instance straight from the catalog, without the pack metadata that

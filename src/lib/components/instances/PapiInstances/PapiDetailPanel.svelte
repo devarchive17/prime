@@ -60,6 +60,7 @@
 	let transferMode = $state<"import" | "export">("import");
 	let mrpackOpen = $state(false);
 	let contentRefresh = $state(0);
+	let packLocked = $state(false);
 	let draftName = $state(untrack(() => instance.name));
 	let draftDescription = $state(untrack(() => card?.description ?? ""));
 	let syncedFor = "";
@@ -234,11 +235,13 @@
 		id={instance.uuid}
 		busy={running}
 		oncontentrefresh={() => contentRefresh++}
+		onlockedchange={(locked) => (packLocked = locked)}
 	/>
 
 	<ContentTab
 		{instance}
 		withWorlds
+		locked={packLocked}
 		refreshToken={contentRefresh}
 		onchanged={onrefresh}
 		onmanageworlds={() =>
