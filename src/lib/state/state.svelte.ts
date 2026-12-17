@@ -24,6 +24,9 @@ export interface LauncherState {
 	pendingJreLaunch: PendingJreLaunch | null;
 	pendingContainerInstall: PendingContainerInstall | null;
 	pendingOptionsProfileReturn: string | null;
+	// Drag & drop transitorio de favoritos (no se persiste).
+	favDragId: string | null;
+	favInsertIndex: number | null;
 	reauthPrompt: Pick<
 		MinecraftUser,
 		"uuid" | "username" | "user_type" | "yggdrasil_server_url"
@@ -40,6 +43,8 @@ export const launcherStore = $state<LauncherState>({
 	pendingJreLaunch: null,
 	pendingContainerInstall: null,
 	pendingOptionsProfileReturn: null,
+	favDragId: null,
+	favInsertIndex: null,
 	reauthPrompt: null,
 	settings: {
 		user: [],

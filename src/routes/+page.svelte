@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from "svelte";
-import { SvelteSet } from "svelte/reactivity";
+	import { SvelteSet } from "svelte/reactivity";
 	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
 	import "../styles/App.css";
 	import { launcherStore } from "#lib/state/state.svelte.js";
@@ -389,9 +389,11 @@ import { SvelteSet } from "svelte/reactivity";
 
 		unlistenInstanceCreated = onAppEvent("InstanceCreated", (payload) => {
 			if (destroyed || !startupReady) return;
-			const data = (payload as {
-				data?: { id?: string; dto?: InstanceDto };
-			}).data;
+			const data = (
+				payload as {
+					data?: { id?: string; dto?: InstanceDto };
+				}
+			).data;
 			const id = data?.id;
 			if (!id || startupInstanceIds.has(id)) return;
 			const inst = launcherStore.loadedInstances.find(

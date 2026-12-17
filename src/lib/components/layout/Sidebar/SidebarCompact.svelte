@@ -289,7 +289,13 @@
 				existing,
 			),
 		);
-		return launcherStore.loadedInstances.filter((i) => favIds.has(i.uuid));
+		const byId = new Map(
+			launcherStore.loadedInstances.map((i) => [i.uuid, i]),
+		);
+		return (launcherStore.settings.favorite_instances ?? [])
+			.filter((id) => favIds.has(id))
+			.map((id) => byId.get(id))
+			.filter((i): i is InstanceDto => i != null);
 	});
 
 	async function handleDelete() {
@@ -314,6 +320,92 @@
 			selectedInstance?.uuid === instance.uuid ? null : instance;
 		onselectinstance?.();
 	}
+
+	let compactDragId = $state<string | null>(null);
+	let compactDragStart = $state<{ x: number; y: number } | null>(null);
+	let compactInsertAt = $state<number | null>(null);
+	let compactDragging = $state(false);
+	let compactMoveRafId = 0;
+
+	function startCompactDrag(id: string, e: PointerEvent) {
+		compactDragId = id;
+		compactDragStart = { x: e.clientX, y: e.clientY };
+		compactInsertAt = null;
+		compactDragging = true;
+	}
+
+	function updateCompactInsert(e: PointerEvent) {
+		if (!compactDragStart) {
+			compactInsertAt = null;
+			return;
+		}
+		const dx = Math.abs(e.clientX - compactDragStart.x);
+		const dy = Math.abs(e.clientY - compactDragStart.y);
+		if (dx < 5 && dy < 5) {
+			compactInsertAt = null;
+			return;
+		}
+		const items = Array.from(
+			document.querySelectorAll<HTMLElement>(".sc-instance-item"),
+		);
+		let idx = 0;
+		for (const item of items) {
+			const rect = item.getBoundingClientRect();
+			if (rect.top + rect.height / 2 < e.clientY) idx++;
+		}
+		compactInsertAt = idx;
+	}
+
+	function commitCompactInsert() {
+		const id = compactDragId;
+		if (!id || compactInsertAt === null) return cancelCompactInsert();
+		const ids = [...(launcherStore.settings.favorite_instances ?? [])];
+		const from = ids.indexOf(id);
+		if (from < 0) return cancelCompactInsert();
+		const insertAt = Math.min(compactInsertAt, ids.length);
+		const to = from < insertAt ? insertAt - 1 : insertAt;
+		ids.splice(from, 1);
+		ids.splice(to, 0, id);
+		launcherStore.settings.favorite_instances = ids;
+		void saveSettings();
+		cancelCompactInsert();
+	}
+
+	function cancelCompactInsert() {
+		compactDragId = null;
+		compactDragStart = null;
+		compactInsertAt = null;
+		compactDragging = false;
+		cancelAnimationFrame(compactMoveRafId);
+		compactMoveRafId = 0;
+	}
+
+	$effect(() => {
+		if (!compactDragId) return;
+		const onMove = (e: PointerEvent) => {
+			cancelAnimationFrame(compactMoveRafId);
+			compactMoveRafId = requestAnimationFrame(() =>
+				updateCompactInsert(e),
+			);
+		};
+		const onUp = () => commitCompactInsert();
+		const onCancel = () => cancelCompactInsert();
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") cancelCompactInsert();
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+		window.addEventListener("keydown", onKey);
+		return () => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			window.removeEventListener("keydown", onKey);
+			cancelAnimationFrame(compactMoveRafId);
+			if (compactDragId) cancelCompactInsert();
+		};
+	});
 </script>
 
 <aside class="sidebar-compact" data-part="sidebar-panel">
@@ -361,7 +453,15 @@
 								class="sc-instance-item"
 								class:active={selectedInstance?.uuid ===
 									instance.uuid}
+								class:compact-dragging={
+									compactDragging &&
+									compactDragId === instance.uuid
+								}
 								data-instance-uuid={instance.uuid}
+								draggable="false"
+								onpointerdown={(e) => {
+									startCompactDrag(instance.uuid, e);
+								}}
 								onmouseenter={(e) => showTooltip(e, instance)}
 								onmouseleave={hideTooltip}
 								onfocus={(e) => showTooltip(e, instance)}
@@ -695,6 +795,11 @@
 		background: var(--bg-item-active);
 		border-color: var(--accent);
 		box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.08);
+	}
+
+	.sc-instance-item.compact-dragging {
+		opacity: 0.45;
+		pointer-events: none;
 	}
 
 	.sc-instance-item img {

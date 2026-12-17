@@ -112,7 +112,13 @@
 				existing,
 			),
 		);
-		return launcherStore.loadedInstances.filter((i) => favIds.has(i.uuid));
+		const byId = new Map(
+			launcherStore.loadedInstances.map((i) => [i.uuid, i]),
+		);
+		return (launcherStore.settings.favorite_instances ?? [])
+			.filter((id) => favIds.has(id))
+			.map((id) => byId.get(id))
+			.filter((i): i is InstanceDto => i != null);
 	});
 
 	async function handleDelete() {
@@ -137,6 +143,141 @@
 			selectedInstance?.uuid === instance.uuid ? null : instance;
 		onselectinstance?.();
 	}
+
+	let lineY = $state<number | null>(null);
+	let lineTransition = $state(false);
+	let draggingOwnFav = $state(false);
+	let lastIndex = $state<number | null>(null);
+	let favZone: HTMLElement | null = null;
+	let favLabel: HTMLElement | null = null;
+	let favList: HTMLElement | null = null;
+	let moveRafId = 0;
+	let transitionRafId = 0;
+
+	function startFavDrag(id: string, own = false) {
+		launcherStore.favDragId = id;
+		draggingOwnFav = own;
+	}
+
+	function commitInsert() {
+		const id = launcherStore.favDragId;
+		if (!id || lastIndex === null) return cancelInsert();
+		const ids = [...(launcherStore.settings.favorite_instances ?? [])];
+		const from = ids.indexOf(id);
+		const insertAt = Math.min(lastIndex, ids.length);
+		const to = from < insertAt ? insertAt - 1 : insertAt;
+		if (draggingOwnFav && from >= 0) ids.splice(from, 1);
+		if (!draggingOwnFav || from < 0 || !ids.includes(id)) {
+			if (!ids.includes(id)) ids.splice(to, 0, id);
+			else {
+				const i = ids.indexOf(id);
+				if (i >= 0) ids.splice(i, 1);
+				ids.splice(to, 0, id);
+			}
+		} else {
+			ids.splice(to, 0, id);
+		}
+		launcherStore.settings.favorite_instances = ids;
+		void saveSettings();
+		cancelInsert();
+	}
+
+	function setLine(y: number | null) {
+		if (y === lineY) return;
+		const wasHidden = lineY === null;
+		lineY = y;
+		cancelAnimationFrame(transitionRafId);
+		if (wasHidden && y !== null) {
+			lineTransition = false;
+			transitionRafId = requestAnimationFrame(
+				() => (lineTransition = true),
+			);
+		} else if (y === null) {
+			lineTransition = false;
+		}
+	}
+
+	function cancelInsert() {
+		launcherStore.favDragId = null;
+		draggingOwnFav = false;
+		lastIndex = null;
+		setLine(null);
+		cancelAnimationFrame(moveRafId);
+		cancelAnimationFrame(transitionRafId);
+		moveRafId = 0;
+		transitionRafId = 0;
+	}
+
+	function updateInsert(e: PointerEvent) {
+		if (!favList || !favZone) {
+			lastIndex = null;
+			setLine(null);
+			return;
+		}
+		const zoneRect = favZone.getBoundingClientRect();
+		const cursorY = e.clientY - zoneRect.top;
+		const labelBottom = favLabel
+			? favLabel.getBoundingClientRect().bottom - zoneRect.top
+			: 0;
+		const items = Array.from(
+			favList.querySelectorAll<HTMLElement>(".instance-item"),
+		);
+		const HALF_GAP = 4;
+		let idx = 0;
+		for (const item of items) {
+			const rect = item.getBoundingClientRect();
+			if (rect.top + rect.height / 2 - zoneRect.top < cursorY) idx++;
+		}
+		if (idx === lastIndex) return;
+		lastIndex = idx;
+		let newTop: number;
+		if (items.length === 0 || idx === 0) {
+			newTop = labelBottom;
+		} else if (idx >= items.length) {
+			const last = items[items.length - 1];
+			newTop =
+				last.getBoundingClientRect().bottom - zoneRect.top + HALF_GAP;
+		} else {
+			const prev = items[idx - 1];
+			const next = items[idx];
+			newTop =
+				(prev.getBoundingClientRect().bottom +
+					next.getBoundingClientRect().top) /
+					2 -
+				zoneRect.top;
+		}
+		setLine(newTop);
+	}
+
+	$effect(() => {
+		if (!launcherStore.favDragId) {
+			lastIndex = null;
+			setLine(null);
+			return;
+		}
+		const onMove = (e: PointerEvent) => {
+			cancelAnimationFrame(moveRafId);
+			moveRafId = requestAnimationFrame(() => updateInsert(e));
+		};
+		const onUp = () => commitInsert();
+		const onCancel = () => cancelInsert();
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") cancelInsert();
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+		window.addEventListener("keydown", onKey);
+		return () => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			window.removeEventListener("keydown", onKey);
+			cancelAnimationFrame(moveRafId);
+			cancelAnimationFrame(transitionRafId);
+			if (launcherStore.favDragId) cancelInsert();
+		};
+	});
 </script>
 
 <aside class="sidebar" data-part="sidebar-panel">
@@ -168,11 +309,23 @@
 				<Icon name="instance:grid" size={16} />
 				{t("papiInstances.viewInstances")}
 			</button>
-			<div class="favorites-zone" data-favorites-zone>
-				<span class="section-label favorites-label"
+			<div class="favorites-zone" data-favorites-zone bind:this={favZone}>
+				<span class="section-label favorites-label" bind:this={favLabel}
 					>★ {t("papiInstances.favorites")}</span
 				>
-				<div class="instance-list" data-tutorial="instance-list">
+				{#if lineY !== null}
+					<div
+						class="fav-insert-line"
+						class:line-no-transition={!lineTransition}
+						style:transform={"translateY(" + lineY + "px)"}
+						aria-hidden="true"
+					></div>
+				{/if}
+				<div
+					class="instance-list"
+					data-tutorial="instance-list"
+					bind:this={favList}
+				>
 					{#if launcherStore.instancesLoading && launcherStore.loadedInstances.length === 0}
 						<div
 							class="instance-skeleton sk-delayed"
@@ -219,6 +372,13 @@
 									onedit={() =>
 										onopeneditinstance?.(instance)}
 									ondelete={() => openDeleteModal(instance)}
+									ondragstart={(e) => {
+										const target = e.target as HTMLElement;
+										if (target.closest(".action-btn"))
+											return;
+										e.stopPropagation();
+										startFavDrag(instance.uuid, true);
+									}}
 								/>
 							{/snippet}
 						</VirtualList>
@@ -460,13 +620,25 @@
 		flex-direction: column;
 		min-height: 0;
 		border-radius: var(--border-radius-sm);
+		position: relative;
 	}
 	.favorites-label {
 		margin-top: 2px;
 	}
-	:global([data-favorites-zone].fav-drop-hover) {
-		outline: 2px dashed var(--accent-primary);
-		outline-offset: 4px;
+	.fav-insert-line {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 2px;
+		border-radius: 1px;
+		background: var(--accent-primary);
+		pointer-events: none;
+		z-index: 4;
+		will-change: transform;
+		transition: transform 120ms ease-out;
+	}
+	.fav-insert-line.line-no-transition {
+		transition: none !important;
 	}
 	.section-label {
 		font-size: 0.65rem;

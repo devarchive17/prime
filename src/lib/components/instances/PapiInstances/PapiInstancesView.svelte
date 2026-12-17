@@ -59,7 +59,6 @@
 		el: HTMLElement;
 	} | null = null;
 	let ghostEl: HTMLElement | null = null;
-	let favZoneEl: HTMLElement | null = null;
 	let suppressClick = false;
 	let alive = true;
 	let request = 0;
@@ -162,20 +161,11 @@
 		void saveSettings();
 	}
 
-	function setFavHover(el: Element | null) {
-		const zone = el instanceof HTMLElement ? el : null;
-		if (zone === favZoneEl) return;
-		favZoneEl?.classList.remove("fav-drop-hover");
-		favZoneEl = zone;
-		favZoneEl?.classList.add("fav-drop-hover");
-	}
-
 	function clearDrag() {
 		window.removeEventListener("pointermove", onDragMove);
 		window.removeEventListener("pointerup", onDragUp);
 		window.removeEventListener("pointercancel", cancelDrag);
 		window.removeEventListener("keydown", onDragKey);
-		setFavHover(null);
 		ghostEl?.remove();
 		ghostEl = null;
 		pendingDrag = null;
@@ -230,21 +220,15 @@
 			cardEl && cardEl.dataset.cardId !== dragCard.id
 				? (cardEl.dataset.cardId ?? null)
 				: null;
-		setFavHover(under?.closest("[data-favorites-zone]") ?? null);
 	}
 
 	function onDragUp() {
 		const dragged = dragCard;
 		const target = overId;
-		const onFavorites = !!favZoneEl;
 		clearDrag();
 		if (!dragged) return;
 		suppressClick = true;
 		setTimeout(() => (suppressClick = false), 0);
-		if (onFavorites) {
-			toggleFavAt(dragged.id, true);
-			return;
-		}
 		if (target && sortMode === "manual") {
 			launcherStore.settings.instance_order = moveItem(
 				visible.map((c) => c.id),
@@ -260,6 +244,7 @@
 		if ((e.target as HTMLElement).closest(".star-btn")) return;
 		const el = e.currentTarget as HTMLElement;
 		pendingDrag = { id, x: e.clientX, y: e.clientY, el };
+		launcherStore.favDragId = id;
 		try {
 			el.setPointerCapture(e.pointerId);
 		} catch {

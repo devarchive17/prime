@@ -11,12 +11,14 @@
 		onselect,
 		onedit,
 		ondelete,
+		ondragstart,
 	}: {
 		instance: InstanceDto;
 		selected: boolean;
 		onselect: () => void;
 		onedit: () => void;
 		ondelete: () => void;
+		ondragstart?: (e: PointerEvent) => void;
 	} = $props();
 
 	let isRunning = $derived(instance.status === "started");
@@ -98,7 +100,13 @@
 	class="instance-item"
 	class:active={selected}
 	data-instance-uuid={instance.uuid}
+	draggable="false"
 	onclick={onselect}
+	onpointerdown={(e) => {
+		const target = e.target as HTMLElement;
+		if (target.closest(".action-btn")) return;
+		ondragstart?.(e);
+	}}
 	onkeydown={(e) => {
 		if (e.key === "Enter" || e.key === " ") onselect();
 	}}
@@ -183,6 +191,7 @@
 		--item-bg: var(--bg-sidebar);
 
 		position: relative;
+		user-select: none;
 		display: flex;
 		align-items: center;
 		border-radius: var(--border-radius-lg);
