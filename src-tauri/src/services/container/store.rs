@@ -1,10 +1,11 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::core::path_manager::PathManager;
 use crate::services::{compute_file_sha1, compute_file_sha1_cached, pack_dir};
@@ -30,13 +31,29 @@ pub(super) fn link_or_copy(blob: &Path, target: &Path) -> Result<LinkKind, Strin
 
 fn platform_link(blob: &Path, target: &Path) -> Option<LinkKind> {
     #[cfg(unix)]
-    if retry_on_blocked(|| std::os::unix::fs::symlink(blob, target)).is_ok() {
-        return Some(LinkKind::Symlink);
+    match retry_on_blocked(|| std::os::unix::fs::symlink(blob, target)) {
+        Ok(()) => {
+            info!("deploy: symlink {:?} -> {:?}", target, blob);
+            return Some(LinkKind::Symlink);
+        }
+        Err(e) => info!(
+            "deploy: symlink no disponible para {:?}: {e}; se intenta hardlink",
+            target
+        ),
     }
-    if retry_on_blocked(|| fs::hard_link(blob, target)).is_ok() {
-        return Some(LinkKind::Hardlink);
+    match retry_on_blocked(|| fs::hard_link(blob, target)) {
+        Ok(()) => {
+            info!("deploy: hardlink {:?} -> {:?}", target, blob);
+            Some(LinkKind::Hardlink)
+        }
+        Err(e) => {
+            info!(
+                "deploy: hardlink falló para {:?}: {e}; se usa copia",
+                target
+            );
+            None
+        }
     }
-    None
 }
 
 pub(super) fn link_or_copy_with(
@@ -51,6 +68,7 @@ pub(super) fn link_or_copy_with(
     if let Some(kind) = link(blob, target) {
         return Ok(kind);
     }
+    info!("deploy: copia atómica {:?} -> {:?}", target, blob);
     copy_atomic(blob, target)?;
     Ok(LinkKind::Copy)
 }
@@ -679,6 +697,96 @@ impl DeployStats {
     }
 }
 
+const SHA1_CACHE_VERSION: u8 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct Sha1CacheEntry {
+    size: u64,
+    mtime_secs: u64,
+    mtime_nanos: u32,
+    sha1: String,
+}
+
+fn mtime_parts(meta: &fs::Metadata) -> Option<(u64, u32)> {
+    let since = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((since.as_secs(), since.subsec_nanos()))
+}
+
+fn cache_key(target: &Path) -> String {
+    target.to_string_lossy().into_owned()
+}
+
+static SHA1_CACHE_LOCK: Mutex<()> = Mutex::new(());
+
+pub(super) struct Sha1DiskCache {
+    repo: ablage::Repo,
+    path: PathBuf,
+}
+
+impl Sha1DiskCache {
+    pub(super) fn load(path: &Path) -> Self {
+        if let Some(parent) = path.parent()
+            && let Err(e) = fs::create_dir_all(parent)
+        {
+            warn!(
+                "No se pudo crear la carpeta de caché SHA1 {:?}: {e}",
+                parent
+            );
+        }
+        Self {
+            repo: ablage::Repo::open(path),
+            path: path.to_path_buf(),
+        }
+    }
+
+    pub(super) fn is_valid(&self, target: &Path, meta: &fs::Metadata, expected: &str) -> bool {
+        let Some(entry) = self.repo.get(&cache_key(target)) else {
+            return false;
+        };
+        if entry.version != SHA1_CACHE_VERSION {
+            return false;
+        }
+        let Ok(cached) = postcard::from_bytes::<Sha1CacheEntry>(&entry.data) else {
+            return false;
+        };
+        cached.size == meta.len()
+            && Some((cached.mtime_secs, cached.mtime_nanos)) == mtime_parts(meta)
+            && cached.sha1 == expected
+    }
+
+    pub(super) fn record(&mut self, target: &Path, meta: &fs::Metadata, sha1: &str) {
+        let Some((mtime_secs, mtime_nanos)) = mtime_parts(meta) else {
+            return;
+        };
+        let Ok(data) = postcard::to_stdvec(&Sha1CacheEntry {
+            size: meta.len(),
+            mtime_secs,
+            mtime_nanos,
+            sha1: sha1.to_string(),
+        }) else {
+            return;
+        };
+        self.repo.put(
+            cache_key(target),
+            ablage::Entry {
+                version: SHA1_CACHE_VERSION,
+                fingerprint: 0,
+                data,
+            },
+        );
+    }
+
+    fn invalidate(&mut self, target: &Path) {
+        self.repo.remove(&cache_key(target));
+    }
+
+    pub(super) fn save(mut self) {
+        if let Err(e) = self.repo.flush() {
+            warn!("No se pudo guardar la caché SHA1 en {:?}: {e}", self.path);
+        }
+    }
+}
+
 /// Despliega el manifiesto en el gameDir: enlaza lo habilitado y quita los
 /// enlaces de lo deshabilitado.
 ///
@@ -691,6 +799,21 @@ pub fn deploy(
     root: &Path,
     entries: &[ContainerContentEntry],
 ) -> Result<Vec<String>, String> {
+    let cache_path = PathManager::get()
+        .cache_subdir("container-sha1")
+        .join("sha1.crep");
+    deploy_with_cache(game_dir, version, root, entries, &cache_path)
+}
+
+pub(super) fn deploy_with_cache(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    entries: &[ContainerContentEntry],
+    cache_path: &Path,
+) -> Result<Vec<String>, String> {
+    let _guard = SHA1_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = Sha1DiskCache::load(cache_path);
     let started = Instant::now();
     let mut stats = DeployStats::default();
     let mut warnings = Vec::new();
@@ -722,7 +845,7 @@ pub fn deploy(
             continue;
         }
         if entry.enabled {
-            match ensure_link(game_dir, version, root, entry, &mut stats)? {
+            match ensure_link(game_dir, version, root, entry, &mut stats, &mut cache)? {
                 LinkCheck::Ready => {}
                 LinkCheck::Warning(w) => warnings.push(w),
             }
@@ -730,6 +853,7 @@ pub fn deploy(
             warnings.push(e);
         }
     }
+    cache.save();
     info!(
         "deploy: symlink={} hardlink={} copy={} hashed={} elapsed_ms={}",
         stats.symlink,
@@ -799,6 +923,7 @@ fn ensure_link(
     root: &Path,
     entry: &ContainerContentEntry,
     stats: &mut DeployStats,
+    cache: &mut Sha1DiskCache,
 ) -> Result<LinkCheck, String> {
     let blob = blob_path(root, entry.kind, &entry.id, &entry.file_name)?;
     let target = link_path(game_dir, version, entry.kind, &entry.file_name)?;
@@ -827,13 +952,22 @@ fn ensure_link(
                 Some(LinkKind::Hardlink) => LinkKind::Hardlink,
                 _ => LinkKind::Copy,
             });
+            if cache.is_valid(&target, &meta, &entry.id) {
+                return Ok(LinkCheck::Ready);
+            }
             stats.hashed += 1;
             return match compute_file_sha1(&target) {
-                Ok(actual) if actual == entry.id => Ok(LinkCheck::Ready),
-                _ => Ok(LinkCheck::Warning(format!(
-                    "El archivo {:?} no coincide con el manifiesto; no se toca",
-                    target
-                ))),
+                Ok(actual) if actual == entry.id => {
+                    cache.record(&target, &meta, &actual);
+                    Ok(LinkCheck::Ready)
+                }
+                _ => {
+                    cache.invalidate(&target);
+                    Ok(LinkCheck::Warning(format!(
+                        "El archivo {:?} no coincide con el manifiesto; no se toca",
+                        target
+                    )))
+                }
             };
         }
         return Ok(LinkCheck::Warning(format!(

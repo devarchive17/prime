@@ -1264,3 +1264,148 @@ async fn prepare_pack_state_without_version_fails_clearly_when_inventory_is_miss
     assert!(!prepared.needs_inventory);
     assert!(prepared.locked);
 }
+
+fn copy_fixture(
+    temp: &tempfile::TempDir,
+) -> (PathBuf, PathBuf, PathBuf, ContainerContentEntry, PathBuf) {
+    let root = temp.path().join("store");
+    let game_dir = temp.path().join("game");
+    let cache = temp.path().join("cache").join("sha1.crep");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"mod-bytes").unwrap();
+    let entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "sodium.jar".into(),
+        LinkMode::Copy,
+    )
+    .unwrap();
+    let target = game_dir.join("mods").join("sodium.jar");
+    (root, game_dir, cache, entry, target)
+}
+
+#[test]
+fn sha1_cache_reuses_verified_hash_and_invalidates_on_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, game_dir, cache_path, entry, target) = copy_fixture(&temp);
+    let warnings = store::deploy_with_cache(
+        &game_dir,
+        "1.21",
+        &root,
+        std::slice::from_ref(&entry),
+        &cache_path,
+    )
+    .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    let meta = std::fs::metadata(&target).unwrap();
+    let cache = store::Sha1DiskCache::load(&cache_path);
+    assert!(cache.is_valid(&target, &meta, &entry.id));
+    assert!(!cache.is_valid(&target, &meta, &"b".repeat(40)));
+
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&target)
+        .unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .unwrap();
+    let meta_mtime = std::fs::metadata(&target).unwrap();
+    assert!(!cache.is_valid(&target, &meta_mtime, &entry.id));
+
+    std::fs::write(&target, b"mod-bytes-changed").unwrap();
+    let meta_size = std::fs::metadata(&target).unwrap();
+    assert!(!cache.is_valid(&target, &meta_size, &entry.id));
+    drop(cache);
+}
+
+#[cfg(unix)]
+#[test]
+fn cached_entry_skips_rehash_when_file_matches_cache() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let (root, game_dir, cache_path, entry, target) = copy_fixture(&temp);
+    store::deploy_with_cache(
+        &game_dir,
+        "1.21",
+        &root,
+        std::slice::from_ref(&entry),
+        &cache_path,
+    )
+    .unwrap();
+
+    let original = std::fs::metadata(&target).unwrap().permissions();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let warnings = store::deploy_with_cache(
+        &game_dir,
+        "1.21",
+        &root,
+        std::slice::from_ref(&entry),
+        &cache_path,
+    )
+    .unwrap();
+    std::fs::set_permissions(&target, original).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(std::fs::read(&target).unwrap(), b"mod-bytes");
+}
+
+#[test]
+fn corrupt_or_unwritable_cache_does_not_block_deploy() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, game_dir, cache_path, entry, target) = copy_fixture(&temp);
+    std::fs::create_dir_all(cache_path.parent().unwrap()).unwrap();
+    std::fs::write(&cache_path, b"archivo corrupto").unwrap();
+
+    let warnings = store::deploy_with_cache(
+        &game_dir,
+        "1.21",
+        &root,
+        std::slice::from_ref(&entry),
+        &cache_path,
+    )
+    .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(std::fs::read(&target).unwrap(), b"mod-bytes");
+    let meta = std::fs::metadata(&target).unwrap();
+    let cache = store::Sha1DiskCache::load(&cache_path);
+    assert!(cache.is_valid(&target, &meta, &entry.id));
+    drop(cache);
+
+    let blocked = temp.path().join("cache-bloqueada");
+    std::fs::create_dir_all(&blocked).unwrap();
+    let warnings = store::deploy_with_cache(
+        &game_dir,
+        "1.21",
+        &root,
+        std::slice::from_ref(&entry),
+        &blocked,
+    )
+    .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn hardlink_target_is_verified_and_cached() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, game_dir, cache_path, mut entry, target) = copy_fixture(&temp);
+    let blob = store::blob_path(&root, ContentKind::Mod, &entry.id, "sodium.jar").unwrap();
+    std::fs::remove_file(&target).unwrap();
+    std::fs::hard_link(&blob, &target).unwrap();
+    entry.link_kind = Some(LinkKind::Hardlink);
+
+    let warnings = store::deploy_with_cache(
+        &game_dir,
+        "1.21",
+        &root,
+        std::slice::from_ref(&entry),
+        &cache_path,
+    )
+    .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let meta = std::fs::metadata(&target).unwrap();
+    let cache = store::Sha1DiskCache::load(&cache_path);
+    assert!(cache.is_valid(&target, &meta, &entry.id));
+}
