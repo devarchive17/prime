@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
 	import "../styles/App.css";
 	import { launcherStore } from "#lib/state/state.svelte.js";
@@ -8,6 +9,7 @@
 		syncSettings,
 		initEventListeners,
 		destroyEventListeners,
+		onAppEvent,
 	} from "#lib/api/launcherService.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import Sidebar from "#lib/components/layout/Sidebar/Sidebar.svelte";
@@ -85,6 +87,8 @@
 	let quickMenuOpen = $state(false);
 	let optionsProfileCreateNonce = $state(0);
 	let instanceEditorOpen = $state(false);
+	let unlistenInstanceCreated: (() => void) | undefined;
+	const startupInstanceIds = new SvelteSet<string>();
 	let versionDownloaderOpen = $state(false);
 	let openCreateModal = $state(false);
 	let showProfileView = $state(false);
@@ -376,10 +380,30 @@
 			}
 		}
 		startupReady = true;
+		for (const inst of launcherStore.loadedInstances)
+			startupInstanceIds.add(inst.uuid);
 
 		if (launcherStore.settings.discord_presence) {
 			initDiscordPresence();
 		}
+
+		unlistenInstanceCreated = onAppEvent("InstanceCreated", (payload) => {
+			if (destroyed || !startupReady) return;
+			const data = (payload as {
+				data?: { id?: string; dto?: InstanceDto };
+			}).data;
+			const id = data?.id;
+			if (!id || startupInstanceIds.has(id)) return;
+			const inst = launcherStore.loadedInstances.find(
+				(i) => i.uuid === id,
+			);
+			if (!inst) return;
+			startupInstanceIds.add(id);
+			selectedInstance = inst;
+			showProfileView = false;
+			showPapiInstances = true;
+			showCleanHome = false;
+		});
 
 		setupDragDrop();
 	});
@@ -388,6 +412,7 @@
 		destroyed = true;
 		destroyEventListeners();
 		unlistenDragDrop?.();
+		unlistenInstanceCreated?.();
 	});
 
 	$effect(() => {
