@@ -608,6 +608,9 @@ impl Launcher {
         mode: LaunchMode,
         shared_guard: super::shared_storage::SharedGuard,
     ) -> Result<(), AppError> {
+        let launch_started = std::time::Instant::now();
+        let mut stage_started = launch_started;
+        let mut stages: Vec<(&'static str, u128)> = Vec::new();
         let settings_m = SettingsManager::launch_snapshot();
         let headless = mode == LaunchMode::Shortcut;
         let hide_on_launch = SettingsManager::read().hide_on_launch;
@@ -659,6 +662,8 @@ impl Launcher {
                 version.to_string(),
             )));
         }
+        stages.push(("deps", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
 
         // El gameDir resuelto se usa para desplegar el contenido y para los
         // argumentos del juego. Si la instancia no tiene gameDir propio, esto es
@@ -689,6 +694,8 @@ impl Launcher {
                 ))));
             }
         }
+        stages.push(("deploy", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
 
         let version_json = shared_dir.join(format!("versions/{}/{}.json", version, version));
 
@@ -728,6 +735,8 @@ impl Launcher {
                 return Err(AppError::Instance(InstanceError::LegacyAssets(message)));
             }
         };
+        stages.push(("legacy", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
 
         // Forge version.json may omit javaVersion; declared_java also checks
         // inheritsFrom. The manifest's value is bumped for Forge/NeoForge, but
@@ -774,11 +783,15 @@ impl Launcher {
             )))?;
         }
         info!("Starting with {}", java_path.display());
+        stages.push(("java", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
         // Auto-refresh del token Microsoft — el lock de settings se toma y suelta rápido
         user = refresh_microsoft_token(user, false).await?;
 
         // Auto-refresh del token Yggdrasil
         user = refresh_yggdrasil_token(user).await?;
+        stages.push(("tokens", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
 
         // let min_mem = format!("{}G", settings_m.min_memory);
         // let max_mem = format!("{}G", settings_m.max_memory);
@@ -966,6 +979,9 @@ impl Launcher {
             }
         }
 
+        stages.push(("auth", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
+
         let parsed_jvm_args: Vec<String> = settings_m
             .jvm_args
             .split_whitespace()
@@ -1103,6 +1119,9 @@ impl Launcher {
             }
         }
 
+        stages.push(("prep", stage_started.elapsed().as_millis()));
+        stage_started = std::time::Instant::now();
+
         let app_handle = self
             .app_handle
             .lock()
@@ -1152,6 +1171,32 @@ impl Launcher {
 
         match lw_handle.launch().await {
             Ok(_) => {
+                let spawned_at = std::time::Instant::now();
+                stages.push(("spawn", stage_started.elapsed().as_millis()));
+                let stage_summary = stages
+                    .iter()
+                    .map(|(name, ms)| format!("{name}={ms}ms"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                info!(
+                    "[launch-timing] jugar_a_spawn_ms={} {} instance={}",
+                    launch_started.elapsed().as_millis(),
+                    stage_summary,
+                    handle.uuid
+                );
+                let menu_stdout = lw_handle.subscribe_stdout();
+                let menu_stderr = lw_handle.subscribe_stderr();
+                let menu_instance = handle.uuid.to_string();
+                tokio::spawn(async move {
+                    log_main_menu_timing(
+                        menu_stdout,
+                        menu_stderr,
+                        launch_started,
+                        spawned_at,
+                        menu_instance,
+                    )
+                    .await;
+                });
                 // Start the grace period only after Java was successfully spawned.
                 let legacy_hide_deadline =
                     legacy_hide_delay.map(|delay| tokio::time::Instant::now() + delay);
@@ -1481,6 +1526,57 @@ fn is_game_ready(line: &str) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)\bsetting user(?::|\s)\s*\S+").unwrap())
         .is_match(line)
+}
+
+/// Aproxima el menú principal: el motor de sonido arranca justo antes de
+/// mostrarlo en vanilla y loaders; el panorama cubre builds que no lo imprimen.
+fn is_main_menu_ready(line: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)\bsound engine started\b|created:\s+\d+x\d+x\d+\s+minecraft:textures/gui/title/background/",
+        )
+        .unwrap()
+    })
+    .is_match(line)
+}
+
+async fn log_main_menu_timing(
+    mut stdout: broadcast::Receiver<String>,
+    mut stderr: broadcast::Receiver<String>,
+    launch_started: std::time::Instant,
+    spawned_at: std::time::Instant,
+    instance: String,
+) {
+    let mut stdout_closed = false;
+    let mut stderr_closed = false;
+    while !stdout_closed || !stderr_closed {
+        let (line_result, is_stderr) = tokio::select! {
+            line = stdout.recv(), if !stdout_closed => (line, false),
+            line = stderr.recv(), if !stderr_closed => (line, true),
+        };
+        match line_result {
+            Ok(line) => {
+                if is_main_menu_ready(&strip_ansi(&line)) {
+                    info!(
+                        "[launch-timing] jugar_a_menu_ms={} spawn_a_menu_ms={} instance={}",
+                        launch_started.elapsed().as_millis(),
+                        spawned_at.elapsed().as_millis(),
+                        instance
+                    );
+                    return;
+                }
+            }
+            Err(broadcast::error::RecvError::Lagged(_)) => {}
+            Err(broadcast::error::RecvError::Closed) => {
+                if is_stderr {
+                    stderr_closed = true;
+                } else {
+                    stdout_closed = true;
+                }
+            }
+        }
+    }
 }
 
 /// Versiones anteriores a 1.6 pueden no imprimir nunca el marcador moderno de

@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use tracing::info;
 
 use crate::core::path_manager::PathManager;
 use crate::services::{compute_file_sha1, compute_file_sha1_cached, pack_dir};
@@ -660,6 +661,24 @@ pub fn remove_entry(
     Ok(true)
 }
 
+#[derive(Default)]
+struct DeployStats {
+    symlink: u64,
+    hardlink: u64,
+    copy: u64,
+    hashed: u64,
+}
+
+impl DeployStats {
+    fn count_kind(&mut self, kind: LinkKind) {
+        match kind {
+            LinkKind::Symlink => self.symlink += 1,
+            LinkKind::Hardlink => self.hardlink += 1,
+            LinkKind::Copy | LinkKind::Legacy => self.copy += 1,
+        }
+    }
+}
+
 /// Despliega el manifiesto en el gameDir: enlaza lo habilitado y quita los
 /// enlaces de lo deshabilitado.
 ///
@@ -672,6 +691,8 @@ pub fn deploy(
     root: &Path,
     entries: &[ContainerContentEntry],
 ) -> Result<Vec<String>, String> {
+    let started = Instant::now();
+    let mut stats = DeployStats::default();
     let mut warnings = Vec::new();
     for entry in entries {
         if entry.kind == ContentKind::Unknown {
@@ -701,7 +722,7 @@ pub fn deploy(
             continue;
         }
         if entry.enabled {
-            match ensure_link(game_dir, version, root, entry)? {
+            match ensure_link(game_dir, version, root, entry, &mut stats)? {
                 LinkCheck::Ready => {}
                 LinkCheck::Warning(w) => warnings.push(w),
             }
@@ -709,6 +730,14 @@ pub fn deploy(
             warnings.push(e);
         }
     }
+    info!(
+        "deploy: symlink={} hardlink={} copy={} hashed={} elapsed_ms={}",
+        stats.symlink,
+        stats.hardlink,
+        stats.copy,
+        stats.hashed,
+        started.elapsed().as_millis()
+    );
     Ok(warnings)
 }
 
@@ -769,12 +798,14 @@ fn ensure_link(
     version: &str,
     root: &Path,
     entry: &ContainerContentEntry,
+    stats: &mut DeployStats,
 ) -> Result<LinkCheck, String> {
     let blob = blob_path(root, entry.kind, &entry.id, &entry.file_name)?;
     let target = link_path(game_dir, version, entry.kind, &entry.file_name)?;
 
     if let Ok(meta) = fs::symlink_metadata(&target) {
         if is_link_metadata(&meta) {
+            stats.count_kind(LinkKind::Symlink);
             let points = fs::read_link(&target)
                 .map_err(|e| format!("No se pudo leer el enlace {:?}: {e}", target))?;
             if same_path(&resolve_link(&target, &points), &blob) {
@@ -792,6 +823,11 @@ fn ensure_link(
             )));
         }
         if meta.is_file() {
+            stats.count_kind(match entry.link_kind {
+                Some(LinkKind::Hardlink) => LinkKind::Hardlink,
+                _ => LinkKind::Copy,
+            });
+            stats.hashed += 1;
             return match compute_file_sha1(&target) {
                 Ok(actual) if actual == entry.id => Ok(LinkCheck::Ready),
                 _ => Ok(LinkCheck::Warning(format!(
@@ -812,7 +848,9 @@ fn ensure_link(
             target
         )));
     }
-    link_or_copy(&blob, &target).map_err(|e| format!("No se pudo escribir en el gameDir: {e}"))?;
+    let kind = link_or_copy(&blob, &target)
+        .map_err(|e| format!("No se pudo escribir en el gameDir: {e}"))?;
+    stats.count_kind(kind);
     Ok(LinkCheck::Ready)
 }
 

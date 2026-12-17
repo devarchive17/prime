@@ -96,6 +96,20 @@ fn console_batches_and_preview_have_independent_lifetimes() {
 }
 
 #[test]
+fn main_menu_marker_matches_vanilla_and_loader_lines() {
+    assert!(is_main_menu_ready(
+        "[Render thread/INFO]: Sound engine started"
+    ));
+    assert!(is_main_menu_ready(
+        "[Worker-Main-1/INFO]: Created: 1024x512x4 minecraft:textures/gui/title/background/panorama_0.png-atlas"
+    ));
+    assert!(!is_main_menu_ready(
+        "[Render thread/INFO]: Setting user: Player"
+    ));
+    assert!(!is_main_menu_ready("[Render thread/INFO]: Stopping!"));
+}
+
+#[test]
 fn only_unsolicited_nonzero_exits_are_crashes() {
     for (exit_code, kill_requested, clean_shutdown, expected) in [
         (None, false, false, false),
