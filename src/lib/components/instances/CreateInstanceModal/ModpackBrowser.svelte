@@ -365,7 +365,7 @@
 											</button>
 											<button
 												type="button"
-												class="install-btn"
+												class="install-btn primary"
 												onclick={onConfirmCustomName}
 												aria-label={t(
 													"createInstance.installBtn",
@@ -931,6 +931,26 @@
 		transition:
 			color 0.15s,
 			background 0.15s;
+	}
+
+	.install-btn.primary {
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+
+	.install-btn.primary:hover:not(:disabled) {
+		background: var(--accent-hover);
+		color: var(--accent-text);
+	}
+
+	.install-btn.primary:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.install-btn.primary:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
 	}
 
 	.cancel-btn {
