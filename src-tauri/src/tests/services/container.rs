@@ -1409,3 +1409,69 @@ fn hardlink_target_is_verified_and_cached() {
     let cache = store::Sha1DiskCache::load(&cache_path);
     assert!(cache.is_valid(&target, &meta, &entry.id));
 }
+
+fn write_mod_jar(path: &Path) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    std::io::Write::write_all(
+        &mut zip,
+        br#"{"schemaVersion":1,"id":"sodium","name":"Sodium","version":"0.5.11"}"#,
+    )
+    .unwrap();
+    zip.finish().unwrap();
+}
+
+#[test]
+fn add_entry_writes_the_name_sidecar_for_the_store_blob() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = temp.path().join("sodium-fabric-0.5.11.jar");
+    write_mod_jar(&source);
+
+    let entry = store::add_entry(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "sodium-fabric-0.5.11.jar".into(),
+        LinkMode::Native,
+    )
+    .unwrap();
+    let blob = store::blob_path(&root, ContentKind::Mod, &entry.id, &entry.file_name).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.name", blob.display())).unwrap(),
+        "sodium-fabric-0.5.11.jar"
+    );
+
+    let found = store::scan_available(&root, vec![]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].file_name, "sodium-fabric-0.5.11.jar");
+}
+
+#[test]
+fn scan_available_backfills_the_name_from_jar_metadata() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let source = temp.path().join("origin.jar");
+    write_mod_jar(&source);
+    let id = compute_file_sha1(&source).unwrap();
+    let blob = root.join("mods").join(format!("{id}.jar"));
+    std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
+    std::fs::copy(&source, &blob).unwrap();
+
+    let found = store::scan_available(&root, vec![]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].file_name, "Sodium-0.5.11.jar");
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.name", blob.display())).unwrap(),
+        "Sodium-0.5.11.jar"
+    );
+    assert_eq!(
+        store::scan_available(&root, vec![])[0].file_name,
+        "Sodium-0.5.11.jar"
+    );
+}

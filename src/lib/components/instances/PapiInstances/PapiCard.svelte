@@ -4,6 +4,7 @@
 	import type { ContainerCard } from "#lib/api/papiInstances.js";
 	import type { InstanceDto } from "#lib/types/types.js";
 	import InstanceIcon from "#lib/components/instances/InstanceIcon.svelte";
+	import LaunchProgress from "#lib/components/ui/LaunchProgress.svelte";
 	import { formatDate, minecraftVersion } from "#lib/utils/papiInstances.js";
 
 	let {
@@ -105,6 +106,7 @@
 		{/each}
 	</span>
 	<span class="card-date">{formatDate(card.createdAt)}</span>
+	<LaunchProgress instanceId={card.id} />
 </div>
 
 <style>

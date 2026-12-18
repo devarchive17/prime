@@ -287,6 +287,7 @@ const MOD_PARSERS: &[ParserFn] = &[
     AddonManager::try_parse_fabric,
     AddonManager::try_parse_quilt,
     AddonManager::try_parse_forge_modern,
+    AddonManager::try_parse_neoforge,
     AddonManager::try_parse_forge_legacy,
 ];
 pub struct AddonManager;
@@ -663,7 +664,15 @@ impl AddonManager {
     }
 
     fn try_parse_forge_modern(archive: &mut ZipArchive<File>) -> Result<AddonMetaNoIcon, ()> {
-        let toml_val = Self::read_zip_toml(archive, "META-INF/mods.toml")?;
+        Self::parse_forge_toml(archive, "META-INF/mods.toml")
+    }
+
+    fn try_parse_neoforge(archive: &mut ZipArchive<File>) -> Result<AddonMetaNoIcon, ()> {
+        Self::parse_forge_toml(archive, "META-INF/neoforge.mods.toml")
+    }
+
+    fn parse_forge_toml(archive: &mut ZipArchive<File>, path: &str) -> Result<AddonMetaNoIcon, ()> {
+        let toml_val = Self::read_zip_toml(archive, path)?;
         let first_mod = toml_val
             .get("mods")
             .and_then(|m| m.as_array())

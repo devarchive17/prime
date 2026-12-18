@@ -10,6 +10,7 @@
 	import { animateWidth } from "#lib/utils/animateWidth.js";
 	import { animDuration } from "#lib/utils/animations.js";
 	import { writeLiveText, type LiveTextState } from "#lib/utils/liveText.js";
+	import { isLaunching } from "#lib/state/launchProgress.svelte.js";
 
 	let {
 		instance,
@@ -48,8 +49,10 @@
 				? downloadLabel
 				: t("instanceView.playBtn"),
 	);
-	const showPlayIcon = $derived(
-		!buttonDownloading && bannerState !== "Started",
+	const showStopIcon = $derived(
+		bannerState === "Started" ||
+			bannerState === "Starting" ||
+			isLaunching(instance.uuid),
 	);
 	const resizeDuration = $derived(animDuration(220));
 
@@ -148,8 +151,12 @@
 					size={16}
 					class="launch-icon launch-icon--spin"
 				/>
-			{:else if showPlayIcon}
-				<Icon name="ui:play" size={16} class="launch-icon" />
+			{:else}
+				<Icon
+					name={showStopIcon ? "ui:stop" : "ui:play"}
+					size={14}
+					class="launch-icon"
+				/>
 			{/if}
 			<span>{buttonLabel}</span>
 			{#if buttonDownloading}

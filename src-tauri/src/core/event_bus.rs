@@ -78,6 +78,10 @@ pub enum AppEvent {
         current: u64,
         total: u64,
     },
+    LaunchProgress {
+        id: CompactString,
+        stage: Cow<'static, str>,
+    },
 }
 
 pub fn init(app: AppHandle) {

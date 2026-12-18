@@ -13,6 +13,7 @@ export const ICON_REGISTRY: Record<string, string> = {
 	"ui:download": "/icons/ui/download.svg",
 	"ui:error": "/icons/ui/error.svg",
 	"ui:play": "/icons/ui/play.svg",
+	"ui:stop": "/icons/ui/stop.svg",
 	"ui:eye": "/icons/ui/eye.svg",
 	"ui:refresh": "/icons/ui/refresh.svg",
 	"ui:loader": "/icons/ui/loader.svg",

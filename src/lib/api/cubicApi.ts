@@ -31,6 +31,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { invokeMarket } from "./marketRequest";
 import { showErrorParsed, showJreInstallPrompt } from "../state/state.svelte";
+import { beginLaunch, endLaunch } from "../state/launchProgress.svelte";
 import {
 	type VersionIntegrity,
 	type VersionStatus,
@@ -244,10 +245,12 @@ export async function launchInstance(
 	onError?: (err: unknown) => void,
 	serverAddress?: string,
 ): Promise<void> {
+	beginLaunch(instance.uuid);
 	try {
 		await invoke("launch", { instanceId: instance.uuid, serverAddress });
 		callback?.();
 	} catch (err) {
+		endLaunch(instance.uuid);
 		const errorStr = err as string;
 		try {
 			const parsed = JSON.parse(errorStr);

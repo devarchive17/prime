@@ -360,6 +360,7 @@
 		"minecraft": "Versión de Minecraft",
 		"modify": "Modificar",
 		"play": "Jugar",
+		"loadingMinecraft": "Cargando Minecraft…",
 		"stop": "Detener",
 		"openFolder": "Abrir carpeta",
 		"delete": "Borrar",

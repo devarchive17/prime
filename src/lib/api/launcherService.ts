@@ -3,6 +3,7 @@ import {
 	showErrorParsed,
 	clearPendingJreLaunch,
 } from "../state/state.svelte";
+import { endLaunch, setLaunchStage } from "../state/launchProgress.svelte";
 
 export type RefreshLocalCallback = () => void;
 const _refreshCallbacks = new Map<string, Set<RefreshLocalCallback>>();
@@ -164,6 +165,17 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 				if (idx !== -1)
 					launcherStore.loadedInstances[idx].status =
 						payload.data.status;
+				if (
+					payload.data.status !== "started" &&
+					payload.data.status !== "starting"
+				)
+					endLaunch(payload.data.id);
+				break;
+			}
+			case "LaunchProgress": {
+				const { id, stage } = payload.data;
+				if (stage === "menu") endLaunch(id);
+				else setLaunchStage(id, stage);
 				break;
 			}
 			case "DFinish": {

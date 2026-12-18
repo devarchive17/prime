@@ -352,6 +352,13 @@ export type AppEvent =
 			};
 	  }
 	| {
+			type: "LaunchProgress";
+			data: {
+				id: string;
+				stage: string;
+			};
+	  }
+	| {
 			type: "InstanceCrashed";
 			data: {
 				id: string;

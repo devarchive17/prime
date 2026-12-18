@@ -236,6 +236,15 @@ fn now_secs() -> u64 {
         .as_secs()
 }
 
+/// El blob se guarda como `<sha1><ext>`; el nombre original va en un sidecar
+/// para poder mostrarlo y reutilizarlo al enlazar.
+fn write_name_sidecar(blob: &Path, file_name: &str) {
+    let sidecar = format!("{}.name", blob.display());
+    if !Path::new(&sidecar).exists() {
+        let _ = fs::write(sidecar, file_name);
+    }
+}
+
 fn publish_blob(
     root: &Path,
     source: &Path,
@@ -251,6 +260,7 @@ fn publish_blob(
                     dest
                 ));
             }
+            write_name_sidecar(&dest, &entry.file_name);
             return Ok(dest);
         }
         Ok(_) => {
@@ -283,6 +293,7 @@ fn publish_blob(
         return Err("El archivo cambió mientras se copiaba al store".into());
     }
     persist_noclobber_retry(temp, &dest)?;
+    write_name_sidecar(&dest, &entry.file_name);
     Ok(dest)
 }
 
@@ -580,9 +591,6 @@ pub fn publish_download(
             let _ = file.set_modified(mtime);
         }
     }
-    // El blob se guarda como `<sha1><ext>`; el nombre original va en un
-    // sidecar para poder mostrarlo y reutilizarlo al enlazar.
-    let _ = fs::write(format!("{}.name", blob.display()), &entry.file_name);
     retry_on_blocked(|| fs::remove_file(&target))
         .map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
     Ok(entry)
@@ -1123,6 +1131,32 @@ fn store_id(file_name: &str) -> Option<String> {
     }
 }
 
+fn mod_name_from_metadata(path: &Path, ext: &str) -> Option<String> {
+    let meta = crate::services::AddonManager::get_mod_metadata_only(path)?;
+    let raw = match meta.version.as_deref().filter(|v| !v.is_empty()) {
+        Some(v) => format!("{}-{v}", meta.name),
+        None => meta.name,
+    };
+    let clean: String = raw
+        .chars()
+        .map(|c| {
+            if matches!(
+                c,
+                '/' | '\\' | '\0' | '<' | '>' | ':' | '"' | '|' | '?' | '*'
+            ) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim().trim_matches('.').trim();
+    if clean.is_empty() {
+        return None;
+    }
+    Some(format!("{clean}.{ext}"))
+}
+
 pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<AvailableContent> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -1156,16 +1190,28 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
             if !seen.insert(id.clone()) {
                 continue;
             }
+            let ext = Path::new(&name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("jar");
             let original_name = fs::read_to_string(format!("{}.name", entry.path().display()))
                 .ok()
                 .map(|n| n.trim().to_string())
-                .filter(|n| !n.is_empty());
+                .filter(|n| !n.is_empty())
+                .or_else(|| {
+                    if kind != ContentKind::Mod {
+                        return None;
+                    }
+                    let resolved = mod_name_from_metadata(&entry.path(), ext)?;
+                    write_name_sidecar(&entry.path(), &resolved);
+                    Some(resolved)
+                });
             out.push(AvailableContent {
                 file_name: display_names
                     .get(&id)
                     .cloned()
                     .or(original_name)
-                    .unwrap_or(name),
+                    .unwrap_or_else(|| format!("mod-{}.{ext}", &id[..8.min(id.len())])),
                 id,
                 kind,
                 size: meta.len(),

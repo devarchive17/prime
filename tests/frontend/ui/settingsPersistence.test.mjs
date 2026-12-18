@@ -18,6 +18,8 @@ export const killInstance=()=>{};
 export const initDiscordPresence=()=>{};
 export const shutdownDiscordPresence=()=>{};
 export const launchInstance=()=>{};
+export const endLaunch=()=>{};
+export const setLaunchStage=()=>{};
 export const applyTheme=()=>{};
 export const paletteWallpaperPath=()=>null;
 export const applyWallpaperPalette=async()=>{};

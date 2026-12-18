@@ -2,12 +2,14 @@
 	import { matchesQuery } from "#lib/utils/fuzzySearch.js";
 	import { t } from "#lib/i18n/index.js";
 	import { launcherStore, showError } from "#lib/state/state.svelte.js";
+	import { isLaunching } from "#lib/state/launchProgress.svelte.js";
 	import { launchInstance } from "#lib/api/cubicApi.js";
 	import { killInst } from "#lib/api/launcherService.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import Lupa from "#lib/icons/Lupa.svelte";
 	import InstanceIcon from "#lib/components/instances/InstanceIcon.svelte";
+	import LaunchProgress from "#lib/components/ui/LaunchProgress.svelte";
 
 	let {
 		selected = null,
@@ -41,6 +43,7 @@
 		target?.status === InstState.Started ||
 			target?.status === InstState.Starting,
 	);
+	const targetLaunching = $derived(target ? isLaunching(target.uuid) : false);
 
 	function matches(instance: InstanceDto) {
 		return matchesQuery(query, [
@@ -209,12 +212,16 @@
 	<button
 		type="button"
 		class="btn-primary quick-play"
-		disabled={!target || launching}
+		disabled={!target || (!running && (launching || targetLaunching))}
 		onclick={() => void handlePlay()}
 	>
-		<Icon name="ui:play" size={14} />
+		<Icon
+			name={running || targetLaunching ? "ui:stop" : "ui:play"}
+			size={14}
+		/>
 		{running ? t("papiInstances.stop") : t("papiInstances.play")}
 	</button>
+	<LaunchProgress instanceId={target?.uuid ?? ""} />
 </div>
 
 <style>

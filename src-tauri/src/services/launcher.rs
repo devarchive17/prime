@@ -662,8 +662,7 @@ impl Launcher {
                 version.to_string(),
             )));
         }
-        stages.push(("deps", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "deps");
 
         // El gameDir resuelto se usa para desplegar el contenido y para los
         // argumentos del juego. Si la instancia no tiene gameDir propio, esto es
@@ -694,8 +693,7 @@ impl Launcher {
                 ))));
             }
         }
-        stages.push(("deploy", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "deploy");
 
         let version_json = shared_dir.join(format!("versions/{}/{}.json", version, version));
 
@@ -735,8 +733,7 @@ impl Launcher {
                 return Err(AppError::Instance(InstanceError::LegacyAssets(message)));
             }
         };
-        stages.push(("legacy", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "legacy");
 
         // Forge version.json may omit javaVersion; declared_java also checks
         // inheritsFrom. The manifest's value is bumped for Forge/NeoForge, but
@@ -783,15 +780,13 @@ impl Launcher {
             )))?;
         }
         info!("Starting with {}", java_path.display());
-        stages.push(("java", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "java");
         // Auto-refresh del token Microsoft — el lock de settings se toma y suelta rápido
         user = refresh_microsoft_token(user, false).await?;
 
         // Auto-refresh del token Yggdrasil
         user = refresh_yggdrasil_token(user).await?;
-        stages.push(("tokens", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "tokens");
 
         // let min_mem = format!("{}G", settings_m.min_memory);
         // let max_mem = format!("{}G", settings_m.max_memory);
@@ -979,8 +974,7 @@ impl Launcher {
             }
         }
 
-        stages.push(("auth", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "auth");
 
         let parsed_jvm_args: Vec<String> = settings_m
             .jvm_args
@@ -1119,8 +1113,7 @@ impl Launcher {
             }
         }
 
-        stages.push(("prep", stage_started.elapsed().as_millis()));
-        stage_started = std::time::Instant::now();
+        finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "prep");
 
         let app_handle = self
             .app_handle
@@ -1172,7 +1165,7 @@ impl Launcher {
         match lw_handle.launch().await {
             Ok(_) => {
                 let spawned_at = std::time::Instant::now();
-                stages.push(("spawn", stage_started.elapsed().as_millis()));
+                finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "spawn");
                 let stage_summary = stages
                     .iter()
                     .map(|(name, ms)| format!("{name}={ms}ms"))
@@ -1186,7 +1179,7 @@ impl Launcher {
                 );
                 let menu_stdout = lw_handle.subscribe_stdout();
                 let menu_stderr = lw_handle.subscribe_stderr();
-                let menu_instance = handle.uuid.to_string();
+                let menu_instance = handle.uuid.to_compact_string();
                 tokio::spawn(async move {
                     log_main_menu_timing(
                         menu_stdout,
@@ -1343,6 +1336,20 @@ impl Launcher {
         }
         Ok(())
     }
+}
+
+fn finish_launch_stage(
+    id: &str,
+    stages: &mut Vec<(&'static str, u128)>,
+    stage_started: &mut std::time::Instant,
+    name: &'static str,
+) {
+    stages.push((name, stage_started.elapsed().as_millis()));
+    *stage_started = std::time::Instant::now();
+    emit(AppEvent::LaunchProgress {
+        id: id.to_compact_string(),
+        stage: name.into(),
+    });
 }
 
 /// Margen de seguridad antes de la expiración del token de Minecraft: por
@@ -1546,7 +1553,7 @@ async fn log_main_menu_timing(
     mut stderr: broadcast::Receiver<String>,
     launch_started: std::time::Instant,
     spawned_at: std::time::Instant,
-    instance: String,
+    instance: CompactString,
 ) {
     let mut stdout_closed = false;
     let mut stderr_closed = false;
@@ -1564,6 +1571,10 @@ async fn log_main_menu_timing(
                         spawned_at.elapsed().as_millis(),
                         instance
                     );
+                    emit(AppEvent::LaunchProgress {
+                        id: instance,
+                        stage: "menu".into(),
+                    });
                     return;
                 }
             }

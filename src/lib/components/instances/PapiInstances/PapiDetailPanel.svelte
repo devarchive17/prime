@@ -4,6 +4,7 @@
 	import { t } from "#lib/i18n/index.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
 	import { launcherStore, showError } from "#lib/state/state.svelte.js";
+	import { isLaunching } from "#lib/state/launchProgress.svelte.js";
 	import { launchInstance, openInstanceDir } from "#lib/api/cubicApi.js";
 	import {
 		deleteInst,
@@ -23,6 +24,7 @@
 	import DeleteInstanceModal from "#lib/components/layout/Sidebar/DeleteInstanceModal.svelte";
 	import ContentTab from "#lib/components/instances/InstanceView/ContentTab.svelte";
 	import InstanceModpack from "#lib/components/instances/InstanceView/InstanceModpack.svelte";
+	import LaunchProgress from "#lib/components/ui/LaunchProgress.svelte";
 	import ChangeVersionDialog from "./ChangeVersionDialog.svelte";
 	import ContainerTransferDialog from "./ContainerTransferDialog.svelte";
 	import MrpackExportModal from "#lib/components/layout/Sidebar/MrpackExportModal.svelte";
@@ -69,6 +71,7 @@
 		instance.status === InstState.Started ||
 			instance.status === InstState.Starting,
 	);
+	const launching = $derived(isLaunching(instance.uuid));
 	const sectionByKind: Record<string, string> = {
 		mod: "market",
 		resourcepack: "resources",
@@ -172,13 +175,19 @@
 		</button>
 	</div>
 
+	<LaunchProgress instanceId={instance.uuid} />
+
 	<div class="panel-actions">
 		<button
 			type="button"
 			class="btn-primary"
+			disabled={launching && !running}
 			onclick={() => void handlePlay()}
 		>
-			<Icon name="ui:play" size={14} />
+			<Icon
+				name={running || launching ? "ui:stop" : "ui:play"}
+				size={14}
+			/>
 			{running ? t("papiInstances.stop") : t("papiInstances.play")}
 		</button>
 		<button

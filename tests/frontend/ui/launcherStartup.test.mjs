@@ -32,6 +32,8 @@ export const killInstance=()=>{};
 export const initDiscordPresence=()=>{};
 export const shutdownDiscordPresence=()=>{};
 export const launchInstance=()=>{};
+export const endLaunch=()=>{};
+export const setLaunchStage=()=>{};
 export const invoke=(...args)=>hooks.invoke(...args);
 export const createSaveQueue=()=>({
 	request:async()=>{},
