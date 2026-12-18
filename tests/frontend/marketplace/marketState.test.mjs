@@ -269,7 +269,7 @@ afterEach(() => {
 	flushSync();
 });
 
-test("local mods default to own; ownership composes with status, provider and search", async () => {
+test("local mods default to all; ownership composes with status, provider and search", async () => {
 	getInstanceModpack.mockResolvedValue({ name: "Adventure" });
 	disk = [
 		file("own.jar", { pack_name: null }),
@@ -283,7 +283,12 @@ test("local mods default to own; ownership composes with status, provider and se
 	];
 	await start();
 	await source("local");
-	expect(localIds()).toEqual(["local-own.jar"]);
+	expect(state.filters.localOwnership).toBe("all");
+	expect(localIds()).toEqual([
+		"local-extra.jar.disabled",
+		"local-own.jar",
+		"local-pack.jar",
+	]);
 	state.setLocalOwnership("pack");
 	expect(localIds()).toEqual(["local-extra.jar.disabled", "local-pack.jar"]);
 	state.setLocalStatus("disabled");
@@ -295,6 +300,17 @@ test("local mods default to own; ownership composes with status, provider and se
 	expect(localIds()).toEqual(["local-extra.jar.disabled"]);
 	state.setQuery("missing");
 	expect(localIds()).toEqual([]);
+});
+
+test("clearing local filters resets ownership to all", async () => {
+	getInstanceModpack.mockResolvedValue({ name: "Pack" });
+	await start();
+	await source("local");
+	expect(state.filters.localOwnership).toBe("all");
+
+	state.setLocalOwnership("own");
+	state.clearFilters();
+	expect(state.filters.localOwnership).toBe("all");
 });
 
 test("normal instances keep mods with absent or null pack ownership in the default list", async () => {
@@ -363,6 +379,7 @@ test("legacy protected mods with unknown ownership are not inferred as own or pa
 	];
 	await start();
 	await source("local");
+	state.setLocalOwnership("own");
 	expect(localIds()).toEqual(["local-own.jar"]);
 	state.setLocalOwnership("pack");
 	expect(localIds()).toEqual(["local-pack.jar"]);

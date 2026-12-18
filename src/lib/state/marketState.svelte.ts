@@ -181,7 +181,7 @@ export function createMarketState(
 		localSort: "name-asc",
 		localSource: "all",
 		localStatus: "all",
-		localOwnership: "own",
+		localOwnership: "all",
 	});
 
 	// API metadata is immutable. Replacing the list avoids a deep proxy/source
@@ -305,7 +305,7 @@ export function createMarketState(
 		filters.localSort = "name-asc";
 		filters.localSource = "all";
 		filters.localStatus = "all";
-		filters.localOwnership = "own";
+		filters.localOwnership = "all";
 		checkedFiles.clear();
 		localOperationReport = null;
 		resetPagination();
@@ -1989,7 +1989,7 @@ export function createMarketState(
 		filters.localSort = "name-asc";
 		filters.localSource = "all";
 		filters.localStatus = "all";
-		filters.localOwnership = "own";
+		filters.localOwnership = "all";
 		checkedFiles.clear();
 		if (filters.source === "local") {
 			resultsRevision++;

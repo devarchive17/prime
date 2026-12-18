@@ -1,6 +1,7 @@
 use crate::core::errors::InstanceError;
 use crate::core::event_bus;
 use crate::core::validate_filename;
+use crate::services::container::{ContainerManifest, ContentKind};
 use crate::services::{
     AddonManager, AddonMetaNoIcon, InstanceManager, ModSource, PackCacheEntry, PackFullCacheEntry,
     compute_file_sha1, file_fingerprint, icon_protocol, read_all_full_pack_cache,
@@ -124,7 +125,7 @@ pub(crate) async fn list_instance_mods(
     };
 
     let instance_dir = handle.get_instance_dir().await;
-    let mods_dir = instance_dir.join("mods");
+    let mods_dir = handle.get_game_dir().await.join("mods");
     let mods = super::mod_catalog::list(id.to_string(), mods_dir, include_icons, handle).await;
     Ok((instance_dir, mods))
 }
@@ -197,13 +198,50 @@ pub async fn toggle_instance_mod(id: String, filename: String, enable: bool) -> 
         ],
     )
     .await?;
-    rename_mod_file(&game_dir, &filename, enable)
+    let previous_manifest = handle.get_content_manifest().await;
+    let mut manifest = previous_manifest.clone();
+    let renamed_to = rename_mod_file(&game_dir, &filename, enable)?;
+    if set_manifest_mod_enabled(&mut manifest, &filename, enable) {
+        handle.set_content_manifest(manifest).await;
+        if let Err(error) = _files_guard.save_if_dirty().await {
+            let rollback = if renamed_to == filename {
+                Ok(renamed_to)
+            } else {
+                rename_mod_file(&game_dir, &renamed_to, !enable)
+            };
+            handle.set_content_manifest(previous_manifest).await;
+            return match rollback {
+                Ok(_) => Err(format!("No se pudo guardar el manifiesto: {error}")),
+                Err(rollback_error) => Err(format!(
+                    "No se pudo guardar el manifiesto: {error}; tampoco se pudo revertir el archivo: {rollback_error}"
+                )),
+            };
+        }
+    }
+    Ok(())
+}
+
+fn set_manifest_mod_enabled(
+    manifest: &mut ContainerManifest,
+    filename: &str,
+    enabled: bool,
+) -> bool {
+    let filename = filename.strip_suffix(".disabled").unwrap_or(filename);
+    let Some(entry) = manifest
+        .entries
+        .iter_mut()
+        .find(|entry| entry.kind == ContentKind::Mod && entry.file_name == filename)
+    else {
+        return false;
+    };
+    entry.enabled = enabled;
+    true
 }
 
 /// Renombra el archivo en `<game_dir>/mods` agregando/quitando `.disabled`.
 /// El game_dir resuelto manda: con gameDir propio el mod vive ahí, no en
 /// la carpeta de la instancia.
-fn rename_mod_file(game_dir: &Path, filename: &str, enable: bool) -> Result<(), String> {
+fn rename_mod_file(game_dir: &Path, filename: &str, enable: bool) -> Result<String, String> {
     let mods_dir = game_dir.join("mods");
     let file_path = mods_dir.join(filename);
     if !file_path.exists() {
@@ -211,20 +249,24 @@ fn rename_mod_file(game_dir: &Path, filename: &str, enable: bool) -> Result<(), 
     }
 
     let is_currently_disabled = filename.ends_with(".disabled");
-    if enable && is_currently_disabled {
+    let renamed_to = if enable && is_currently_disabled {
         let new_filename = filename
             .strip_suffix(".disabled")
             .ok_or_else(|| InstanceError::FilenameParse.to_string())?;
         let new_path = mods_dir.join(new_filename);
         std::fs::rename(&file_path, &new_path).map_err(|e| e.to_string())?;
         info!("Mod '{}' habilitado en {:?}", new_filename, game_dir);
+        new_filename.to_string()
     } else if !enable && !is_currently_disabled {
         let new_filename = format!("{}.disabled", filename);
         let new_path = mods_dir.join(&new_filename);
         std::fs::rename(&file_path, &new_path).map_err(|e| e.to_string())?;
         info!("Mod '{}' deshabilitado en {:?}", filename, game_dir);
-    }
-    Ok(())
+        new_filename
+    } else {
+        filename.to_string()
+    };
+    Ok(renamed_to)
 }
 
 #[tauri::command]
