@@ -10,6 +10,7 @@
 	import TrashIcon from "#lib/icons/Trash.svelte";
 	import Icon from "#lib/icons/Icon.svelte";
 	import {
+		convertContainerStorage,
 		getContainerManifest,
 		removeContainerContent,
 		setContainerManifest,
@@ -17,6 +18,7 @@
 		type ContainerContentEntry,
 		type ContainerManifest,
 		type ContentKind,
+		type ContentStorage,
 	} from "#lib/api/containerContent.js";
 	import {
 		CONTENT_KINDS,
@@ -54,6 +56,7 @@
 	let sort = $state<ContentSort>("az");
 	let addOpen = $state(false);
 	let busy = $state(false);
+	let converting = $state(false);
 	let worlds = $state<WorldDto[]>([]);
 	let alive = true;
 	let request = 0;
@@ -63,6 +66,10 @@
 			instance.status === InstState.Starting,
 	);
 	const entries = $derived(manifest?.entries ?? []);
+	const hasCopyFallback = $derived(
+		manifest?.content_storage === "global" &&
+			entries.some((e) => e.kind !== "world" && e.linkKind === "copy"),
+	);
 	type Section = {
 		kind: ContentKind;
 		rows: ContainerContentEntry[];
@@ -162,6 +169,27 @@
 			if (alive) showError(t("errors.title"), String(err));
 		} finally {
 			if (alive) busy = false;
+		}
+	}
+
+	async function convertStorage() {
+		if (!manifest || busy || running) return;
+		const target: ContentStorage =
+			manifest.content_storage === "exclusive" ? "global" : "exclusive";
+		busy = true;
+		converting = true;
+		error = "";
+		try {
+			await convertContainerStorage(instance.uuid, target);
+			if (alive) await load();
+			if (alive) onchanged?.();
+		} catch (err) {
+			if (alive) showError(t("errors.title"), String(err));
+		} finally {
+			if (alive) {
+				converting = false;
+				busy = false;
+			}
 		}
 	}
 
@@ -311,6 +339,37 @@
 		>
 			{t("containerContent.add")}
 		</button>
+		{#if manifest}
+			<button
+				type="button"
+				class="storage-btn"
+				disabled={running || busy}
+				onclick={() => void convertStorage()}
+			>
+				{converting
+					? t("containerContent.storageConverting")
+					: manifest.content_storage === "exclusive"
+						? t("containerContent.storageToGlobal")
+						: t("containerContent.storageToExclusive")}
+			</button>
+			<span
+				class="storage-info"
+				role="img"
+				title={t("containerContent.storageInfo")}
+				aria-label={t("containerContent.storageInfo")}
+			>
+				<Icon name="ui:status-info" size={16} />
+			</span>
+			{#if hasCopyFallback}
+				<span
+					class="storage-warning"
+					role="img"
+					title={t("containerContent.storageCopyFallback")}
+					aria-label={t("containerContent.storageCopyFallback")}
+					>!</span
+				>
+			{/if}
+		{/if}
 	</div>
 	{#if running}<p class="hint">{t("containerContent.running")}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -620,6 +679,26 @@
 		border-radius: 50%;
 		border: 1px solid var(--error, #ef6464);
 		color: var(--error, #ef6464);
+		font-size: 0.75rem;
+		font-weight: 700;
+		flex-shrink: 0;
+	}
+	.storage-info {
+		display: inline-flex;
+		align-items: center;
+		align-self: center;
+		color: var(--text-secondary);
+		cursor: help;
+	}
+	.storage-warning {
+		display: grid;
+		place-items: center;
+		align-self: center;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		border: 1px solid var(--warning, #f59e0b);
+		color: var(--warning, #f59e0b);
 		font-size: 0.75rem;
 		font-weight: 700;
 		flex-shrink: 0;

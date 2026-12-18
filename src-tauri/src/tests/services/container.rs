@@ -30,7 +30,10 @@ fn legacy_instance_defaults_to_empty_manifest() {
     let data: InstanceData = serde_json::from_str(&legacy_json()).unwrap();
     assert_eq!(data.content_manifest.schema_version, SCHEMA_VERSION);
     assert!(data.content_manifest.entries.is_empty());
-    assert_eq!(data.content_manifest.content_storage, ContentStorage::Global);
+    assert_eq!(
+        data.content_manifest.content_storage,
+        ContentStorage::Global
+    );
     assert!(data.game_dir.is_none());
 }
 
@@ -1465,9 +1468,11 @@ fn adding_to_an_exclusive_container_copies_without_publishing_a_blob() {
     let target = game_dir.join("mods/local.jar");
     assert_eq!(std::fs::read(&target).unwrap(), b"exclusive mod");
     assert_eq!(entry.link_kind, Some(LinkKind::Copy));
-    assert!(!store::blob_path(&root, ContentKind::Mod, &entry.id, &entry.file_name)
-        .unwrap()
-        .exists());
+    assert!(
+        !store::blob_path(&root, ContentKind::Mod, &entry.id, &entry.file_name)
+            .unwrap()
+            .exists()
+    );
 }
 
 #[test]
@@ -1555,4 +1560,145 @@ fn scan_available_backfills_the_name_from_jar_metadata() {
         store::scan_available(&root, vec![])[0].file_name,
         "Sodium-0.5.11.jar"
     );
+}
+
+#[test]
+fn convert_exclusive_to_global_publishes_blobs_and_leaves_worlds_alone() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = temp.path().join("local.jar");
+    std::fs::write(&source, b"local mod").unwrap();
+    let mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Exclusive,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let world_source = temp.path().join("world-src");
+    std::fs::create_dir_all(&world_source).unwrap();
+    std::fs::write(world_source.join("level.dat"), b"world").unwrap();
+    let world_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &world_source,
+        ContentKind::World,
+        "Mi mundo".into(),
+        ContentStorage::Exclusive,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let mut manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Exclusive,
+        entries: vec![mod_entry.clone(), world_entry.clone()],
+    };
+    let conversion = store::convert_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &mut manifest,
+        ContentStorage::Global,
+    )
+    .unwrap();
+    drop(conversion);
+
+    assert_eq!(manifest.content_storage, ContentStorage::Global);
+    assert_eq!(manifest.entries[0].id, mod_entry.id);
+    assert!(manifest.entries[0].link_kind.is_some());
+    let blob = store::blob_path(&root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    assert_eq!(std::fs::read(&blob).unwrap(), b"local mod");
+    assert_eq!(
+        std::fs::read(game_dir.join("mods/local.jar")).unwrap(),
+        b"local mod"
+    );
+    assert_eq!(manifest.entries[1], world_entry);
+    assert_eq!(
+        std::fs::read(game_dir.join("saves/Mi mundo/level.dat")).unwrap(),
+        b"world"
+    );
+}
+
+#[test]
+fn convert_global_to_exclusive_copies_files_and_keeps_blobs() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = temp.path().join("local.jar");
+    std::fs::write(&source, b"global mod").unwrap();
+    let mut mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    mod_entry.enabled = false;
+    let disabled_target = game_dir.join("mods/local.jar.disabled");
+    std::fs::rename(game_dir.join("mods/local.jar"), &disabled_target).unwrap();
+
+    let mut manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
+        entries: vec![mod_entry.clone()],
+    };
+    let conversion = store::convert_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &mut manifest,
+        ContentStorage::Exclusive,
+    )
+    .unwrap();
+    drop(conversion);
+
+    assert_eq!(manifest.content_storage, ContentStorage::Exclusive);
+    assert_eq!(manifest.entries[0].link_kind, Some(LinkKind::Copy));
+    assert!(!manifest.entries[0].enabled);
+    let meta = std::fs::symlink_metadata(&disabled_target).unwrap();
+    assert!(meta.is_file() && !meta.file_type().is_symlink());
+    assert_eq!(std::fs::read(&disabled_target).unwrap(), b"global mod");
+    let blob = store::blob_path(&root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    assert_eq!(std::fs::read(&blob).unwrap(), b"global mod");
+}
+
+#[test]
+fn convert_storage_fails_without_changing_manifest_when_a_file_is_missing() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let mut mod_entry = entry();
+    mod_entry.file_name = "missing.jar".into();
+    mod_entry.link_kind = Some(LinkKind::Copy);
+    let mut manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Exclusive,
+        entries: vec![mod_entry],
+    };
+
+    let err = match store::convert_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &mut manifest,
+        ContentStorage::Global,
+    ) {
+        Ok(_) => panic!("missing file must abort conversion"),
+        Err(err) => err,
+    };
+    assert!(err.contains("No se convirtió ningún archivo"), "{err}");
+    assert_eq!(manifest.content_storage, ContentStorage::Exclusive);
+    assert_eq!(manifest.entries[0].link_kind, Some(LinkKind::Copy));
 }

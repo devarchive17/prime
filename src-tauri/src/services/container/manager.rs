@@ -125,13 +125,8 @@ impl ContainerManager {
                     entry.file_name
                 );
             }
-            entry.broken = store::entry_broken(
-                &root,
-                &game_dir,
-                &version,
-                manifest.content_storage,
-                entry,
-            );
+            entry.broken =
+                store::entry_broken(&root, &game_dir, &version, manifest.content_storage, entry);
         }
         let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
         for entry in &mut manifest.entries {
@@ -170,13 +165,7 @@ impl ContainerManager {
         let root = store::content_root();
         let mut next = previous.clone();
         let (next, conversion) = tokio::task::spawn_blocking(move || {
-            let conversion = store::convert_storage(
-                &game_dir,
-                &version,
-                &root,
-                &mut next,
-                target,
-            )?;
+            let conversion = store::convert_storage(&game_dir, &version, &root, &mut next, target)?;
             Ok::<_, String>((next, conversion))
         })
         .await
@@ -195,7 +184,9 @@ impl ContainerManager {
             handle.set_content_manifest(restored).await;
             let manifest_rollback = guard.save_if_dirty().await;
             return Err(match (rollback, manifest_rollback) {
-                (Ok(()), Ok(())) => format!("No se pudo guardar el manifiesto; la conversión se revirtió: {error}"),
+                (Ok(()), Ok(())) => {
+                    format!("No se pudo guardar el manifiesto; la conversión se revirtió: {error}")
+                }
                 (rollback, manifest_rollback) => format!(
                     "No se pudo guardar el manifiesto: {error}; rollback archivos: {rollback:?}; rollback manifiesto: {manifest_rollback:?}"
                 ),

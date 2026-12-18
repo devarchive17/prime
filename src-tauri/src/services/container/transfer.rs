@@ -374,31 +374,18 @@ pub fn read_legacy_disabled(payload: &Path) -> HashSet<String> {
 
 /// Adopta los archivos planos de mods/resourcepacks/shaderpacks al almacén
 /// global y devuelve las entradas del manifiesto. Los mundos quedan sueltos.
-pub fn adopt_flat_content(
-    game_dir: &Path,
-    version: &str,
-    root: &Path,
-) -> (Vec<ContainerContentEntry>, Vec<String>) {
-    adopt_flat_content_with_storage(game_dir, version, root, ContentStorage::Global)
-}
-
 pub fn adopt_flat_content_with_storage(
     game_dir: &Path,
     version: &str,
     root: &Path,
     storage: ContentStorage,
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
-    adopt_flat_content_with_disabled_and_storage(
-        game_dir,
-        version,
-        root,
-        &HashSet::new(),
-        storage,
-    )
+    adopt_flat_content_with_disabled_and_storage(game_dir, version, root, &HashSet::new(), storage)
 }
 
 /// Como `adopt_flat_content`, pero además respeta los deshabilitados que
 /// indica un `content.json` Legacy aunque el archivo no tenga `.disabled`.
+#[cfg(test)]
 pub fn adopt_flat_content_with_disabled(
     game_dir: &Path,
     version: &str,

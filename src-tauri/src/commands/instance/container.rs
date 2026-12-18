@@ -25,10 +25,7 @@ pub async fn set_container_manifest(id: String, manifest: ContainerManifest) -> 
 }
 
 #[tauri::command]
-pub async fn convert_container_storage(
-    id: String,
-    target: ContentStorage,
-) -> Result<(), String> {
+pub async fn convert_container_storage(id: String, target: ContentStorage) -> Result<(), String> {
     validate_uuid(&id)?;
     ContainerManager::convert_storage(&id, target).await
 }

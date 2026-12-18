@@ -274,6 +274,11 @@
 		"running": "El contenedor está en ejecución; el contenido no se puede editar",
 		"updatingList": "Actualizando lista…",
 		"packGroup": "Modpack ({count})",
+		"storageToGlobal": "Convertir recursos en globales",
+		"storageToExclusive": "Convertir recursos en exclusivos",
+		"storageConverting": "Convirtiendo recursos…",
+		"storageInfo": "Exclusivo: cada contenedor guarda sus propios archivos y los cambios no afectan a otros. Global: los recursos se comparten desde el almacén y los contenedores los enlazan. Al volver a exclusivo, los blobs siguen en Agregar contenido (no se borran).",
+		"storageCopyFallback": "Algunos recursos globales son copias independientes porque el sistema no permitió enlaces; sus cambios no se comparten.",
 		"kinds": {
 			"mod": "Mods",
 			"resourcepack": "Resource packs",

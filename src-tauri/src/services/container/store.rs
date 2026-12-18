@@ -11,7 +11,9 @@ use crate::core::path_manager::PathManager;
 use crate::services::{compute_file_sha1, compute_file_sha1_cached, pack_dir};
 use zellkern::path_security::{is_link_metadata, retry_on_blocked};
 
-use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind};
+use super::model::{
+    ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind,
+};
 
 /// Cómo se crea el archivo de contenido en el gameDir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,7 +148,7 @@ fn stage_blob_link(blob: &Path, target: &Path) -> Result<(tempfile::TempPath, Li
         &mut fs::File::open(blob).map_err(|e| format!("No se pudo abrir {:?}: {e}", blob))?,
         &mut copy,
     )
-    .map_err(|e| format!("No se pudo copiar {:?}", blob))?;
+    .map_err(|e| format!("No se pudo copiar {:?}: {e}", blob))?;
     copy.sync_all()
         .map_err(|e| format!("No se pudo sincronizar la copia: {e}"))?;
     Ok((temp_path, LinkKind::Copy))
@@ -572,6 +574,7 @@ fn add_world_entry(
     Ok(entry)
 }
 
+#[cfg(test)]
 pub fn add_entry(
     game_dir: &Path,
     version: &str,
@@ -593,6 +596,8 @@ pub fn add_entry(
     )
 }
 
+// `mode` solo aporta variantes en tests; la firma se comparte con producción.
+#[allow(clippy::too_many_arguments)]
 pub fn add_entry_with_storage(
     game_dir: &Path,
     version: &str,
@@ -761,12 +766,20 @@ pub(super) fn convert_storage(
         let meta = match fs::symlink_metadata(&target) {
             Ok(meta) => meta,
             Err(error) => {
-                failures.push(format!("{}: no se pudo leer {:?}: {error}", entry.file_name, target));
+                failures.push(format!(
+                    "{}: no se pudo leer {:?}: {error}",
+                    entry.file_name, target
+                ));
                 continue;
             }
         };
-        if !meta.is_file() || (source_storage == ContentStorage::Exclusive && is_link_metadata(&meta)) {
-            failures.push(format!("{}: no es un archivo regular del modo actual", entry.file_name));
+        let regular_ok = meta.is_file() && !is_link_metadata(&meta);
+        let link_ok = source_storage == ContentStorage::Global && is_link_metadata(&meta);
+        if !regular_ok && !link_ok {
+            failures.push(format!(
+                "{}: no es un archivo regular del modo actual",
+                entry.file_name
+            ));
             continue;
         }
         if source_storage == ContentStorage::Global && is_link_metadata(&meta) {
@@ -780,19 +793,28 @@ pub(super) fn convert_storage(
             let points = match fs::read_link(&target) {
                 Ok(points) => points,
                 Err(error) => {
-                    failures.push(format!("{}: no se pudo leer el enlace: {error}", entry.file_name));
+                    failures.push(format!(
+                        "{}: no se pudo leer el enlace: {error}",
+                        entry.file_name
+                    ));
                     continue;
                 }
             };
             if !same_path(&resolve_link(&target, &points), &blob) {
-                failures.push(format!("{}: el enlace no apunta al blob esperado", entry.file_name));
+                failures.push(format!(
+                    "{}: el enlace no apunta al blob esperado",
+                    entry.file_name
+                ));
                 continue;
             }
         }
         let id = match compute_file_sha1(&target) {
             Ok(id) => id,
             Err(error) => {
-                failures.push(format!("{}: no se pudo calcular SHA-1: {error}", entry.file_name));
+                failures.push(format!(
+                    "{}: no se pudo calcular SHA-1: {error}",
+                    entry.file_name
+                ));
                 continue;
             }
         };
@@ -806,7 +828,10 @@ pub(super) fn convert_storage(
         });
     }
     if !failures.is_empty() {
-        return Err(format!("No se convirtió ningún archivo: {}", failures.join("; ")));
+        return Err(format!(
+            "No se convirtió ningún archivo: {}",
+            failures.join("; ")
+        ));
     }
 
     let mut plans = Vec::with_capacity(candidates.len());
@@ -860,21 +885,28 @@ pub(super) fn convert_storage(
         });
     }
     if !failures.is_empty() {
-        return Err(format!("No se convirtió ningún archivo: {}", failures.join("; ")));
+        return Err(format!(
+            "No se convirtió ningún archivo: {}",
+            failures.join("; ")
+        ));
     }
 
     let mut applied = 0;
     while applied < plans.len() {
-        let plan = &mut plans[applied];
-        let staged = plan.staged.take().expect("replacement staged before commit");
+        let (done, pending) = plans.split_at_mut(applied);
+        let plan = &mut pending[0];
+        let staged = plan
+            .staged
+            .take()
+            .expect("replacement staged before commit");
         if let Err(error) = staged.persist(&plan.target) {
             let mut rollback_errors = Vec::new();
-            for i in (0..applied).rev() {
-                let previous = &mut plans[i];
+            for previous in done.iter_mut().rev() {
                 if let Some(backup) = previous.backup.take()
                     && let Err(rollback) = backup.persist(&previous.target)
                 {
-                    rollback_errors.push(format!("{}: {}", previous.entry.file_name, rollback.error));
+                    rollback_errors
+                        .push(format!("{}: {}", previous.entry.file_name, rollback.error));
                 }
             }
             let rollback = if rollback_errors.is_empty() {
@@ -893,7 +925,11 @@ pub(super) fn convert_storage(
     let affected_entries = plans.iter().map(|plan| plan.index).collect();
     let backups = plans
         .iter_mut()
-        .filter_map(|plan| plan.backup.take().map(|backup| (plan.target.clone(), backup)))
+        .filter_map(|plan| {
+            plan.backup
+                .take()
+                .map(|backup| (plan.target.clone(), backup))
+        })
         .collect();
     for plan in plans {
         manifest.entries[plan.index] = plan.entry;
@@ -1144,6 +1180,7 @@ impl Sha1DiskCache {
 /// Los problemas con el contenido en sí (blob faltante, enlace ajeno, archivo
 /// editado) vuelven como warnings y no impiden el arranque. Un fallo de E/S al
 /// crear o escribir dentro del gameDir sí aborta con `Err`.
+#[cfg(test)]
 pub fn deploy(
     game_dir: &Path,
     version: &str,
@@ -1166,6 +1203,7 @@ pub fn deploy_with_storage(
     deploy_with_cache_storage(game_dir, version, root, entries, storage, &cache_path)
 }
 
+#[cfg(test)]
 pub(super) fn deploy_with_cache(
     game_dir: &Path,
     version: &str,

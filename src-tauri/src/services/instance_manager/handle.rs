@@ -301,19 +301,15 @@ impl InstanceHandle {
                 resourcepacks: count_entries(&game_dir.join("resourcepacks"), false),
                 shaderpacks: count_entries(&game_dir.join("shaderpacks"), false),
             },
-            broken: data
-                .content_manifest
-                .entries
-                .iter()
-                .any(|e| {
-                    entry_broken(
-                        &root,
-                        &game_dir,
-                        &data.version,
-                        data.content_manifest.content_storage,
-                        e,
-                    )
-                }),
+            broken: data.content_manifest.entries.iter().any(|e| {
+                entry_broken(
+                    &root,
+                    &game_dir,
+                    &data.version,
+                    data.content_manifest.content_storage,
+                    e,
+                )
+            }),
         }
     }
 

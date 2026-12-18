@@ -11,8 +11,7 @@ use super::multimc::migrate::migrate_game_data;
 use crate::core::{AppEvent, PathManager, emit};
 use crate::services::container::transfer::{
     adopt_flat_content_with_disabled_and_storage, parse_loader_word, parse_mc_version,
-    read_legacy_disabled,
-    resolve_payload_root,
+    read_legacy_disabled, resolve_payload_root,
 };
 use crate::services::container::{ContainerManifest, content_root};
 use crate::services::{DownloadQueue, InstanceDto, InstanceManager};
