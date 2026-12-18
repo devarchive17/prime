@@ -10,7 +10,8 @@ use super::super::{ImportError, InstanceImportPlan, InstanceImporter};
 use super::multimc::migrate::migrate_game_data;
 use crate::core::{AppEvent, PathManager, emit};
 use crate::services::container::transfer::{
-    adopt_flat_content_with_disabled, parse_loader_word, parse_mc_version, read_legacy_disabled,
+    adopt_flat_content_with_disabled_and_storage, parse_loader_word, parse_mc_version,
+    read_legacy_disabled,
     resolve_payload_root,
 };
 use crate::services::container::{ContainerManifest, content_root};
@@ -341,7 +342,13 @@ async fn import_legacy_instance(
     let adopt_dir = instance_dir.clone();
     let adopt_version = version_id.clone();
     let (entries, warnings) = tokio::task::spawn_blocking(move || {
-        adopt_flat_content_with_disabled(&adopt_dir, &adopt_version, &content_root(), &disabled)
+        adopt_flat_content_with_disabled_and_storage(
+            &adopt_dir,
+            &adopt_version,
+            &content_root(),
+            &disabled,
+            crate::services::container::ContentStorage::Exclusive,
+        )
     })
     .await
     .map_err(|e| ImportError::ProviderError {
@@ -355,6 +362,7 @@ async fn import_legacy_instance(
         handle
             .set_content_manifest(ContainerManifest {
                 schema_version: ContainerManifest::default().schema_version,
+                content_storage: crate::services::container::ContentStorage::Exclusive,
                 entries,
             })
             .await;

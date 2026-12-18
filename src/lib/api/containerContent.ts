@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 export type ContentKind =
 	"mod" | "resourcepack" | "shaderpack" | "world" | "unknown";
 export type LinkKind = "symlink" | "hardlink" | "copy" | "legacy";
+export type ContentStorage = "exclusive" | "global";
 
 export interface ContainerContentEntry {
 	id: string;
@@ -18,6 +19,7 @@ export interface ContainerContentEntry {
 
 export interface ContainerManifest {
 	schema_version: number;
+	content_storage: ContentStorage;
 	entries: ContainerContentEntry[];
 }
 
@@ -30,6 +32,7 @@ export interface AvailableContent {
 	instanceId: string | null;
 	instanceName: string | null;
 	legacy: boolean;
+	exclusive: boolean;
 	path: string;
 }
 
@@ -42,6 +45,13 @@ export function setContainerManifest(
 	manifest: ContainerManifest,
 ): Promise<void> {
 	return invoke("set_container_manifest", { id, manifest });
+}
+
+export function convertContainerStorage(
+	id: string,
+	target: ContentStorage,
+): Promise<void> {
+	return invoke("convert_container_storage", { id, target });
 }
 
 export function syncContainerContent(instanceId: string): Promise<string[]> {

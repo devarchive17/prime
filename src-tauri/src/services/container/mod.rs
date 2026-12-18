@@ -4,7 +4,9 @@ mod store;
 pub mod transfer;
 
 pub use manager::{ContainerManager, ContainerSummary, sync_options_txt};
-pub use model::{ContainerContentEntry, ContainerManifest, ContentKind, validate_game_dir};
+pub use model::{
+    ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, validate_game_dir,
+};
 pub use store::{AvailableContent, content_root, entry_broken, publish_download, publish_world};
 
 #[cfg(test)]

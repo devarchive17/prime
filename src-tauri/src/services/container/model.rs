@@ -57,6 +57,17 @@ pub enum LinkKind {
     Legacy,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContentStorage {
+    Exclusive,
+    Global,
+}
+
+fn default_content_storage() -> ContentStorage {
+    ContentStorage::Global
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContainerContentEntry {
@@ -101,6 +112,8 @@ impl ContainerContentEntry {
 pub struct ContainerManifest {
     #[serde(default = "default_schema_version")]
     pub schema_version: u32,
+    #[serde(default = "default_content_storage")]
+    pub content_storage: ContentStorage,
     #[serde(default)]
     pub entries: Vec<ContainerContentEntry>,
 }
@@ -109,6 +122,7 @@ impl Default for ContainerManifest {
     fn default() -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Global,
             entries: Vec::new(),
         }
     }

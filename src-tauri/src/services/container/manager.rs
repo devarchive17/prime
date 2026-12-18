@@ -8,7 +8,9 @@ use crate::core::{AppEvent, emit};
 use crate::services::{InstanceHandle, InstanceManager};
 use std::collections::BTreeSet;
 
-use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, LinkKind};
+use super::model::{
+    ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind,
+};
 use super::store::{self, AvailableContent, InstanceScan, LinkMode};
 
 /// Ajusta `resourcePacks` en el `options.txt` de `game_dir` según el manifiesto.
@@ -123,7 +125,13 @@ impl ContainerManager {
                     entry.file_name
                 );
             }
-            entry.broken = store::entry_broken(&root, &game_dir, &version, entry);
+            entry.broken = store::entry_broken(
+                &root,
+                &game_dir,
+                &version,
+                manifest.content_storage,
+                entry,
+            );
         }
         let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
         for entry in &mut manifest.entries {
@@ -139,6 +147,61 @@ impl ContainerManager {
             "get_manifest"
         );
         Ok(manifest)
+    }
+
+    pub async fn convert_storage(id: &str, target: ContentStorage) -> Result<(), String> {
+        let handle = InstanceManager::get()
+            .get_handle(id)
+            .await
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
+        let guard = handle.try_lock_files()?;
+        if handle.is_busy() {
+            return Err(
+                "No se puede convertir el contenido mientras el contenedor está en ejecución"
+                    .into(),
+            );
+        }
+        let previous = handle.get_content_manifest().await;
+        if previous.content_storage == target {
+            return Ok(());
+        }
+        let game_dir = handle.get_game_dir().await;
+        let version = handle.get_version().await;
+        let root = store::content_root();
+        let mut next = previous.clone();
+        let (next, conversion) = tokio::task::spawn_blocking(move || {
+            let conversion = store::convert_storage(
+                &game_dir,
+                &version,
+                &root,
+                &mut next,
+                target,
+            )?;
+            Ok::<_, String>((next, conversion))
+        })
+        .await
+        .map_err(|e| format!("La conversión falló: {e}"))??;
+
+        handle.set_content_manifest(next).await;
+        if let Err(error) = guard.save_if_dirty().await {
+            let affected = conversion.affected_entries().to_vec();
+            let rollback = tokio::task::spawn_blocking(move || conversion.rollback())
+                .await
+                .map_err(|e| e.to_string())?;
+            let mut restored = previous;
+            for index in affected {
+                restored.entries[index].link_kind = Some(LinkKind::Copy);
+            }
+            handle.set_content_manifest(restored).await;
+            let manifest_rollback = guard.save_if_dirty().await;
+            return Err(match (rollback, manifest_rollback) {
+                (Ok(()), Ok(())) => format!("No se pudo guardar el manifiesto; la conversión se revirtió: {error}"),
+                (rollback, manifest_rollback) => format!(
+                    "No se pudo guardar el manifiesto: {error}; rollback archivos: {rollback:?}; rollback manifiesto: {manifest_rollback:?}"
+                ),
+            });
+        }
+        Ok(())
     }
 
     pub async fn set_manifest(id: &str, mut manifest: ContainerManifest) -> Result<(), String> {
@@ -159,6 +222,9 @@ impl ContainerManager {
             );
         }
         let previous = handle.get_content_manifest().await;
+        if manifest.content_storage != previous.content_storage {
+            return Err("El modo de almacenamiento solo cambia mediante conversión".into());
+        }
         let version = handle.get_version().await;
         let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
         if let Some(err) = protected_change_error(
@@ -199,6 +265,7 @@ impl ContainerManager {
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
         let pack_files: BTreeSet<String> = state.files.keys().cloned().collect();
+        let storage = handle.get_content_manifest().await.content_storage;
         let store_root = store_root.to_path_buf();
         let progress_id = handle.uuid.to_string();
         let (adopted, warnings) = tokio::task::spawn_blocking(move || {
@@ -206,6 +273,7 @@ impl ContainerManager {
                 &game_dir,
                 &version,
                 &store_root,
+                storage,
                 &pack_files,
                 &|current, total| {
                     emit(AppEvent::PackAdoptProgress {
@@ -335,18 +403,20 @@ impl ContainerManager {
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
         let root = store::content_root();
+        let storage = manifest.content_storage;
 
         let added = {
             let (game_dir, version, root, source) =
                 (game_dir.clone(), version.clone(), root.clone(), source);
             tokio::task::spawn_blocking(move || {
-                store::add_entry(
+                store::add_entry_with_storage(
                     &game_dir,
                     &version,
                     &root,
                     &source,
                     kind,
                     file_name,
+                    storage,
                     LinkMode::Native,
                 )
             })
@@ -358,7 +428,7 @@ impl ContainerManager {
         handle.set_content_manifest(manifest).await;
         if let Err(e) = guard.save_if_dirty().await {
             let _ = tokio::task::spawn_blocking(move || {
-                store::remove_entry(&game_dir, &version, &root, &added)
+                store::remove_entry_with_storage(&game_dir, &version, &root, &added, storage)
             })
             .await;
             return Err(format!("No se pudo guardar el manifiesto: {e}"));
@@ -385,6 +455,7 @@ impl ContainerManager {
             .position(|e| e.id == content_id && e.file_name == file_name)
             .ok_or_else(|| "Contenido no encontrado en el manifiesto".to_string())?;
         let entry = manifest.entries.remove(index);
+        let storage = manifest.content_storage;
         let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
         if let Some(state) = &state
             && let Some(path) = entry_pack_path(&entry)
@@ -400,7 +471,7 @@ impl ContainerManager {
         let root = store::content_root();
 
         tokio::task::spawn_blocking(move || {
-            store::remove_entry(&game_dir, &version, &root, &entry)
+            store::remove_entry_with_storage(&game_dir, &version, &root, &entry, storage)
         })
         .await
         .map_err(|e| format!("La tarea de borrado falló: {e}"))??;
@@ -420,6 +491,7 @@ impl ContainerManager {
         if manifest.entries.is_empty() {
             return Ok(Vec::new());
         }
+        let storage = manifest.content_storage;
         let version = handle.get_version().await.to_string();
         let root = store::content_root();
         // El lock se libera al salir del closure, también si el deploy falla.
@@ -427,7 +499,8 @@ impl ContainerManager {
 
         tokio::task::spawn_blocking(move || {
             let _guard = guard;
-            let mut warnings = store::deploy(&game_dir, &version, &root, &manifest.entries)?;
+            let mut warnings =
+                store::deploy_with_storage(&game_dir, &version, &root, &manifest.entries, storage)?;
             match sync_options_txt(&game_dir, &manifest.entries) {
                 Ok(crate::services::options_profiles::ResourcePacksOutcome::Missing) => {
                     warn!(

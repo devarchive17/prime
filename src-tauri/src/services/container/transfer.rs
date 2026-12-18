@@ -9,7 +9,7 @@
 //! Papi Launcher Legacy, que solo lee `mods/`, `resourcepacks/`,
 //! `shaderpacks/`, `config/` y `saves/`.
 
-use super::model::{ContainerContentEntry, ContentKind};
+use super::model::{ContainerContentEntry, ContentKind, ContentStorage};
 use super::store::{self, LinkMode};
 use serde::Serialize;
 use std::collections::{BTreeSet, HashSet};
@@ -379,7 +379,22 @@ pub fn adopt_flat_content(
     version: &str,
     root: &Path,
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
-    adopt_flat_content_with_disabled(game_dir, version, root, &HashSet::new())
+    adopt_flat_content_with_storage(game_dir, version, root, ContentStorage::Global)
+}
+
+pub fn adopt_flat_content_with_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    storage: ContentStorage,
+) -> (Vec<ContainerContentEntry>, Vec<String>) {
+    adopt_flat_content_with_disabled_and_storage(
+        game_dir,
+        version,
+        root,
+        &HashSet::new(),
+        storage,
+    )
 }
 
 /// Como `adopt_flat_content`, pero además respeta los deshabilitados que
@@ -390,7 +405,31 @@ pub fn adopt_flat_content_with_disabled(
     root: &Path,
     content_disabled: &HashSet<String>,
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
-    adopt_flat_inner(game_dir, version, root, content_disabled, None, &|_, _| {})
+    adopt_flat_content_with_disabled_and_storage(
+        game_dir,
+        version,
+        root,
+        content_disabled,
+        ContentStorage::Global,
+    )
+}
+
+pub fn adopt_flat_content_with_disabled_and_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    content_disabled: &HashSet<String>,
+    storage: ContentStorage,
+) -> (Vec<ContainerContentEntry>, Vec<String>) {
+    adopt_flat_inner(
+        game_dir,
+        version,
+        root,
+        content_disabled,
+        None,
+        storage,
+        &|_, _| {},
+    )
 }
 
 /// Como `adopt_flat_content`, pero solo adopta archivos cuyas claves
@@ -399,6 +438,7 @@ pub fn adopt_pack_files_with_progress(
     game_dir: &Path,
     version: &str,
     root: &Path,
+    storage: ContentStorage,
     pack_files: &BTreeSet<String>,
     progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
@@ -409,6 +449,7 @@ pub fn adopt_pack_files_with_progress(
         root,
         &HashSet::new(),
         Some(&allowed),
+        storage,
         progress,
     )
 }
@@ -419,6 +460,7 @@ fn adopt_flat_inner(
     root: &Path,
     content_disabled: &HashSet<String>,
     allowed: Option<&HashSet<String>>,
+    storage: ContentStorage,
     progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> (Vec<ContainerContentEntry>, Vec<String>) {
     struct Candidate {
@@ -512,13 +554,14 @@ fn adopt_flat_inner(
             Some(path.clone())
         };
         if let Some(source) = source {
-            match store::add_entry(
+            match store::add_entry_with_storage(
                 game_dir,
                 version,
                 root,
                 &source,
                 kind,
                 file_name.clone(),
+                storage,
                 LinkMode::Native,
             ) {
                 Ok(mut entry) => {
@@ -571,8 +614,13 @@ pub fn import_legacy_zip(
                 swap.place(name, &source)?;
             }
         }
-        let (entries, warnings) =
-            adopt_flat_content_with_disabled(game_dir, version, root, &content_disabled);
+        let (entries, warnings) = adopt_flat_content_with_disabled_and_storage(
+            game_dir,
+            version,
+            root,
+            &content_disabled,
+            ContentStorage::Exclusive,
+        );
         Ok(AdoptOutcome { entries, warnings })
     })();
     match result {

@@ -153,6 +153,7 @@
 		try {
 			await setContainerManifest(instance.uuid, {
 				schema_version: manifest.schema_version,
+				content_storage: manifest.content_storage,
 				entries: next,
 			});
 			if (alive) await load();

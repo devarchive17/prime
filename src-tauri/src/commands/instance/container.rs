@@ -1,7 +1,7 @@
 use crate::services::InstanceManager;
 use crate::services::container::{
     AvailableContent, ContainerContentEntry, ContainerManager, ContainerManifest, ContainerSummary,
-    ContentKind,
+    ContentKind, ContentStorage,
 };
 use std::path::PathBuf;
 
@@ -22,6 +22,15 @@ pub async fn get_container_manifest(id: String) -> Result<ContainerManifest, Str
 pub async fn set_container_manifest(id: String, manifest: ContainerManifest) -> Result<(), String> {
     validate_uuid(&id)?;
     ContainerManager::set_manifest(&id, manifest).await
+}
+
+#[tauri::command]
+pub async fn convert_container_storage(
+    id: String,
+    target: ContentStorage,
+) -> Result<(), String> {
+    validate_uuid(&id)?;
+    ContainerManager::convert_storage(&id, target).await
 }
 
 #[tauri::command]

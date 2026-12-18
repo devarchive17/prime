@@ -122,6 +122,7 @@ pub fn run() {
             commands::instance::container::list_containers,
             commands::instance::container::get_container_manifest,
             commands::instance::container::set_container_manifest,
+            commands::instance::container::convert_container_storage,
             commands::instance::container::list_available_content,
             commands::instance::container::sync_container_content,
             commands::instance::container::add_container_content,

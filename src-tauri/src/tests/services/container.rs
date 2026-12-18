@@ -30,7 +30,21 @@ fn legacy_instance_defaults_to_empty_manifest() {
     let data: InstanceData = serde_json::from_str(&legacy_json()).unwrap();
     assert_eq!(data.content_manifest.schema_version, SCHEMA_VERSION);
     assert!(data.content_manifest.entries.is_empty());
+    assert_eq!(data.content_manifest.content_storage, ContentStorage::Global);
     assert!(data.game_dir.is_none());
+}
+
+#[test]
+fn new_manifests_are_exclusive_and_old_manifests_load_global() {
+    assert_eq!(
+        InstanceData::new("New".into(), "1.21".into(), None)
+            .content_manifest
+            .content_storage,
+        ContentStorage::Exclusive
+    );
+    let old: ContainerManifest =
+        serde_json::from_str(r#"{"schema_version":1,"entries":[]}"#).unwrap();
+    assert_eq!(old.content_storage, ContentStorage::Global);
 }
 
 #[test]
@@ -81,6 +95,7 @@ fn manifest_normalizes_ids_and_rejects_bad_ones() {
     content.id = "A".repeat(40);
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
         entries: vec![content],
     };
     manifest.validate().unwrap();
@@ -572,6 +587,7 @@ fn scan_available_dedups_by_sha1_and_flags_loose_files_as_legacy() {
 
     let manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
         entries: vec![ContainerContentEntry {
             id: shared_id.clone(),
             file_name: "managed.jar".into(),
@@ -616,6 +632,7 @@ fn available_content_serializes_with_camel_case_keys_for_the_frontend() {
         instance_id: Some(UUID.into()),
         instance_name: Some("Pack".into()),
         legacy: true,
+        exclusive: false,
         path: PathBuf::from("/tmp/legacy.jar"),
     };
     let json: serde_json::Value =
@@ -1073,6 +1090,7 @@ fn adopt_pack_files_only_adopts_pack_files_and_leaves_loose_files() {
         &game,
         "1.21",
         &root,
+        ContentStorage::Global,
         &pack_files,
         &|_, _| {},
     );
@@ -1100,6 +1118,7 @@ fn adopt_pack_files_only_adopts_pack_files_and_leaves_loose_files() {
 fn merge_adopted_entries_is_idempotent_by_kind_and_file_name_even_if_sha_changes() {
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
         entries: vec![entry()],
     };
     let mut updated = entry();
@@ -1421,6 +1440,68 @@ fn write_mod_jar(path: &Path) {
     )
     .unwrap();
     zip.finish().unwrap();
+}
+
+#[test]
+fn adding_to_an_exclusive_container_copies_without_publishing_a_blob() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"exclusive mod").unwrap();
+
+    let entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Exclusive,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let target = game_dir.join("mods/local.jar");
+    assert_eq!(std::fs::read(&target).unwrap(), b"exclusive mod");
+    assert_eq!(entry.link_kind, Some(LinkKind::Copy));
+    assert!(!store::blob_path(&root, ContentKind::Mod, &entry.id, &entry.file_name)
+        .unwrap()
+        .exists());
+}
+
+#[test]
+fn scan_available_lists_exclusive_files_with_their_container_origin() {
+    let temp = tempfile::tempdir().unwrap();
+    let game_dir = temp.path().join("source");
+    let file = game_dir.join("mods/local.jar");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"exclusive mod").unwrap();
+    let mut entry = entry();
+    entry.file_name = "local.jar".into();
+    entry.id = compute_file_sha1(&file).unwrap();
+    entry.link_kind = Some(LinkKind::Copy);
+    let manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Exclusive,
+        entries: vec![entry],
+    };
+
+    let found = store::scan_available(
+        &temp.path().join("content"),
+        vec![InstanceScan {
+            id: "source-id".into(),
+            name: "Source container".into(),
+            game_dir,
+            version: "1.21".into(),
+            manifest,
+        }],
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].file_name, "local.jar");
+    assert_eq!(found[0].origin, ContentOrigin::Instance);
+    assert_eq!(found[0].instance_name.as_deref(), Some("Source container"));
+    assert!(found[0].exclusive);
 }
 
 #[test]

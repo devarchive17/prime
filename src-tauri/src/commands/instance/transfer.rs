@@ -97,6 +97,7 @@ pub async fn import_container_transfer(id: String, path: String) -> Result<Trans
     handle
         .set_content_manifest(ContainerManifest {
             schema_version: crate::services::container::ContainerManifest::default().schema_version,
+            content_storage: crate::services::container::ContentStorage::Exclusive,
             entries: outcome.entries.clone(),
         })
         .await;
@@ -179,7 +180,12 @@ async fn import_modpack(
     let version_buf = version.to_string();
     let root_buf = root.to_path_buf();
     let (entries, warnings) = tokio::task::spawn_blocking(move || {
-        transfer::adopt_flat_content(&game_dir_buf, &version_buf, &root_buf)
+        transfer::adopt_flat_content_with_storage(
+            &game_dir_buf,
+            &version_buf,
+            &root_buf,
+            crate::services::container::ContentStorage::Exclusive,
+        )
     })
     .await
     .map_err(|e| format!("La adopción de contenido falló: {e}"))?;

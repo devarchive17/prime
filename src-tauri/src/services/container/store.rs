@@ -11,7 +11,7 @@ use crate::core::path_manager::PathManager;
 use crate::services::{compute_file_sha1, compute_file_sha1_cached, pack_dir};
 use zellkern::path_security::{is_link_metadata, retry_on_blocked};
 
-use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, LinkKind};
+use super::model::{ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind};
 
 /// Cómo se crea el archivo de contenido en el gameDir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +106,77 @@ pub(super) fn copy_atomic(blob: &Path, target: &Path) -> Result<(), String> {
     persist_noclobber_retry(temp, target)
 }
 
+fn stage_copy(source: &Path, target: &Path) -> Result<tempfile::TempPath, String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", target))?;
+    let mut temp = retry_on_blocked(|| tempfile::NamedTempFile::new_in(parent))
+        .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
+    io::copy(
+        &mut fs::File::open(source).map_err(|e| format!("No se pudo abrir {:?}: {e}", source))?,
+        &mut temp,
+    )
+    .map_err(|e| format!("No se pudo copiar {:?}: {e}", source))?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|e| format!("No se pudo sincronizar la copia: {e}"))?;
+    Ok(temp.into_temp_path())
+}
+
+fn stage_blob_link(blob: &Path, target: &Path) -> Result<(tempfile::TempPath, LinkKind), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", target))?;
+    let placeholder = retry_on_blocked(|| tempfile::NamedTempFile::new_in(parent))
+        .map_err(|e| format!("No se pudo crear un temporal en {:?}: {e}", parent))?;
+    let temp_path = placeholder.into_temp_path();
+    retry_on_blocked(|| fs::remove_file(&temp_path))
+        .map_err(|e| format!("No se pudo preparar {:?}: {e}", temp_path))?;
+    if retry_on_blocked(|| fs::hard_link(blob, &temp_path)).is_ok() {
+        return Ok((temp_path, LinkKind::Hardlink));
+    }
+    let mut copy = retry_on_blocked(|| {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+    })
+    .map_err(|e| format!("No se pudo crear la copia temporal: {e}"))?;
+    io::copy(
+        &mut fs::File::open(blob).map_err(|e| format!("No se pudo abrir {:?}: {e}", blob))?,
+        &mut copy,
+    )
+    .map_err(|e| format!("No se pudo copiar {:?}", blob))?;
+    copy.sync_all()
+        .map_err(|e| format!("No se pudo sincronizar la copia: {e}"))?;
+    Ok((temp_path, LinkKind::Copy))
+}
+
+pub(super) struct StorageConversion {
+    backups: Vec<(PathBuf, tempfile::NamedTempFile)>,
+    affected_entries: Vec<usize>,
+}
+
+impl StorageConversion {
+    pub(super) fn affected_entries(&self) -> &[usize] {
+        &self.affected_entries
+    }
+
+    pub(super) fn rollback(self) -> Result<(), String> {
+        let mut errors = Vec::new();
+        for (target, backup) in self.backups.into_iter().rev() {
+            if let Err(error) = backup.persist(&target) {
+                errors.push(format!("{:?}: {}", target, error.error));
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
+    }
+}
+
 pub fn content_root() -> PathBuf {
     PathManager::get().get_shared_dir().join("content")
 }
@@ -151,6 +222,7 @@ pub fn entry_broken(
     root: &Path,
     game_dir: &Path,
     version: &str,
+    storage: ContentStorage,
     entry: &ContainerContentEntry,
 ) -> bool {
     if entry.link_kind == Some(LinkKind::Legacy) {
@@ -163,6 +235,11 @@ pub fn entry_broken(
     // aunque falte la base del store; solo está roto si no queda ninguna.
     if entry.kind == ContentKind::World {
         return !world_local_copy(game_dir, version, entry) && is_broken(root, entry);
+    }
+    if storage == ContentStorage::Exclusive {
+        return legacy_target(game_dir, version, entry)
+            .map(|target| !is_regular(&target))
+            .unwrap_or(true);
     }
     is_broken(root, entry)
 }
@@ -504,6 +581,28 @@ pub fn add_entry(
     file_name: String,
     mode: LinkMode,
 ) -> Result<ContainerContentEntry, String> {
+    add_entry_with_storage(
+        game_dir,
+        version,
+        root,
+        source,
+        kind,
+        file_name,
+        ContentStorage::Global,
+        mode,
+    )
+}
+
+pub fn add_entry_with_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    source: &Path,
+    kind: ContentKind,
+    file_name: String,
+    storage: ContentStorage,
+    mode: LinkMode,
+) -> Result<ContainerContentEntry, String> {
     if kind == ContentKind::World {
         return add_world_entry(game_dir, version, root, source, file_name);
     }
@@ -531,7 +630,24 @@ pub fn add_entry(
         .zip(fs::canonicalize(&target).ok())
         .is_some_and(|(a, b)| a == b);
     if same_file {
-        publish_blob(root, source, &entry)?;
+        if storage == ContentStorage::Global {
+            publish_blob(root, source, &entry)?;
+        }
+        entry.link_kind = Some(LinkKind::Copy);
+        return Ok(entry);
+    }
+    if storage == ContentStorage::Exclusive {
+        if fs::symlink_metadata(&target).is_ok() {
+            return Err(format!(
+                "Ya existe un archivo con el nombre '{}' en el gameDir",
+                entry.file_name
+            ));
+        }
+        if let Some(parent) = target.parent() {
+            retry_on_blocked(|| fs::create_dir_all(parent))
+                .map_err(|e| format!("No se pudo crear {:?}: {e}", parent))?;
+        }
+        copy_atomic(source, &target)?;
         entry.link_kind = Some(LinkKind::Copy);
         return Ok(entry);
     }
@@ -596,6 +712,217 @@ pub fn publish_download(
     Ok(entry)
 }
 
+pub(super) fn convert_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    manifest: &mut ContainerManifest,
+    target_storage: ContentStorage,
+) -> Result<StorageConversion, String> {
+    if manifest.content_storage == target_storage {
+        return Ok(StorageConversion {
+            backups: Vec::new(),
+            affected_entries: Vec::new(),
+        });
+    }
+
+    struct Candidate {
+        index: usize,
+        entry: ContainerContentEntry,
+        source: PathBuf,
+        target: PathBuf,
+    }
+    struct Planned {
+        index: usize,
+        entry: ContainerContentEntry,
+        target: PathBuf,
+        backup: Option<tempfile::NamedTempFile>,
+        staged: Option<tempfile::TempPath>,
+    }
+
+    let source_storage = manifest.content_storage;
+    let mut candidates = Vec::new();
+    let mut failures = Vec::new();
+    for (index, entry) in manifest.entries.iter().enumerate() {
+        if !matches!(
+            entry.kind,
+            ContentKind::Mod | ContentKind::ResourcePack | ContentKind::ShaderPack
+        ) || entry.link_kind == Some(LinkKind::Legacy)
+        {
+            continue;
+        }
+        let target = match legacy_target(game_dir, version, entry) {
+            Ok(path) => path,
+            Err(error) => {
+                failures.push(format!("{}: {error}", entry.file_name));
+                continue;
+            }
+        };
+        let meta = match fs::symlink_metadata(&target) {
+            Ok(meta) => meta,
+            Err(error) => {
+                failures.push(format!("{}: no se pudo leer {:?}: {error}", entry.file_name, target));
+                continue;
+            }
+        };
+        if !meta.is_file() || (source_storage == ContentStorage::Exclusive && is_link_metadata(&meta)) {
+            failures.push(format!("{}: no es un archivo regular del modo actual", entry.file_name));
+            continue;
+        }
+        if source_storage == ContentStorage::Global && is_link_metadata(&meta) {
+            let blob = match blob_path(root, entry.kind, &entry.id, &entry.file_name) {
+                Ok(path) => path,
+                Err(error) => {
+                    failures.push(format!("{}: {error}", entry.file_name));
+                    continue;
+                }
+            };
+            let points = match fs::read_link(&target) {
+                Ok(points) => points,
+                Err(error) => {
+                    failures.push(format!("{}: no se pudo leer el enlace: {error}", entry.file_name));
+                    continue;
+                }
+            };
+            if !same_path(&resolve_link(&target, &points), &blob) {
+                failures.push(format!("{}: el enlace no apunta al blob esperado", entry.file_name));
+                continue;
+            }
+        }
+        let id = match compute_file_sha1(&target) {
+            Ok(id) => id,
+            Err(error) => {
+                failures.push(format!("{}: no se pudo calcular SHA-1: {error}", entry.file_name));
+                continue;
+            }
+        };
+        let mut updated = entry.clone();
+        updated.id = id;
+        candidates.push(Candidate {
+            index,
+            entry: updated,
+            source: target.clone(),
+            target,
+        });
+    }
+    if !failures.is_empty() {
+        return Err(format!("No se convirtió ningún archivo: {}", failures.join("; ")));
+    }
+
+    let mut plans = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        let file_name = candidate.entry.file_name.clone();
+        let staged = if target_storage == ContentStorage::Global {
+            let blob = match publish_blob(root, &candidate.source, &candidate.entry) {
+                Ok(blob) => blob,
+                Err(error) => {
+                    failures.push(format!("{}: {error}", file_name));
+                    continue;
+                }
+            };
+            match stage_blob_link(&blob, &candidate.target) {
+                Ok((path, kind)) => {
+                    let mut entry = candidate.entry;
+                    entry.link_kind = Some(kind);
+                    (path, entry)
+                }
+                Err(error) => {
+                    failures.push(format!("{}: {error}", file_name));
+                    continue;
+                }
+            }
+        } else {
+            match stage_copy(&candidate.source, &candidate.target) {
+                Ok(path) => {
+                    let mut entry = candidate.entry;
+                    entry.link_kind = Some(LinkKind::Copy);
+                    (path, entry)
+                }
+                Err(error) => {
+                    failures.push(format!("{}: {error}", file_name));
+                    continue;
+                }
+            }
+        };
+        let backup = match stage_backup(&candidate.source, &candidate.target) {
+            Ok(backup) => backup,
+            Err(error) => {
+                failures.push(format!("{}: {error}", file_name));
+                continue;
+            }
+        };
+        plans.push(Planned {
+            index: candidate.index,
+            entry: staged.1,
+            target: candidate.target,
+            backup: Some(backup),
+            staged: Some(staged.0),
+        });
+    }
+    if !failures.is_empty() {
+        return Err(format!("No se convirtió ningún archivo: {}", failures.join("; ")));
+    }
+
+    let mut applied = 0;
+    while applied < plans.len() {
+        let plan = &mut plans[applied];
+        let staged = plan.staged.take().expect("replacement staged before commit");
+        if let Err(error) = staged.persist(&plan.target) {
+            let mut rollback_errors = Vec::new();
+            for i in (0..applied).rev() {
+                let previous = &mut plans[i];
+                if let Some(backup) = previous.backup.take()
+                    && let Err(rollback) = backup.persist(&previous.target)
+                {
+                    rollback_errors.push(format!("{}: {}", previous.entry.file_name, rollback.error));
+                }
+            }
+            let rollback = if rollback_errors.is_empty() {
+                String::new()
+            } else {
+                format!("; no se pudo revertir {}", rollback_errors.join("; "))
+            };
+            return Err(format!(
+                "{}: no se pudo reemplazar {:?}: {}{rollback}",
+                plan.entry.file_name, plan.target, error.error
+            ));
+        }
+        applied += 1;
+    }
+
+    let affected_entries = plans.iter().map(|plan| plan.index).collect();
+    let backups = plans
+        .iter_mut()
+        .filter_map(|plan| plan.backup.take().map(|backup| (plan.target.clone(), backup)))
+        .collect();
+    for plan in plans {
+        manifest.entries[plan.index] = plan.entry;
+    }
+    manifest.content_storage = target_storage;
+    Ok(StorageConversion {
+        backups,
+        affected_entries,
+    })
+}
+
+fn stage_backup(source: &Path, target: &Path) -> Result<tempfile::NamedTempFile, String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Ruta sin carpeta padre: {:?}", target))?;
+    let mut backup = retry_on_blocked(|| tempfile::NamedTempFile::new_in(parent))
+        .map_err(|e| format!("No se pudo crear respaldo de {:?}: {e}", target))?;
+    io::copy(
+        &mut fs::File::open(source).map_err(|e| format!("No se pudo abrir {:?}: {e}", source))?,
+        &mut backup,
+    )
+    .map_err(|e| format!("No se pudo respaldar {:?}: {e}", target))?;
+    backup
+        .as_file()
+        .sync_all()
+        .map_err(|e| format!("No se pudo sincronizar el respaldo: {e}"))?;
+    Ok(backup)
+}
+
 /// Quita un mundo de un contenedor: borra su copia local (activa y/o en la
 /// papelera). La base global del store nunca se toca.
 fn remove_world_entry(
@@ -637,6 +964,16 @@ pub fn remove_entry(
     root: &Path,
     entry: &ContainerContentEntry,
 ) -> Result<bool, String> {
+    remove_entry_with_storage(game_dir, version, root, entry, ContentStorage::Global)
+}
+
+pub fn remove_entry_with_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    entry: &ContainerContentEntry,
+    storage: ContentStorage,
+) -> Result<bool, String> {
     // Entrada legacy antigua: quitarla del manifiesto no toca el archivo suelto.
     if entry.link_kind == Some(LinkKind::Legacy) {
         return Ok(false);
@@ -644,7 +981,7 @@ pub fn remove_entry(
     if entry.kind == ContentKind::World {
         return remove_world_entry(game_dir, version, entry);
     }
-    let target = link_path(game_dir, version, entry.kind, &entry.file_name)?;
+    let target = legacy_target(game_dir, version, entry)?;
     let meta = match fs::symlink_metadata(&target) {
         Ok(meta) => meta,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -652,6 +989,12 @@ pub fn remove_entry(
     };
 
     if is_link_metadata(&meta) {
+        if storage == ContentStorage::Exclusive {
+            return Err(format!(
+                "El archivo exclusivo {:?} no es una copia independiente; no se borra",
+                target
+            ));
+        }
         let blob = blob_path(root, entry.kind, &entry.id, &entry.file_name)?;
         let points = fs::read_link(&target)
             .map_err(|e| format!("No se pudo leer el enlace {:?}: {e}", target))?;
@@ -807,10 +1150,20 @@ pub fn deploy(
     root: &Path,
     entries: &[ContainerContentEntry],
 ) -> Result<Vec<String>, String> {
+    deploy_with_storage(game_dir, version, root, entries, ContentStorage::Global)
+}
+
+pub fn deploy_with_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    entries: &[ContainerContentEntry],
+    storage: ContentStorage,
+) -> Result<Vec<String>, String> {
     let cache_path = PathManager::get()
         .cache_subdir("container-sha1")
         .join("sha1.crep");
-    deploy_with_cache(game_dir, version, root, entries, &cache_path)
+    deploy_with_cache_storage(game_dir, version, root, entries, storage, &cache_path)
 }
 
 pub(super) fn deploy_with_cache(
@@ -818,6 +1171,24 @@ pub(super) fn deploy_with_cache(
     version: &str,
     root: &Path,
     entries: &[ContainerContentEntry],
+    cache_path: &Path,
+) -> Result<Vec<String>, String> {
+    deploy_with_cache_storage(
+        game_dir,
+        version,
+        root,
+        entries,
+        ContentStorage::Global,
+        cache_path,
+    )
+}
+
+fn deploy_with_cache_storage(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    entries: &[ContainerContentEntry],
+    storage: ContentStorage,
     cache_path: &Path,
 ) -> Result<Vec<String>, String> {
     let _guard = SHA1_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -832,7 +1203,7 @@ pub(super) fn deploy_with_cache(
         // Lo legacy ya vive suelto en el gameDir: deploy no lo crea, mueve ni borra;
         // acá solo se avisa si el archivo falta.
         if entry.link_kind == Some(LinkKind::Legacy) {
-            if entry.enabled && entry_broken(root, game_dir, version, entry) {
+            if entry.enabled && entry_broken(root, game_dir, version, storage, entry) {
                 warnings.push(format!(
                     "Falta el archivo legacy {:?} en el gameDir",
                     entry.file_name
@@ -847,6 +1218,13 @@ pub(super) fn deploy_with_cache(
                 stash_world(game_dir, version, entry)
             };
             match result? {
+                LinkCheck::Ready => {}
+                LinkCheck::Warning(w) => warnings.push(w),
+            }
+            continue;
+        }
+        if storage == ContentStorage::Exclusive {
+            match ensure_exclusive_entry(game_dir, version, entry)? {
                 LinkCheck::Ready => {}
                 LinkCheck::Warning(w) => warnings.push(w),
             }
@@ -923,6 +1301,81 @@ fn remove_link(target: &Path, meta: &fs::Metadata) -> io::Result<()> {
 enum LinkCheck {
     Ready,
     Warning(String),
+}
+
+fn ensure_exclusive_entry(
+    game_dir: &Path,
+    version: &str,
+    entry: &ContainerContentEntry,
+) -> Result<LinkCheck, String> {
+    let normal = link_path(game_dir, version, entry.kind, &entry.file_name)?;
+    let disabled_name = format!("{}.disabled", entry.file_name);
+    let disabled = link_path(game_dir, version, entry.kind, &disabled_name)?;
+    let (target, alternate) = if entry.enabled {
+        (&normal, &disabled)
+    } else {
+        (&disabled, &normal)
+    };
+    match fs::symlink_metadata(target) {
+        Ok(meta) if is_link_metadata(&meta) => {
+            return Ok(LinkCheck::Warning(format!(
+                "El archivo exclusivo {:?} es un enlace; no se modifica",
+                target
+            )));
+        }
+        Ok(meta) if meta.is_file() => {
+            return Ok(match compute_file_sha1(target) {
+                Ok(actual) if actual == entry.id => LinkCheck::Ready,
+                _ => LinkCheck::Warning(format!(
+                    "El archivo exclusivo {:?} no coincide con el manifiesto",
+                    target
+                )),
+            });
+        }
+        Ok(_) => {
+            return Ok(LinkCheck::Warning(format!(
+                "{:?} no es un archivo regular",
+                target
+            )));
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Ok(LinkCheck::Warning(format!(
+                "No se pudo leer {:?}: {error}",
+                target
+            )));
+        }
+    }
+    match fs::symlink_metadata(alternate) {
+        Ok(meta) if is_link_metadata(&meta) || !meta.is_file() => {
+            return Ok(LinkCheck::Warning(format!(
+                "{:?} no es una copia exclusiva regular",
+                alternate
+            )));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(LinkCheck::Warning(format!(
+                "Falta el archivo exclusivo {:?}",
+                target
+            )));
+        }
+        Err(error) => {
+            return Ok(LinkCheck::Warning(format!(
+                "No se pudo leer {:?}: {error}",
+                alternate
+            )));
+        }
+    }
+    if compute_file_sha1(alternate).ok().as_deref() != Some(&entry.id) {
+        return Ok(LinkCheck::Warning(format!(
+            "El archivo exclusivo {:?} no coincide con el manifiesto",
+            alternate
+        )));
+    }
+    retry_on_blocked(|| fs::rename(alternate, target))
+        .map_err(|error| format!("No se pudo ajustar el estado de {:?}: {error}", target))?;
+    Ok(LinkCheck::Ready)
 }
 
 fn ensure_link(
@@ -1105,6 +1558,7 @@ pub struct AvailableContent {
     pub instance_id: Option<String>,
     pub instance_name: Option<String>,
     pub legacy: bool,
+    pub exclusive: bool,
     pub path: PathBuf,
 }
 
@@ -1219,6 +1673,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_id: None,
                 instance_name: None,
                 legacy: false,
+                exclusive: false,
                 path: entry.path(),
             });
         }
@@ -1254,7 +1709,68 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_id: None,
                 instance_name: None,
                 legacy: false,
+                exclusive: false,
                 path: entry.path(),
+            });
+        }
+    }
+
+    for instance in &instances {
+        if instance.manifest.content_storage != ContentStorage::Exclusive {
+            continue;
+        }
+        for entry in &instance.manifest.entries {
+            if !matches!(
+                entry.kind,
+                ContentKind::Mod | ContentKind::ResourcePack | ContentKind::ShaderPack
+            ) || entry.link_kind == Some(LinkKind::Legacy)
+            {
+                continue;
+            }
+            let normal = link_path(
+                &instance.game_dir,
+                &instance.version,
+                entry.kind,
+                &entry.file_name,
+            );
+            let disabled_name = format!("{}.disabled", entry.file_name);
+            let disabled = link_path(
+                &instance.game_dir,
+                &instance.version,
+                entry.kind,
+                &disabled_name,
+            );
+            let preferred = if entry.enabled { &normal } else { &disabled };
+            let alternate = if entry.enabled { &disabled } else { &normal };
+            let Ok(preferred) = preferred else { continue };
+            let Ok(alternate) = alternate else { continue };
+            let path = if is_regular(preferred) {
+                preferred
+            } else if is_regular(alternate) {
+                alternate
+            } else {
+                continue;
+            };
+            let Ok(id) = compute_file_sha1_cached(path) else {
+                continue;
+            };
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let Ok(size) = fs::metadata(path).map(|meta| meta.len()) else {
+                continue;
+            };
+            out.push(AvailableContent {
+                id,
+                file_name: entry.file_name.clone(),
+                kind: entry.kind,
+                size,
+                origin: ContentOrigin::Instance,
+                instance_id: Some(instance.id.clone()),
+                instance_name: Some(instance.name.clone()),
+                legacy: false,
+                exclusive: true,
+                path: path.to_path_buf(),
             });
         }
     }
@@ -1321,6 +1837,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                     instance_id: Some(instance.id.clone()),
                     instance_name: Some(instance.name.clone()),
                     legacy: true,
+                    exclusive: false,
                     path: entry.path(),
                 });
             }
@@ -1366,6 +1883,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_id: Some(instance.id.clone()),
                 instance_name: Some(instance.name.clone()),
                 legacy: true,
+                exclusive: false,
                 path: entry.path(),
             });
         }

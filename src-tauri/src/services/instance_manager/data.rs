@@ -1,5 +1,5 @@
 use crate::core::path_manager::PathManager;
-use crate::services::container::{ContainerManifest, validate_game_dir};
+use crate::services::container::{ContainerManifest, ContentStorage, validate_game_dir};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io;
@@ -93,7 +93,10 @@ impl InstanceData {
             options_profile_id: None,
             auto_apply_options: false,
             game_dir: None,
-            content_manifest: ContainerManifest::default(),
+            content_manifest: ContainerManifest {
+                content_storage: ContentStorage::Exclusive,
+                ..ContainerManifest::default()
+            },
             created_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_secs())

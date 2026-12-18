@@ -305,7 +305,15 @@ impl InstanceHandle {
                 .content_manifest
                 .entries
                 .iter()
-                .any(|e| entry_broken(&root, &game_dir, &data.version, e)),
+                .any(|e| {
+                    entry_broken(
+                        &root,
+                        &game_dir,
+                        &data.version,
+                        data.content_manifest.content_storage,
+                        e,
+                    )
+                }),
         }
     }
 
