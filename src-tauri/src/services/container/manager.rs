@@ -156,13 +156,24 @@ impl ContainerManager {
                     .into(),
             );
         }
+        Self::convert_storage_locked(&handle, &guard, &store::content_root(), target).await
+    }
+
+    pub(crate) async fn convert_storage_locked(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        root: &Path,
+        target: ContentStorage,
+    ) -> Result<(), String> {
+        let started = Instant::now();
         let previous = handle.get_content_manifest().await;
         if previous.content_storage == target {
             return Ok(());
         }
+        let source_storage = previous.content_storage;
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
-        let root = store::content_root();
+        let root = root.to_path_buf();
         let mut next = previous.clone();
         let (next, conversion) = tokio::task::spawn_blocking(move || {
             let conversion = store::convert_storage(&game_dir, &version, &root, &mut next, target)?;
@@ -173,15 +184,10 @@ impl ContainerManager {
 
         handle.set_content_manifest(next).await;
         if let Err(error) = guard.save_if_dirty().await {
-            let affected = conversion.affected_entries().to_vec();
             let rollback = tokio::task::spawn_blocking(move || conversion.rollback())
                 .await
                 .map_err(|e| e.to_string())?;
-            let mut restored = previous;
-            for index in affected {
-                restored.entries[index].link_kind = Some(LinkKind::Copy);
-            }
-            handle.set_content_manifest(restored).await;
+            handle.set_content_manifest(previous).await;
             let manifest_rollback = guard.save_if_dirty().await;
             return Err(match (rollback, manifest_rollback) {
                 (Ok(()), Ok(())) => {
@@ -192,6 +198,13 @@ impl ContainerManager {
                 ),
             });
         }
+        info!(
+            instance = %handle.uuid,
+            from = ?source_storage,
+            to = ?target,
+            elapsed_ms = %started.elapsed().as_millis(),
+            "convert_storage"
+        );
         Ok(())
     }
 

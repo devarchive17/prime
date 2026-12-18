@@ -57,6 +57,7 @@ async fn publish_downloaded(
     version: &str,
     kind: ContentKind,
     downloads: &[ModDownloadInfo],
+    storage: crate::services::container::ContentStorage,
 ) -> Result<(), String> {
     let root = crate::services::container::content_root();
     let game_dir = game_dir.to_path_buf();
@@ -72,7 +73,7 @@ async fn publish_downloaded(
                 continue;
             }
             crate::services::container::publish_download(
-                &game_dir, &version, &root, kind, filename,
+                &game_dir, &version, &root, kind, filename, storage,
             )?;
         }
         Ok::<_, String>(())
@@ -121,8 +122,10 @@ async fn download_mods_inner(
         return Err(InstanceError::Busy.to_string());
     }
     let version = handle.get_version().await;
-    // El gameDir actúa solo como staging: el archivo se publica en el store
-    // global y la copia temporal se retira (sin enlazar a este contenedor).
+    let storage = handle.get_content_manifest().await.content_storage;
+    // El gameDir actúa como staging: si el contenedor es Global, el archivo
+    // se publica en el store compartido y la copia temporal se retira.
+    // Si es Exclusive, el archivo se queda en el gameDir como copia.
     let root_dir = handle.get_game_dir().await;
     let mods_dir = root_dir.join("mods");
     ensure_downloads_mutable(&root_dir, "mods", &mods).await?;
@@ -234,7 +237,7 @@ async fn download_mods_inner(
 
     let _ = repo.flush();
 
-    publish_downloaded(&root_dir, &version, ContentKind::Mod, &mods).await?;
+    publish_downloaded(&root_dir, &version, ContentKind::Mod, &mods, storage).await?;
 
     info!("{} mods descargados y cacheados en {:?}", count, mods_dir);
     Ok(())
@@ -264,8 +267,10 @@ async fn download_resourcepacks_inner(
         return Err(InstanceError::Busy.to_string());
     }
     let version = handle.get_version().await;
-    // El gameDir actúa solo como staging: el archivo se publica en el store
-    // global y la copia temporal se retira (sin enlazar a este contenedor).
+    let storage = handle.get_content_manifest().await.content_storage;
+    // El gameDir actúa como staging: si el contenedor es Global, el archivo
+    // se publica en el store compartido y la copia temporal se retira.
+    // Si es Exclusive, el archivo se queda en el gameDir como copia.
     let root_dir = handle.get_game_dir().await;
     crate::services::pack_dir::migrate_legacy_packs(&root_dir, &version).await?;
     let pack_dir = crate::services::pack_dir::physical_pack_dir(&version, "resourcepacks");
@@ -325,7 +330,14 @@ async fn download_resourcepacks_inner(
             );
         }
     }
-    publish_downloaded(&root_dir, &version, ContentKind::ResourcePack, &packs).await?;
+    publish_downloaded(
+        &root_dir,
+        &version,
+        ContentKind::ResourcePack,
+        &packs,
+        storage,
+    )
+    .await?;
 
     info!(
         "{} resourcepacks descargados correctamente en {:?}",
@@ -358,8 +370,10 @@ async fn download_shaderpacks_inner(
         return Err(InstanceError::Busy.to_string());
     }
     let version = handle.get_version().await;
-    // El gameDir actúa solo como staging: el archivo se publica en el store
-    // global y la copia temporal se retira (sin enlazar a este contenedor).
+    let storage = handle.get_content_manifest().await.content_storage;
+    // El gameDir actúa como staging: si el contenedor es Global, el archivo
+    // se publica en el store compartido y la copia temporal se retira.
+    // Si es Exclusive, el archivo se queda en el gameDir como copia.
     let root_dir = handle.get_game_dir().await;
     let sp_dir = root_dir.join("shaderpacks");
     ensure_downloads_mutable(&root_dir, "shaderpacks", &packs).await?;
@@ -417,7 +431,14 @@ async fn download_shaderpacks_inner(
             );
         }
     }
-    publish_downloaded(&root_dir, &version, ContentKind::ShaderPack, &packs).await?;
+    publish_downloaded(
+        &root_dir,
+        &version,
+        ContentKind::ShaderPack,
+        &packs,
+        storage,
+    )
+    .await?;
 
     info!(
         "{} shaderpacks descargados correctamente en {:?}",

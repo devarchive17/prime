@@ -789,8 +789,15 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
     std::fs::write(&target, b"mod-bytes").unwrap();
 
     let downloaded_mtime = std::fs::metadata(&target).unwrap().modified().unwrap();
-    let entry =
-        store::publish_download(&game_dir, "1.21", &root, ContentKind::Mod, "sodium.jar").unwrap();
+    let entry = store::publish_download(
+        &game_dir,
+        "1.21",
+        &root,
+        ContentKind::Mod,
+        "sodium.jar",
+        ContentStorage::Global,
+    )
+    .unwrap();
     assert_eq!(entry.link_kind, None, "sin enlace a ningún contenedor");
     let blob = root.join("mods").join(format!("{}.jar", entry.id));
     assert_eq!(
@@ -815,8 +822,15 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
 
     // Descargar lo mismo otra vez no reescribe el blob existente.
     std::fs::write(&target, b"mod-bytes").unwrap();
-    let again =
-        store::publish_download(&game_dir, "1.21", &root, ContentKind::Mod, "sodium.jar").unwrap();
+    let again = store::publish_download(
+        &game_dir,
+        "1.21",
+        &root,
+        ContentKind::Mod,
+        "sodium.jar",
+        ContentStorage::Global,
+    )
+    .unwrap();
     assert_eq!(again.id, entry.id);
     assert_eq!(std::fs::read(&blob).unwrap(), b"mod-bytes");
 }
@@ -1701,4 +1715,131 @@ fn convert_storage_fails_without_changing_manifest_when_a_file_is_missing() {
     assert!(err.contains("No se convirtió ningún archivo"), "{err}");
     assert_eq!(manifest.content_storage, ContentStorage::Exclusive);
     assert_eq!(manifest.entries[0].link_kind, Some(LinkKind::Copy));
+}
+
+fn make_test_instance(
+    temp: &tempfile::TempDir,
+    name: &str,
+) -> (InstanceHandle, PathBuf, PathBuf, PathBuf) {
+    let instances_root = temp.path().join("instances");
+    let instance_dir = instances_root.join(name);
+    std::fs::create_dir_all(&instance_dir).unwrap();
+    let game_dir = temp.path().join("game").join(name);
+    std::fs::create_dir_all(&game_dir).unwrap();
+    let store_root = temp.path().join("content");
+    std::fs::create_dir_all(store_root.join("mods")).unwrap();
+
+    let mut data = InstanceData::new(name.into(), "1.21".into(), None);
+    data.instance_root = instances_root;
+    data.game_dir = Some(game_dir.clone());
+    let handle = InstanceHandle::new(data);
+    (handle, instance_dir, game_dir, store_root)
+}
+
+#[tokio::test]
+async fn manager_convert_storage_locked_exclusive_to_global_persists_and_reflects_manifest() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-excl-to-global");
+
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"exclusive mod").unwrap();
+
+    let mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Exclusive,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Exclusive,
+        entries: vec![mod_entry.clone()],
+    };
+    handle.set_content_manifest(manifest).await;
+
+    let guard = handle.try_lock_files().unwrap();
+    super::ContainerManager::convert_storage_locked(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Global,
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    let updated = handle.get_content_manifest().await;
+    assert_eq!(updated.content_storage, ContentStorage::Global);
+    assert!(updated.entries[0].link_kind.is_some());
+    let blob = store::blob_path(&store_root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    assert!(blob.exists(), "blob should be published to store");
+    assert_eq!(std::fs::read(&blob).unwrap(), b"exclusive mod");
+    assert_eq!(
+        std::fs::read(game_dir.join("mods/local.jar")).unwrap(),
+        b"exclusive mod"
+    );
+}
+
+#[tokio::test]
+async fn manager_convert_storage_locked_global_to_exclusive_copies_files_and_keeps_blobs() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-global-to-excl");
+
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"global mod").unwrap();
+
+    let mut mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    mod_entry.enabled = false;
+    let disabled_target = game_dir.join("mods/local.jar.disabled");
+    std::fs::rename(game_dir.join("mods/local.jar"), &disabled_target).unwrap();
+
+    let manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
+        entries: vec![mod_entry.clone()],
+    };
+    handle.set_content_manifest(manifest).await;
+
+    let guard = handle.try_lock_files().unwrap();
+    super::ContainerManager::convert_storage_locked(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    let updated = handle.get_content_manifest().await;
+    assert_eq!(updated.content_storage, ContentStorage::Exclusive);
+    assert_eq!(updated.entries[0].link_kind, Some(LinkKind::Copy));
+    assert!(!updated.entries[0].enabled);
+    let meta = std::fs::symlink_metadata(&disabled_target).unwrap();
+    assert!(meta.is_file() && !meta.file_type().is_symlink());
+    assert_eq!(std::fs::read(&disabled_target).unwrap(), b"global mod");
+    let blob = store::blob_path(&store_root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    assert!(
+        blob.exists(),
+        "blob should remain in store after conversion back to exclusive"
+    );
+    assert_eq!(std::fs::read(&blob).unwrap(), b"global mod");
 }

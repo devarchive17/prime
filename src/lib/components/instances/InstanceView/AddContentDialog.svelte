@@ -93,6 +93,11 @@
 	}
 
 	function originLabel(item: AvailableContent) {
+		if (item.exclusive && item.instanceName) {
+			return t("containerContent.originExclusive", {
+				name: item.instanceName,
+			});
+		}
 		return item.instanceName
 			? t("containerContent.originInstance", {
 					name: item.instanceName,

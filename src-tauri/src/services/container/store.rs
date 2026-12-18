@@ -156,10 +156,12 @@ fn stage_blob_link(blob: &Path, target: &Path) -> Result<(tempfile::TempPath, Li
 
 pub(super) struct StorageConversion {
     backups: Vec<(PathBuf, tempfile::NamedTempFile)>,
+    #[allow(dead_code)]
     affected_entries: Vec<usize>,
 }
 
 impl StorageConversion {
+    #[allow(dead_code)]
     pub(super) fn affected_entries(&self) -> &[usize] {
         &self.affected_entries
     }
@@ -675,12 +677,15 @@ pub fn add_entry_with_storage(
 /// Publica en el store un archivo recién descargado y retira la copia
 /// temporal del gameDir: no crea enlace ni entrada en ningún manifiesto;
 /// el usuario lo agrega a mano a un contenedor.
+/// Si `storage` es Exclusive, el archivo se queda en el gameDir como copia
+/// y NO se publica en el store compartido.
 pub fn publish_download(
     game_dir: &Path,
     version: &str,
     root: &Path,
     kind: ContentKind,
     file_name: &str,
+    storage: ContentStorage,
 ) -> Result<ContainerContentEntry, String> {
     let target = link_path(game_dir, version, kind, file_name)?;
     let meta =
@@ -699,21 +704,28 @@ pub fn publish_download(
         pack_locked: false,
     };
     entry.validate()?;
-    let blob_file = blob_path(root, kind, &entry.id, file_name)?;
-    let existed_before = blob_file.is_file();
-    let blob = publish_blob(root, &target, &entry)?;
-    if !existed_before {
-        // Se conserva la mtime de la descarga: el cache de metadatos de la
-        // instancia se valida por (nombre, mtime, tamaño) y así el nombre
-        // real del mod se resuelve también cuando entra por symlink.
-        if let Ok(mtime) = fs::metadata(&target).and_then(|m| m.modified())
-            && let Ok(file) = fs::OpenOptions::new().write(true).open(&blob)
-        {
-            let _ = file.set_modified(mtime);
+
+    if storage == ContentStorage::Global {
+        let blob_file = blob_path(root, kind, &entry.id, file_name)?;
+        let existed_before = blob_file.is_file();
+        let blob = publish_blob(root, &target, &entry)?;
+        if !existed_before {
+            // Se conserva la mtime de la descarga: el cache de metadatos de la
+            // instancia se valida por (nombre, mtime, tamaño) y así el nombre
+            // real del mod se resuelve también cuando entra por symlink.
+            if let Ok(mtime) = fs::metadata(&target).and_then(|m| m.modified())
+                && let Ok(file) = fs::OpenOptions::new().write(true).open(&blob)
+            {
+                let _ = file.set_modified(mtime);
+            }
         }
+        retry_on_blocked(|| fs::remove_file(&target))
+            .map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
+        entry.link_kind = None;
+    } else {
+        // Exclusive: el archivo ya está en el gameDir como copia, no se publica blob
+        entry.link_kind = Some(LinkKind::Copy);
     }
-    retry_on_blocked(|| fs::remove_file(&target))
-        .map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
     Ok(entry)
 }
 
