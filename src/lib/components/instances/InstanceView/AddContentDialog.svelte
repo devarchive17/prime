@@ -17,6 +17,7 @@
 		CONTENT_KINDS,
 		KIND_ICONS,
 		availableKey,
+		dedupeAvailable,
 		filterAvailable,
 		isAlreadyAdded,
 		type AvailableScope,
@@ -50,9 +51,10 @@
 		{ value: "exclusive", label: "containerContent.filterExclusive" },
 	] as const;
 
-	const filtered = $derived(filterAvailable(available, kind, search, scope));
+	const unique = $derived(dedupeAvailable(available));
+	const filtered = $derived(filterAvailable(unique, kind, search, scope));
 	const selectedItems = $derived(
-		available.filter((i) => selected.has(availableKey(i))),
+		unique.filter((i) => selected.has(availableKey(i))),
 	);
 
 	$effect(() => {

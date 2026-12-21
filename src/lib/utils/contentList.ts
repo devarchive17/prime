@@ -77,6 +77,18 @@ export function isAlreadyAdded(
 	return entries.some((e) => e.kind === item.kind && e.id === item.id);
 }
 
+export function dedupeAvailable(items: AvailableContent[]): AvailableContent[] {
+	const byId = new Map<string, AvailableContent>();
+	for (const item of items) {
+		const key = `${item.kind}:${item.id}`;
+		const current = byId.get(key);
+		if (!current || (current.exclusive && !item.exclusive)) {
+			byId.set(key, item);
+		}
+	}
+	return [...byId.values()];
+}
+
 export function availableKey(item: AvailableContent): string {
 	return `${item.kind}:${item.id}:${item.origin}:${item.instanceId ?? ""}:${item.exclusive ? "exclusive" : "global"}`;
 }
