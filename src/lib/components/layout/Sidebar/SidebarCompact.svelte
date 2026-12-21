@@ -615,6 +615,7 @@
 
 <DeleteInstanceModal
 	bind:open={showDeleteModal}
+	instanceId={instanceToActOn?.uuid ?? null}
 	instanceName={instanceToActOn?.name ?? ""}
 	onconfirm={handleDelete}
 />

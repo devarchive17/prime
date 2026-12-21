@@ -360,6 +360,62 @@ async fn deleting_an_instance_does_not_follow_symlinks_out_of_it() {
 }
 
 #[tokio::test]
+async fn deleting_containers_keeps_global_blobs_and_other_container_copies() {
+    let (temp, manager) = fixture().await;
+    let exclusive = manager
+        .create_instance("Exclusive".into(), "1.21".into(), None)
+        .await
+        .unwrap();
+    let global = manager
+        .create_instance("Global".into(), "1.21".into(), None)
+        .await
+        .unwrap();
+    let other = manager
+        .create_instance("Other".into(), "1.21".into(), None)
+        .await
+        .unwrap();
+
+    let exclusive_dir = exclusive.get_instance_dir().await;
+    let exclusive_mod = exclusive_dir.join("mods/only-exclusive.jar");
+    tokio_fs::create_dir_all(exclusive_mod.parent().unwrap())
+        .await
+        .unwrap();
+    tokio_fs::write(&exclusive_mod, b"exclusive-bytes")
+        .await
+        .unwrap();
+
+    let blob_dir = temp.path().join("shared-library");
+    tokio_fs::create_dir_all(&blob_dir).await.unwrap();
+    let blob = blob_dir.join("global.jar");
+    tokio_fs::write(&blob, b"global-bytes").await.unwrap();
+    let global_dir = global.get_instance_dir().await;
+    let global_link = global_dir.join("mods/global.jar");
+    tokio_fs::create_dir_all(global_link.parent().unwrap())
+        .await
+        .unwrap();
+    std::fs::hard_link(&blob, &global_link).unwrap();
+
+    let other_dir = other.get_instance_dir().await;
+    let other_copy = other_dir.join("mods/only-exclusive.jar");
+    tokio_fs::create_dir_all(other_copy.parent().unwrap())
+        .await
+        .unwrap();
+    tokio_fs::copy(&exclusive_mod, &other_copy).await.unwrap();
+
+    manager.delete_instance(&exclusive.uuid).await.unwrap();
+    assert!(!exclusive_dir.exists());
+    assert!(other_copy.is_file());
+    assert_eq!(std::fs::read(&other_copy).unwrap(), b"exclusive-bytes");
+
+    manager.delete_instance(&global.uuid).await.unwrap();
+    assert!(!global_dir.exists());
+    assert!(blob.is_file());
+    assert_eq!(std::fs::read(&blob).unwrap(), b"global-bytes");
+    assert!(other_copy.is_file());
+    assert_eq!(std::fs::read(&other_copy).unwrap(), b"exclusive-bytes");
+}
+
+#[tokio::test]
 async fn deleting_an_instance_keeps_shared_content_blobs() {
     let (temp, manager) = fixture().await;
     let handle = create(&manager).await;

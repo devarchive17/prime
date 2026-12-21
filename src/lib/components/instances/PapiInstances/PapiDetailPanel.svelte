@@ -459,6 +459,7 @@
 
 <DeleteInstanceModal
 	bind:open={deleteOpen}
+	instanceId={instance.uuid}
 	instanceName={instance.name}
 	onconfirm={() => void confirmDelete()}
 />

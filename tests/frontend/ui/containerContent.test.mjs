@@ -5,7 +5,6 @@ import {
 	filterEntries,
 	isAlreadyAdded,
 	isPackLockedEntry,
-	selectAvailableForContainer,
 	sortEntries,
 	splitPackEntries,
 } from "../../../src/lib/utils/contentList.ts";
@@ -243,7 +242,7 @@ test("pack group only contains read-only (pack_locked) entries", () => {
 	expect(pack.every(isPackLockedEntry)).toBe(true);
 });
 
-test("selectAvailableForContainer prefers the container's own exclusive copy", () => {
+test("filterAvailable separates global and exclusive copies", () => {
 	const item = (overrides) => ({
 		id: "a".repeat(40),
 		fileName: "shared.jar",
@@ -258,39 +257,22 @@ test("selectAvailableForContainer prefers the container's own exclusive copy", (
 		...overrides,
 	});
 	const store = item({});
-	const own = item({
+	const exclusive = item({
 		fileName: "shared-new.jar",
 		origin: "instance",
 		instanceId: "self",
 		instanceName: "Pack",
 		exclusive: true,
 	});
-	const other = item({
-		origin: "instance",
-		instanceId: "other",
-		instanceName: "Other",
-		exclusive: true,
-	});
+	const items = [store, exclusive];
 
-	const exclusive = selectAvailableForContainer(
-		[store, own],
-		"self",
-		"exclusive",
-	);
-	expect(exclusive).toHaveLength(1);
-	expect(exclusive[0].instanceId).toBe("self");
-
-	const global = selectAvailableForContainer([own, store], "self", "global");
-	expect(global).toHaveLength(1);
-	expect(global[0].origin).toBe("store");
-
-	const foreign = selectAvailableForContainer(
-		[other, store],
-		"self",
-		"exclusive",
-	);
-	expect(foreign).toHaveLength(1);
-	expect(foreign[0].origin).toBe("store");
+	expect(filterAvailable(items, "mod", "", "all")).toHaveLength(2);
+	expect(
+		filterAvailable(items, "mod", "", "global").map((i) => i.origin),
+	).toEqual(["store"]);
+	expect(
+		filterAvailable(items, "mod", "", "exclusive").map((i) => i.instanceId),
+	).toEqual(["self"]);
 });
 
 test("locked group appears when manifest and locked update without remount", () => {

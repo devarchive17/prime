@@ -29,6 +29,7 @@
 		type ContentSort,
 	} from "#lib/utils/contentList.js";
 	import AddContentDialog from "./AddContentDialog.svelte";
+	import StorageBadge from "./StorageBadge.svelte";
 	import { getInstanceWorlds, type WorldDto } from "#lib/api/worlds.js";
 
 	let {
@@ -259,6 +260,9 @@
 				? (worldNameByFolder.get(entry.fileName) ?? entry.fileName)
 				: entry.fileName}</span
 		>
+		{#if kind !== "world"}
+			<StorageBadge mode={manifest?.content_storage ?? "global"} />
+		{/if}
 		<span class="row-date">{addedDate(entry)}</span>
 		{#if entry.broken}
 			<span
@@ -480,7 +484,6 @@
 	<AddContentDialog
 		bind:open={addOpen}
 		instanceId={instance.uuid}
-		contentStorage={manifest?.content_storage ?? "global"}
 		{entries}
 		onviewinstalled={(k) => onviewinstalled?.(k)}
 		onadded={async () => {

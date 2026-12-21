@@ -3,10 +3,10 @@ import type {
 	AvailableContent,
 	ContainerContentEntry,
 	ContentKind,
-	ContentStorage,
 } from "#lib/api/containerContent.js";
 
 export type ContentSort = "az" | "za" | "recent";
+export type AvailableScope = "all" | "global" | "exclusive";
 
 export const CONTENT_KINDS: ContentKind[] = [
 	"mod",
@@ -77,42 +77,23 @@ export function isAlreadyAdded(
 	return entries.some((e) => e.kind === item.kind && e.id === item.id);
 }
 
+export function availableKey(item: AvailableContent): string {
+	return `${item.kind}:${item.id}:${item.origin}:${item.instanceId ?? ""}:${item.exclusive ? "exclusive" : "global"}`;
+}
+
 export function filterAvailable(
 	items: AvailableContent[],
 	kind: ContentKind,
 	search: string,
+	scope: AvailableScope = "all",
 ): AvailableContent[] {
 	return items
-		.filter((i) => i.kind === kind && matchesQuery(search, [i.fileName]))
+		.filter(
+			(i) =>
+				i.kind === kind &&
+				matchesQuery(search, [i.fileName]) &&
+				(scope === "all" ||
+					(scope === "exclusive" ? i.exclusive : !i.exclusive)),
+		)
 		.sort((a, b) => a.fileName.localeCompare(b.fileName));
-}
-
-export function selectAvailableForContainer(
-	items: AvailableContent[],
-	instanceId: string,
-	storage: ContentStorage,
-): AvailableContent[] {
-	const byId = new Map<string, AvailableContent>();
-	const ownExclusive = (item: AvailableContent) =>
-		storage === "exclusive" &&
-		item.exclusive &&
-		item.instanceId === instanceId;
-	for (const item of items) {
-		const key = `${item.kind}:${item.id}`;
-		const current = byId.get(key);
-		if (!current) {
-			byId.set(key, item);
-			continue;
-		}
-		if (ownExclusive(item) && !ownExclusive(current)) {
-			byId.set(key, item);
-		} else if (
-			!ownExclusive(current) &&
-			current.origin !== "store" &&
-			item.origin === "store"
-		) {
-			byId.set(key, item);
-		}
-	}
-	return [...byId.values()];
 }

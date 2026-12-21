@@ -11,28 +11,27 @@
 		type AvailableContent,
 		type ContainerContentEntry,
 		type ContentKind,
-		type ContentStorage,
 	} from "#lib/api/containerContent.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import {
 		CONTENT_KINDS,
 		KIND_ICONS,
+		availableKey,
 		filterAvailable,
 		isAlreadyAdded,
-		selectAvailableForContainer,
+		type AvailableScope,
 	} from "#lib/utils/contentList.js";
+	import StorageBadge from "./StorageBadge.svelte";
 
 	let {
 		open = $bindable(false),
 		instanceId,
-		contentStorage,
 		entries,
 		onadded,
 		onviewinstalled,
 	}: {
 		open: boolean;
 		instanceId: string;
-		contentStorage: ContentStorage;
 		entries: ContainerContentEntry[];
 		onadded: () => void;
 		onviewinstalled?: (kind: ContentKind) => void;
@@ -43,14 +42,17 @@
 	let adding = $state(false);
 	let search = $state("");
 	let kind = $state<ContentKind>("mod");
+	let scope = $state<AvailableScope>("all");
 	const selected = new SvelteSet<string>();
+	const scopes = [
+		{ value: "all", label: "containerContent.filterAll" },
+		{ value: "global", label: "containerContent.filterGlobal" },
+		{ value: "exclusive", label: "containerContent.filterExclusive" },
+	] as const;
 
-	const visible = $derived(
-		selectAvailableForContainer(available, instanceId, contentStorage),
-	);
-	const filtered = $derived(filterAvailable(visible, kind, search));
+	const filtered = $derived(filterAvailable(available, kind, search, scope));
 	const selectedItems = $derived(
-		visible.filter((i) => selected.has(`${i.kind}:${i.id}`)),
+		available.filter((i) => selected.has(availableKey(i))),
 	);
 
 	$effect(() => {
@@ -58,18 +60,15 @@
 		loading = true;
 		selected.clear();
 		search = "";
+		scope = "all";
 		void listAvailableContent()
 			.then((items) => (available = items))
 			.catch((e) => showError(t("errors.title"), String(e)))
 			.finally(() => (loading = false));
 	});
 
-	function itemKey(item: AvailableContent) {
-		return `${item.kind}:${item.id}`;
-	}
-
 	function toggle(item: AvailableContent, checked: boolean) {
-		const key = itemKey(item);
+		const key = availableKey(item);
 		if (checked) selected.add(key);
 		else selected.delete(key);
 	}
@@ -78,7 +77,11 @@
 		if (adding || selectedItems.length === 0) return;
 		adding = true;
 		const failures: string[] = [];
+		const addedIds = new SvelteSet<string>();
 		for (const item of selectedItems) {
+			const idKey = `${item.kind}:${item.id}`;
+			if (addedIds.has(idKey)) continue;
+			addedIds.add(idKey);
 			try {
 				await addContainerContent(
 					instanceId,
@@ -105,11 +108,14 @@
 				name: item.instanceName,
 			});
 		}
-		return item.instanceName
-			? t("containerContent.originInstance", {
-					name: item.instanceName,
-				})
-			: t("containerContent.originStore");
+		return t("containerContent.originStore");
+	}
+
+	function exclusiveWarning(item: AvailableContent) {
+		if (!item.exclusive || !item.instanceName) return "";
+		return t("containerContent.exclusiveCopyWarning", {
+			name: item.instanceName,
+		});
 	}
 </script>
 
@@ -146,6 +152,18 @@
 			aria-label={t("containerContent.search")}
 		/>
 	</div>
+	<div class="filters" role="group" aria-label={t("containerContent.filter")}>
+		{#each scopes as option (option.value)}
+			<button
+				type="button"
+				class:active={scope === option.value}
+				aria-pressed={scope === option.value}
+				onclick={() => (scope = option.value)}
+			>
+				{t(option.label)}
+			</button>
+		{/each}
+	</div>
 	{#if kind === "world"}
 		<p class="hint">{t("containerContent.worldCopyNotice")}</p>
 	{/if}
@@ -157,20 +175,21 @@
 		<div class="list-box">
 			<VirtualList
 				items={filtered}
-				itemHeight={44}
-				keyFn={(item: AvailableContent) => itemKey(item)}
+				itemHeight={58}
+				keyFn={(item: AvailableContent) => availableKey(item)}
 			>
 				{#snippet children(item: AvailableContent)}
 					{@const added = isAlreadyAdded(item, entries)}
+					{@const warning = exclusiveWarning(item)}
 					<label
 						class="row"
 						class:added
-						class:selected={selected.has(itemKey(item))}
+						class:selected={selected.has(availableKey(item))}
 					>
 						<input
 							type="checkbox"
 							disabled={added}
-							checked={selected.has(itemKey(item))}
+							checked={selected.has(availableKey(item))}
 							onchange={(e) =>
 								toggle(
 									item,
@@ -179,15 +198,25 @@
 								)}
 						/>
 						<Icon name={KIND_ICONS[item.kind]} size={16} />
-						<span class="row-name" title={item.fileName}
-							>{item.fileName}</span
-						>
+						<span class="row-main">
+							<span class="row-name" title={item.fileName}
+								>{item.fileName}</span
+							>
+							{#if warning}
+								<span class="row-warning" title={warning}
+									>{warning}</span
+								>
+							{/if}
+						</span>
 						{#if item.legacy}
 							<span class="badge"
 								>{t("containerContent.dialog.legacy")}</span
 							>
 						{/if}
-						<span class="origin">{originLabel(item)}</span>
+						<StorageBadge
+							mode={item.exclusive ? "exclusive" : "global"}
+							label={originLabel(item)}
+						/>
 						{#if added}
 							<span class="badge"
 								>{t("containerContent.dialog.added")}</span
@@ -261,6 +290,20 @@
 		border-color: var(--accent-primary);
 		background: var(--bg-item-active);
 	}
+	.filters {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.filters button {
+		padding: 5px 10px;
+		font-size: 0.75rem;
+	}
+	.filters button.active {
+		border-color: var(--accent-primary);
+		background: var(--bg-item-active);
+		color: var(--accent-primary);
+	}
 	.search-field {
 		display: flex;
 		align-items: center;
@@ -290,7 +333,7 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		height: 44px;
+		height: 58px;
 		padding: 0 12px;
 		cursor: pointer;
 		font-size: 0.82rem;
@@ -329,16 +372,23 @@
 	input[type="checkbox"]:disabled {
 		cursor: not-allowed;
 	}
-	.row-name {
+	.row-main {
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.row-name {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.origin {
+	.row-warning {
 		color: var(--text-secondary);
-		font-size: 0.75rem;
+		font-size: 0.68rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.badge {
