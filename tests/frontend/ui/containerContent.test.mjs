@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	CONTENT_KINDS,
+	availableMode,
 	dedupeAvailable,
 	filterAvailable,
 	filterEntries,
@@ -310,6 +311,44 @@ test("dedupeAvailable keeps only the global row when sha1 exists in both", () =>
 	expect(onlyExclusive).toHaveLength(1);
 	expect(onlyExclusive[0].fileName).toBe("shared-copy.jar");
 	expect(onlyExclusive[0].exclusive).toBe(true);
+});
+
+test("added exclusive copy shows Exclusive badge even with global blob", () => {
+	const id = "a".repeat(40);
+	const item = (overrides) => ({
+		id,
+		fileName: "shared.jar",
+		kind: "mod",
+		size: 1,
+		origin: "store",
+		instanceId: null,
+		instanceName: null,
+		legacy: false,
+		exclusive: false,
+		path: "/store/shared.jar",
+		...overrides,
+	});
+	const store = item({});
+	const exclusive = item({
+		fileName: "shared-copy.jar",
+		origin: "instance",
+		instanceId: "self",
+		instanceName: "Pack",
+		exclusive: true,
+		path: "/game/mods/shared-copy.jar",
+	});
+	const rows = dedupeAvailable([exclusive, store]);
+	expect(rows).toHaveLength(1);
+
+	const ownEntries = [
+		{ ...entry("shared-copy.jar", "mod", 0, id), linkKind: "copy" },
+	];
+	expect(isAlreadyAdded(rows[0], ownEntries)).toBe(true);
+	expect(availableMode(rows[0], ownEntries, "exclusive")).toBe("exclusive");
+
+	const otherEntries = [];
+	expect(isAlreadyAdded(rows[0], otherEntries)).toBe(false);
+	expect(availableMode(rows[0], otherEntries, "global")).toBe("global");
 });
 
 test("locked group appears when manifest and locked update without remount", () => {

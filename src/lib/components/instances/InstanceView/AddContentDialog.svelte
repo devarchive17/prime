@@ -11,12 +11,14 @@
 		type AvailableContent,
 		type ContainerContentEntry,
 		type ContentKind,
+		type ContentStorage,
 	} from "#lib/api/containerContent.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import {
 		CONTENT_KINDS,
 		KIND_ICONS,
 		availableKey,
+		availableMode,
 		dedupeAvailable,
 		filterAvailable,
 		isAlreadyAdded,
@@ -27,12 +29,14 @@
 	let {
 		open = $bindable(false),
 		instanceId,
+		contentStorage,
 		entries,
 		onadded,
 		onviewinstalled,
 	}: {
 		open: boolean;
 		instanceId: string;
+		contentStorage: ContentStorage;
 		entries: ContainerContentEntry[];
 		onadded: () => void;
 		onviewinstalled?: (kind: ContentKind) => void;
@@ -52,7 +56,13 @@
 	] as const;
 
 	const unique = $derived(dedupeAvailable(available));
-	const filtered = $derived(filterAvailable(unique, kind, search, scope));
+	const filtered = $derived.by(() => {
+		const rows = filterAvailable(unique, kind, search, "all");
+		if (scope === "all") return rows;
+		return rows.filter(
+			(i) => availableMode(i, entries, contentStorage) === scope,
+		);
+	});
 	const selectedItems = $derived(
 		unique.filter((i) => selected.has(availableKey(i))),
 	);
@@ -104,8 +114,14 @@
 		}
 	}
 
-	function originLabel(item: AvailableContent) {
-		if (item.exclusive && item.instanceName) {
+	function badgeLabel(item: AvailableContent) {
+		const mode = availableMode(item, entries, contentStorage);
+		if (isAlreadyAdded(item, entries)) {
+			return mode === "exclusive"
+				? t("containerContent.badgeExclusive")
+				: t("containerContent.badgeGlobal");
+		}
+		if (mode === "exclusive" && item.instanceName) {
 			return t("containerContent.originExclusive", {
 				name: item.instanceName,
 			});
@@ -113,8 +129,8 @@
 		return t("containerContent.originStore");
 	}
 
-	function exclusiveWarning(item: AvailableContent) {
-		if (!item.exclusive || !item.instanceName) return "";
+	function exclusiveWarning(item: AvailableContent, added: boolean) {
+		if (added || !item.exclusive || !item.instanceName) return "";
 		return t("containerContent.exclusiveCopyWarning", {
 			name: item.instanceName,
 		});
@@ -182,7 +198,8 @@
 			>
 				{#snippet children(item: AvailableContent)}
 					{@const added = isAlreadyAdded(item, entries)}
-					{@const warning = exclusiveWarning(item)}
+					{@const mode = availableMode(item, entries, contentStorage)}
+					{@const warning = exclusiveWarning(item, added)}
 					<label
 						class="row"
 						class:added
@@ -215,10 +232,7 @@
 								>{t("containerContent.dialog.legacy")}</span
 							>
 						{/if}
-						<StorageBadge
-							mode={item.exclusive ? "exclusive" : "global"}
-							label={originLabel(item)}
-						/>
+						<StorageBadge {mode} label={badgeLabel(item)} />
 						{#if added}
 							<span class="badge"
 								>{t("containerContent.dialog.added")}</span

@@ -3,10 +3,12 @@ import type {
 	AvailableContent,
 	ContainerContentEntry,
 	ContentKind,
+	ContentStorage,
 } from "#lib/api/containerContent.js";
 
 export type ContentSort = "az" | "za" | "recent";
 export type AvailableScope = "all" | "global" | "exclusive";
+export type AvailableMode = "global" | "exclusive";
 
 export const CONTENT_KINDS: ContentKind[] = [
 	"mod",
@@ -75,6 +77,20 @@ export function isAlreadyAdded(
 	entries: ContainerContentEntry[],
 ): boolean {
 	return entries.some((e) => e.kind === item.kind && e.id === item.id);
+}
+
+export function availableMode(
+	item: AvailableContent,
+	entries: ContainerContentEntry[],
+	storage: ContentStorage,
+): AvailableMode {
+	const own = entries.find((e) => e.kind === item.kind && e.id === item.id);
+	if (own) {
+		return storage === "exclusive" && own.linkKind === "copy"
+			? "exclusive"
+			: "global";
+	}
+	return item.exclusive ? "exclusive" : "global";
 }
 
 export function dedupeAvailable(items: AvailableContent[]): AvailableContent[] {
