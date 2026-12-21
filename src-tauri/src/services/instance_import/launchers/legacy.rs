@@ -362,6 +362,7 @@ async fn import_legacy_instance(
             .set_content_manifest(ContainerManifest {
                 schema_version: ContainerManifest::default().schema_version,
                 content_storage: crate::services::container::ContentStorage::Exclusive,
+                shared_with_others: false,
                 entries,
             })
             .await;

@@ -16,6 +16,7 @@ fn entry() -> ContainerContentEntry {
         enabled: true,
         added_at: 1_700_000_000,
         link_kind: Some(LinkKind::Symlink),
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     }
@@ -99,6 +100,7 @@ fn manifest_normalizes_ids_and_rejects_bad_ones() {
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![content],
     };
     manifest.validate().unwrap();
@@ -326,6 +328,7 @@ fn hardlink_remove_only_unlinks_the_shared_inode() {
         enabled: true,
         added_at: 1,
         link_kind: Some(LinkKind::Hardlink),
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     };
@@ -591,6 +594,7 @@ fn scan_available_dedups_by_sha1_and_flags_loose_files_as_legacy() {
     let manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![ContainerContentEntry {
             id: shared_id.clone(),
             file_name: "managed.jar".into(),
@@ -598,6 +602,7 @@ fn scan_available_dedups_by_sha1_and_flags_loose_files_as_legacy() {
             enabled: true,
             added_at: 1,
             link_kind: Some(LinkKind::Copy),
+            source_container_id: None,
             broken: false,
             pack_locked: false,
         }],
@@ -636,6 +641,7 @@ fn available_content_serializes_with_camel_case_keys_for_the_frontend() {
         instance_name: Some("Pack".into()),
         legacy: true,
         exclusive: false,
+        shared: false,
         path: PathBuf::from("/tmp/legacy.jar"),
     };
     let json: serde_json::Value =
@@ -765,6 +771,7 @@ async fn deploy_patches_options_txt_in_the_configured_game_dir() {
         enabled: true,
         added_at: 1,
         link_kind: None,
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     });
@@ -1136,6 +1143,7 @@ fn merge_adopted_entries_is_idempotent_by_kind_and_file_name_even_if_sha_changes
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![entry()],
     };
     let mut updated = entry();
@@ -1503,6 +1511,7 @@ fn scan_available_lists_exclusive_files_with_their_container_origin() {
     let manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Exclusive,
+        shared_with_others: false,
         entries: vec![entry],
     };
 
@@ -1553,6 +1562,7 @@ fn scan_available_keeps_exclusive_entry_when_store_has_same_sha1() {
     let manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Exclusive,
+        shared_with_others: false,
         entries: vec![entry],
     };
 
@@ -1670,6 +1680,7 @@ fn convert_exclusive_to_global_publishes_blobs_and_leaves_worlds_alone() {
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Exclusive,
+        shared_with_others: false,
         entries: vec![mod_entry.clone(), world_entry.clone()],
     };
     let conversion = store::convert_storage(
@@ -1723,6 +1734,7 @@ fn convert_global_to_exclusive_copies_files_and_keeps_blobs() {
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![mod_entry.clone()],
     };
     let conversion = store::convert_storage(
@@ -1756,6 +1768,7 @@ fn convert_storage_fails_without_changing_manifest_when_a_file_is_missing() {
     let mut manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Exclusive,
+        shared_with_others: false,
         entries: vec![mod_entry],
     };
 
@@ -1911,6 +1924,7 @@ async fn manager_convert_storage_preserves_preexisting_store_blobs_and_listing()
         .set_content_manifest(ContainerManifest {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Exclusive,
+            shared_with_others: false,
             entries: vec![new_shared_entry.clone(), new_clash_entry.clone()],
         })
         .await;
@@ -1964,6 +1978,7 @@ async fn manager_convert_storage_preserves_preexisting_store_blobs_and_listing()
     let other_manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![shared_entry.clone(), clash_entry.clone()],
     };
     ContainerManager::convert_storage_locked_with(
@@ -2029,6 +2044,7 @@ async fn manager_convert_storage_locked_exclusive_to_global_persists_and_reflect
     let manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Exclusive,
+        shared_with_others: false,
         entries: vec![mod_entry.clone()],
     };
     handle.set_content_manifest(manifest).await;
@@ -2083,6 +2099,7 @@ async fn manager_convert_storage_locked_global_to_exclusive_copies_files_and_kee
     let manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![mod_entry.clone()],
     };
     handle.set_content_manifest(manifest).await;
@@ -2142,6 +2159,7 @@ async fn manager_convert_global_to_exclusive_removes_unused_blob_when_enabled() 
         .set_content_manifest(ContainerManifest {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Global,
+            shared_with_others: false,
             entries: vec![mod_entry.clone()],
         })
         .await;
@@ -2192,12 +2210,14 @@ async fn manager_convert_global_to_exclusive_keeps_blob_used_by_another_containe
         .set_content_manifest(ContainerManifest {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Global,
+            shared_with_others: false,
             entries: vec![mod_entry.clone()],
         })
         .await;
     let other_manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![mod_entry.clone()],
     };
     let guard = handle.try_lock_files().unwrap();
@@ -2247,6 +2267,7 @@ async fn manager_convert_global_to_exclusive_keeps_blobs_when_cleanup_disabled()
         .set_content_manifest(ContainerManifest {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Global,
+            shared_with_others: false,
             entries: vec![mod_entry.clone()],
         })
         .await;
@@ -2293,6 +2314,7 @@ async fn manager_convert_global_to_exclusive_keeps_blobs_when_manifest_save_fail
         .set_content_manifest(ContainerManifest {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Global,
+            shared_with_others: false,
             entries: vec![mod_entry.clone()],
         })
         .await;
@@ -2364,12 +2386,14 @@ async fn manager_convert_global_to_exclusive_leaves_other_container_blobs_intact
         .set_content_manifest(ContainerManifest {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Global,
+            shared_with_others: false,
             entries: vec![own_entry.clone()],
         })
         .await;
     let other_manifest = ContainerManifest {
         schema_version: SCHEMA_VERSION,
         content_storage: ContentStorage::Global,
+        shared_with_others: false,
         entries: vec![other_entry],
     };
     let guard = handle.try_lock_files().unwrap();
@@ -2388,4 +2412,155 @@ async fn manager_convert_global_to_exclusive_leaves_other_container_blobs_intact
     assert_eq!(removed, 1);
     assert_eq!(std::fs::read(&other_blob).unwrap(), before_blob);
     assert_eq!(std::fs::read(&other_sidecar).unwrap(), before_sidecar);
+}
+
+async fn shared_source_fixture(
+    temp: &tempfile::TempDir,
+    name: &str,
+) -> (InstanceHandle, PathBuf, PathBuf) {
+    let (handle, _instance_dir, game_dir, store_root) = make_test_instance(temp, name);
+    let file = game_dir.join("mods/shared.jar");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"shared mod").unwrap();
+    let mut item = entry();
+    item.file_name = "shared.jar".into();
+    item.id = compute_file_sha1(&file).unwrap();
+    item.link_kind = Some(LinkKind::Copy);
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Exclusive,
+            shared_with_others: false,
+            entries: vec![item],
+        })
+        .await;
+    (handle, game_dir, store_root)
+}
+
+#[tokio::test]
+async fn manager_sharing_controls_exclusive_availability_and_imports() {
+    let temp = tempfile::tempdir().unwrap();
+    let (source, source_game, store_root) = shared_source_fixture(&temp, "shared-source").await;
+    let (target, _target_dir, target_game, _) = make_test_instance(&temp, "shared-target");
+    let source_id = source.uuid.to_string();
+    let source_file = source_game.join("mods/shared.jar");
+
+    let scan = |manifest: ContainerManifest| {
+        store::scan_available(
+            &store_root,
+            vec![InstanceScan {
+                id: source_id.clone(),
+                name: "shared-source".into(),
+                game_dir: source_game.clone(),
+                version: "1.21".into(),
+                manifest,
+            }],
+        )
+    };
+    let listed = scan(source.get_content_manifest().await);
+    assert!(listed.iter().any(|item| item.exclusive && !item.shared));
+
+    let error = ContainerManager::add_content_on(
+        &target,
+        Some(&source),
+        &store_root,
+        source_file.clone(),
+        ContentKind::Mod,
+        "shared.jar".into(),
+        Some(source_id.clone()),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("no comparte"), "{error}");
+    assert!(target.get_content_manifest().await.entries.is_empty());
+
+    let mut manifest = source.get_content_manifest().await;
+    manifest.shared_with_others = true;
+    ContainerManager::set_manifest_on(&source, manifest)
+        .await
+        .unwrap();
+    let listed = scan(source.get_content_manifest().await);
+    assert!(listed.iter().any(|item| item.exclusive && item.shared));
+
+    let added = ContainerManager::add_content_on(
+        &target,
+        Some(&source),
+        &store_root,
+        source_file,
+        ContentKind::Mod,
+        "shared.jar".into(),
+        Some(source_id.clone()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        added.source_container_id.as_deref(),
+        Some(source_id.as_str())
+    );
+    let target_manifest = target.get_content_manifest().await;
+    assert_eq!(target_manifest.entries.len(), 1);
+    assert_eq!(
+        target_manifest.entries[0].source_container_id.as_deref(),
+        Some(source_id.as_str())
+    );
+    assert_eq!(
+        std::fs::read(target_game.join("mods/shared.jar")).unwrap(),
+        b"shared mod"
+    );
+
+    let handles = vec![source.clone(), target.clone()];
+    let state = ContainerManager::get_manifest_from(&target, &handles, &store_root)
+        .await
+        .unwrap();
+    assert!(!state.entries[0].broken);
+
+    let mut manifest = source.get_content_manifest().await;
+    manifest.shared_with_others = false;
+    ContainerManager::set_manifest_on(&source, manifest)
+        .await
+        .unwrap();
+    let state = ContainerManager::get_manifest_from(&target, &handles, &store_root)
+        .await
+        .unwrap();
+    assert!(state.entries[0].broken);
+    assert!(target_game.join("mods/shared.jar").is_file());
+}
+
+#[tokio::test]
+async fn manager_deleting_source_marks_imported_references_broken_without_touching_target() {
+    let temp = tempfile::tempdir().unwrap();
+    let (source, source_game, store_root) = shared_source_fixture(&temp, "deleted-source").await;
+    let (target, _target_dir, target_game, _) = make_test_instance(&temp, "broken-target");
+    let source_id = source.uuid.to_string();
+    let source_file = source_game.join("mods/shared.jar");
+
+    let mut manifest = source.get_content_manifest().await;
+    manifest.shared_with_others = true;
+    ContainerManager::set_manifest_on(&source, manifest)
+        .await
+        .unwrap();
+    ContainerManager::add_content_on(
+        &target,
+        Some(&source),
+        &store_root,
+        source_file,
+        ContentKind::Mod,
+        "shared.jar".into(),
+        Some(source_id),
+    )
+    .await
+    .unwrap();
+
+    let before_manifest = target.get_content_manifest().await;
+    let before_bytes = std::fs::read(target_game.join("mods/shared.jar")).unwrap();
+    let state =
+        ContainerManager::get_manifest_from(&target, std::slice::from_ref(&target), &store_root)
+            .await
+            .unwrap();
+    assert!(state.entries[0].broken);
+    assert_eq!(target.get_content_manifest().await, before_manifest);
+    assert_eq!(
+        std::fs::read(target_game.join("mods/shared.jar")).unwrap(),
+        before_bytes
+    );
 }

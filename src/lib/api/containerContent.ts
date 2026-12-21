@@ -12,6 +12,7 @@ export interface ContainerContentEntry {
 	enabled: boolean;
 	addedAt: number;
 	linkKind: LinkKind | null;
+	sourceContainerId?: string | null;
 	broken: boolean;
 	/** Del pack con el pack bloqueado, calculado en el backend. */
 	packLocked: boolean;
@@ -20,6 +21,7 @@ export interface ContainerContentEntry {
 export interface ContainerManifest {
 	schema_version: number;
 	content_storage: ContentStorage;
+	shared_with_others: boolean;
 	entries: ContainerContentEntry[];
 }
 
@@ -33,6 +35,7 @@ export interface AvailableContent {
 	instanceName: string | null;
 	legacy: boolean;
 	exclusive: boolean;
+	shared: boolean;
 	path: string;
 }
 
@@ -67,12 +70,14 @@ export function addContainerContent(
 	sourcePath: string,
 	kind: ContentKind,
 	fileName: string,
+	sourceContainerId: string | null = null,
 ): Promise<ContainerContentEntry> {
 	return invoke("add_container_content", {
 		instanceId,
 		sourcePath,
 		kind,
 		fileName,
+		sourceContainerId,
 	});
 }
 

@@ -549,6 +549,7 @@ fn add_world_entry(
         enabled: true,
         added_at: now_secs(),
         link_kind: Some(LinkKind::Copy),
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     };
@@ -625,6 +626,7 @@ pub fn add_entry_with_storage(
         enabled: true,
         added_at: now_secs(),
         link_kind: None,
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     };
@@ -701,6 +703,7 @@ pub fn publish_download(
         enabled: true,
         added_at: now_secs(),
         link_kind: None,
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     };
@@ -948,6 +951,7 @@ pub(super) fn convert_storage(
         manifest.entries[plan.index] = plan.entry;
     }
     manifest.content_storage = target_storage;
+    manifest.shared_with_others = false;
     Ok(StorageConversion {
         backups,
         affected_entries,
@@ -1704,6 +1708,7 @@ pub struct AvailableContent {
     pub instance_name: Option<String>,
     pub legacy: bool,
     pub exclusive: bool,
+    pub shared: bool,
     pub path: PathBuf,
 }
 
@@ -1818,6 +1823,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_name: None,
                 legacy: false,
                 exclusive: false,
+                shared: false,
                 path: entry.path(),
             });
         }
@@ -1852,6 +1858,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_name: None,
                 legacy: false,
                 exclusive: false,
+                shared: false,
                 path: entry.path(),
             });
         }
@@ -1915,6 +1922,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_name: Some(instance.name.clone()),
                 legacy: false,
                 exclusive: true,
+                shared: instance.manifest.shared_with_others,
                 path: path.to_path_buf(),
             });
         }
@@ -1983,6 +1991,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                     instance_name: Some(instance.name.clone()),
                     legacy: true,
                     exclusive: false,
+                    shared: false,
                     path: entry.path(),
                 });
             }
@@ -2029,6 +2038,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 instance_name: Some(instance.name.clone()),
                 legacy: true,
                 exclusive: false,
+                shared: false,
                 path: entry.path(),
             });
         }

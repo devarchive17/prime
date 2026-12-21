@@ -113,6 +113,11 @@
 				{#if project.installed?.storage}
 					<StorageBadge mode={project.installed.storage} />
 				{/if}
+				{#if project.installed?.source_container_id}
+					<span class="imported-badge"
+						>{t("containerContent.importedFromOther")}</span
+					>
+				{/if}
 			</span>
 		</span>
 	</button>
@@ -322,6 +327,13 @@
 		background: var(--surface-raised);
 		color: var(--text-primary);
 		line-height: 1.2;
+	}
+	.imported-badge {
+		padding: 1px 5px;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-secondary);
+		white-space: nowrap;
 	}
 	.status-badge.muted {
 		color: var(--text-muted);

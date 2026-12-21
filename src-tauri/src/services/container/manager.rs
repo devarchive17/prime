@@ -5,8 +5,8 @@ use std::time::Instant;
 use tracing::{info, warn};
 
 use crate::core::{AppEvent, emit};
-use crate::services::{InstanceHandle, InstanceManager, SettingsManager};
-use std::collections::BTreeSet;
+use crate::services::{InstanceHandle, InstanceManager, SettingsManager, compute_file_sha1};
+use std::collections::{BTreeSet, HashMap};
 
 use super::model::{
     ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind,
@@ -112,27 +112,91 @@ struct StorageConversionOutcome {
     manifest: ContainerManifest,
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct SourceContainerState {
+    pub shared: bool,
+    pub entries: Vec<(ContentKind, String)>,
+}
+
+impl SourceContainerState {
+    fn serves(&self, entry: &ContainerContentEntry) -> bool {
+        self.shared
+            && self
+                .entries
+                .iter()
+                .any(|(kind, id)| *kind == entry.kind && id == &entry.id)
+    }
+}
+
+pub(crate) async fn source_states(
+    handles: &[InstanceHandle],
+) -> HashMap<String, SourceContainerState> {
+    let mut states = HashMap::new();
+    for handle in handles {
+        let manifest = handle.get_content_manifest().await;
+        states.insert(
+            handle.uuid.to_string(),
+            SourceContainerState {
+                shared: manifest.content_storage == ContentStorage::Exclusive
+                    && manifest.shared_with_others,
+                entries: manifest
+                    .entries
+                    .iter()
+                    .map(|entry| (entry.kind, entry.id.clone()))
+                    .collect(),
+            },
+        );
+    }
+    states
+}
+
+fn apply_manifest_state(
+    manifest: &mut ContainerManifest,
+    root: &Path,
+    game_dir: &Path,
+    version: &str,
+    sources: &HashMap<String, SourceContainerState>,
+) {
+    let storage = manifest.content_storage;
+    for entry in &mut manifest.entries {
+        let source_ok = entry
+            .source_container_id
+            .as_deref()
+            .is_none_or(|id| sources.get(id).is_some_and(|source| source.serves(entry)));
+        entry.broken = !source_ok || store::entry_broken(root, game_dir, version, storage, entry);
+    }
+}
+
 impl ContainerManager {
     pub async fn get_manifest(id: &str) -> Result<ContainerManifest, String> {
-        let started = Instant::now();
-        let handle = InstanceManager::get()
+        let manager = InstanceManager::get();
+        let handle = manager
             .get_handle(id)
             .await
             .ok_or_else(|| "Contenedor no encontrado".to_string())?;
+        let handles = manager.get_all_handles().await;
+        Self::get_manifest_from(&handle, &handles, &store::content_root()).await
+    }
+
+    pub(crate) async fn get_manifest_from(
+        handle: &InstanceHandle,
+        handles: &[InstanceHandle],
+        root: &Path,
+    ) -> Result<ContainerManifest, String> {
+        let started = Instant::now();
         let mut manifest = handle.get_content_manifest().await;
-        let root = store::content_root();
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
-        for entry in &mut manifest.entries {
+        let sources = source_states(handles).await;
+        for entry in &manifest.entries {
             if entry.link_kind == Some(LinkKind::Legacy) {
                 warn!(
                     "Entrada legacy antigua en el manifiesto de {}; se trata como archivo suelto",
                     entry.file_name
                 );
             }
-            entry.broken =
-                store::entry_broken(&root, &game_dir, &version, manifest.content_storage, entry);
         }
+        apply_manifest_state(&mut manifest, root, &game_dir, &version, &sources);
         let state = crate::services::modpack::read_state(&handle.get_instance_dir().await).await?;
         for entry in &mut manifest.entries {
             entry.pack_locked = state.as_ref().is_some_and(|state| {
@@ -141,7 +205,7 @@ impl ContainerManager {
             });
         }
         info!(
-            instance = %id,
+            instance = %handle.uuid,
             entries = manifest.entries.len(),
             elapsed_ms = %started.elapsed().as_millis(),
             "get_manifest"
@@ -332,16 +396,23 @@ impl ContainerManager {
         }
     }
 
-    pub async fn set_manifest(id: &str, mut manifest: ContainerManifest) -> Result<(), String> {
+    pub async fn set_manifest(id: &str, manifest: ContainerManifest) -> Result<(), String> {
+        let handle = InstanceManager::get()
+            .get_handle(id)
+            .await
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
+        Self::set_manifest_on(&handle, manifest).await
+    }
+
+    pub(crate) async fn set_manifest_on(
+        handle: &InstanceHandle,
+        mut manifest: ContainerManifest,
+    ) -> Result<(), String> {
         manifest.validate()?;
         for entry in &mut manifest.entries {
             entry.broken = false;
             entry.pack_locked = false;
         }
-        let handle = InstanceManager::get()
-            .get_handle(id)
-            .await
-            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
 
         let guard = handle.try_lock_files()?;
         if handle.is_busy() {
@@ -505,11 +576,73 @@ impl ContainerManager {
         source: PathBuf,
         kind: ContentKind,
         file_name: String,
+        source_container_id: Option<String>,
     ) -> Result<ContainerContentEntry, String> {
-        let handle = InstanceManager::get()
+        let manager = InstanceManager::get();
+        let handle = manager
             .get_handle(id)
             .await
             .ok_or_else(|| "Contenedor no encontrado".to_string())?;
+        let source_container = match source_container_id.as_deref() {
+            Some(source_id) => Some(
+                manager
+                    .get_handle(source_id)
+                    .await
+                    .ok_or_else(|| "El contenedor de origen no existe".to_string())?,
+            ),
+            None => None,
+        };
+        Self::add_content_on(
+            &handle,
+            source_container.as_ref(),
+            &store::content_root(),
+            source,
+            kind,
+            file_name,
+            source_container_id,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn add_content_on(
+        handle: &InstanceHandle,
+        source_container: Option<&InstanceHandle>,
+        root: &Path,
+        source: PathBuf,
+        kind: ContentKind,
+        file_name: String,
+        source_container_id: Option<String>,
+    ) -> Result<ContainerContentEntry, String> {
+        if source_container_id.is_some() {
+            let source_container =
+                source_container.ok_or_else(|| "El contenedor de origen no existe".to_string())?;
+            if source_container.uuid.as_ref() == handle.uuid.as_ref() {
+                return Err("No se puede importar contenido desde el mismo contenedor".into());
+            }
+            if kind == ContentKind::World {
+                return Err("Los mundos no se comparten entre contenedores".into());
+            }
+            let source_manifest = source_container.get_content_manifest().await;
+            if source_manifest.content_storage != ContentStorage::Exclusive
+                || !source_manifest.shared_with_others
+            {
+                return Err("Este contenedor no comparte sus recursos".into());
+            }
+            let id = compute_file_sha1(&source)?;
+            let belongs = source_manifest.entries.iter().any(|entry| {
+                entry.kind == kind
+                    && entry.id.eq_ignore_ascii_case(&id)
+                    && entry.file_name == file_name
+            });
+            if !belongs {
+                return Err(format!(
+                    "El recurso '{}' no pertenece al contenedor de origen",
+                    file_name
+                ));
+            }
+        }
+
         let guard = handle.try_lock_files()?;
         if handle.is_busy() {
             return Err(
@@ -530,10 +663,10 @@ impl ContainerManager {
         }
         let game_dir = handle.get_game_dir().await;
         let version = handle.get_version().await;
-        let root = store::content_root();
         let storage = manifest.content_storage;
+        let root = root.to_path_buf();
 
-        let added = {
+        let mut added = {
             let (game_dir, version, root, source) =
                 (game_dir.clone(), version.clone(), root.clone(), source);
             tokio::task::spawn_blocking(move || {
@@ -551,6 +684,9 @@ impl ContainerManager {
             .await
             .map_err(|e| format!("La tarea de agregado falló: {e}"))??
         };
+        if source_container_id.is_some() {
+            added.source_container_id = source_container_id;
+        }
 
         manifest.entries.push(added.clone());
         handle.set_content_manifest(manifest).await;

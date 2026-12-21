@@ -98,6 +98,7 @@ pub async fn import_container_transfer(id: String, path: String) -> Result<Trans
         .set_content_manifest(ContainerManifest {
             schema_version: crate::services::container::ContainerManifest::default().schema_version,
             content_storage: crate::services::container::ContentStorage::Exclusive,
+            shared_with_others: false,
             entries: outcome.entries.clone(),
         })
         .await;

@@ -13,6 +13,7 @@ fn toggle_updates_the_matching_manifest_entry_even_for_disabled_filenames() {
         enabled: true,
         added_at: 0,
         link_kind: None,
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     });
@@ -72,6 +73,7 @@ fn mod_dto(filename: &str, sha1: &str) -> ModDto {
         pack_locked: false,
         pack_modified: false,
         storage: None,
+        source_container_id: None,
     }
 }
 
@@ -88,6 +90,7 @@ fn entry(
         enabled: true,
         added_at: 0,
         link_kind,
+        source_container_id: None,
         broken: false,
         pack_locked: false,
     }

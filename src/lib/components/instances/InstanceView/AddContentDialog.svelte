@@ -122,15 +122,24 @@
 				: t("containerContent.badgeGlobal");
 		}
 		if (mode === "exclusive" && item.instanceName) {
-			return t("containerContent.originExclusive", {
-				name: item.instanceName,
-			});
+			return item.shared
+				? t("containerContent.originExclusiveShared", {
+						name: item.instanceName,
+					})
+				: t("containerContent.originExclusive", {
+						name: item.instanceName,
+					});
 		}
 		return t("containerContent.originStore");
 	}
 
+	function unavailable(item: AvailableContent) {
+		return item.exclusive && !item.shared;
+	}
+
 	function exclusiveWarning(item: AvailableContent, added: boolean) {
-		if (added || !item.exclusive || !item.instanceName) return "";
+		if (added || !item.exclusive || !item.shared || !item.instanceName)
+			return "";
 		return t("containerContent.exclusiveCopyWarning", {
 			name: item.instanceName,
 		});
@@ -200,14 +209,19 @@
 					{@const added = isAlreadyAdded(item, entries)}
 					{@const mode = availableMode(item, entries, contentStorage)}
 					{@const warning = exclusiveWarning(item, added)}
+					{@const blocked = unavailable(item)}
 					<label
 						class="row"
 						class:added
+						class:unavailable={blocked && !added}
 						class:selected={selected.has(availableKey(item))}
+						title={blocked
+							? t("containerContent.notShared")
+							: undefined}
 					>
 						<input
 							type="checkbox"
-							disabled={added}
+							disabled={added || blocked}
 							checked={selected.has(availableKey(item))}
 							onchange={(e) =>
 								toggle(
@@ -370,7 +384,8 @@
 	.row.selected .row-name {
 		font-weight: 600;
 	}
-	.row.added {
+	.row.added,
+	.row.unavailable {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}

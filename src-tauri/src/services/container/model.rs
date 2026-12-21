@@ -83,6 +83,9 @@ pub struct ContainerContentEntry {
     /// Cómo está enlazado en el gameDir. `None` = entrada legacy sin gestionar.
     #[serde(default)]
     pub link_kind: Option<LinkKind>,
+    /// Contenedor exclusivo compartido del que se importó este recurso.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_container_id: Option<String>,
     /// Calculado al servir el manifiesto (blob ausente); nunca se persiste.
     #[serde(default, skip_serializing)]
     pub broken: bool,
@@ -115,6 +118,8 @@ pub struct ContainerManifest {
     #[serde(default = "default_content_storage")]
     pub content_storage: ContentStorage,
     #[serde(default)]
+    pub shared_with_others: bool,
+    #[serde(default)]
     pub entries: Vec<ContainerContentEntry>,
 }
 
@@ -123,6 +128,7 @@ impl Default for ContainerManifest {
         Self {
             schema_version: SCHEMA_VERSION,
             content_storage: ContentStorage::Global,
+            shared_with_others: false,
             entries: Vec::new(),
         }
     }

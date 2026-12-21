@@ -299,6 +299,12 @@
 		"originStore": "Global",
 		"originInstance": "De {name}",
 		"originExclusive": "Exclusivo de {name}",
+		"shareEnable": "Permitir usar estos recursos en otros contenedores",
+		"shareDisable": "Dejar de compartir",
+		"shareInfo": "Si lo activas, otros contenedores podrán usar estos archivos. Si borras este contenedor, los archivos desaparecen también de los que los usaban.",
+		"notShared": "Este contenedor no comparte sus recursos",
+		"originExclusiveShared": "Exclusivo de {name} · compartido",
+		"importedFromOther": "Importado desde otro contenedor",
 		"dialog": {
 			"title": "Agregar contenido",
 			"addSelected": "Agregar ({count})",

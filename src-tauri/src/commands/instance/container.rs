@@ -55,9 +55,20 @@ pub async fn add_container_content(
     source_path: PathBuf,
     kind: ContentKind,
     file_name: String,
+    source_container_id: Option<String>,
 ) -> Result<ContainerContentEntry, String> {
     validate_uuid(&instance_id)?;
-    ContainerManager::add_content(&instance_id, source_path, kind, file_name).await
+    if let Some(source_id) = source_container_id.as_deref() {
+        validate_uuid(source_id)?;
+    }
+    ContainerManager::add_content(
+        &instance_id,
+        source_path,
+        kind,
+        file_name,
+        source_container_id,
+    )
+    .await
 }
 
 #[tauri::command]

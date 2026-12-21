@@ -35,32 +35,29 @@ pub struct ModDto {
     pub pack_modified: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub storage: Option<ContentStorage>,
-}
-
-fn storage_for_entry(
-    manifest: &ContainerManifest,
-    kind: ContentKind,
-    filename: &str,
-    sha1: &str,
-) -> Option<ContentStorage> {
-    let base = filename.strip_suffix(".disabled").unwrap_or(filename);
-    let entry = manifest.entries.iter().find(|entry| {
-        entry.kind == kind
-            && (entry.file_name == base
-                || (!sha1.is_empty() && entry.id.eq_ignore_ascii_case(sha1)))
-    })?;
-    match entry.link_kind {
-        None | Some(LinkKind::Legacy) => None,
-        Some(LinkKind::Copy) if manifest.content_storage == ContentStorage::Exclusive => {
-            Some(ContentStorage::Exclusive)
-        }
-        Some(_) => Some(ContentStorage::Global),
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_container_id: Option<String>,
 }
 
 fn apply_storage(manifest: &ContainerManifest, kind: ContentKind, mods: &mut [ModDto]) {
     for item in mods {
-        item.storage = storage_for_entry(manifest, kind, &item.filename, &item.sha1);
+        let base = item
+            .filename
+            .strip_suffix(".disabled")
+            .unwrap_or(&item.filename);
+        let entry = manifest.entries.iter().find(|entry| {
+            entry.kind == kind
+                && (entry.file_name == base
+                    || (!item.sha1.is_empty() && entry.id.eq_ignore_ascii_case(&item.sha1)))
+        });
+        item.storage = entry.and_then(|entry| match entry.link_kind {
+            None | Some(LinkKind::Legacy) => None,
+            Some(LinkKind::Copy) if manifest.content_storage == ContentStorage::Exclusive => {
+                Some(ContentStorage::Exclusive)
+            }
+            Some(_) => Some(ContentStorage::Global),
+        });
+        item.source_container_id = entry.and_then(|entry| entry.source_container_id.clone());
     }
 }
 
@@ -401,6 +398,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                             pack_locked: false,
                             pack_modified: false,
                             storage: None,
+                            source_container_id: None,
                             icon_revision: Some(revision),
                             name: md_name,
                             filename: e.filename,
@@ -422,6 +420,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                         pack_locked: false,
                         pack_modified: false,
                         storage: None,
+                        source_container_id: None,
                         icon_revision: Some(revision),
                         name: e.filename.clone(),
                         filename: e.filename,
@@ -459,6 +458,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
             pack_locked: false,
             pack_modified: false,
             storage: None,
+            source_container_id: None,
             icon_revision: None,
             name: e.filename.clone(),
             filename: e.filename.clone(),
@@ -650,6 +650,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                             pack_locked: false,
                             pack_modified: false,
                             storage: None,
+                            source_container_id: None,
                             icon_revision: Some(revision),
                             name: md_name,
                             filename: e.filename,
@@ -671,6 +672,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                         pack_locked: false,
                         pack_modified: false,
                         storage: None,
+                        source_container_id: None,
                         icon_revision: Some(revision),
                         name: e.filename.clone(),
                         filename: e.filename,
@@ -708,6 +710,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
             pack_locked: false,
             pack_modified: false,
             storage: None,
+            source_container_id: None,
             icon_revision: None,
             name: e.filename.clone(),
             filename: e.filename.clone(),

@@ -299,6 +299,12 @@
 		"originStore": "Global",
 		"originInstance": "From {name}",
 		"originExclusive": "Exclusive to {name}",
+		"shareEnable": "Allow other containers to use these files",
+		"shareDisable": "Stop sharing",
+		"shareInfo": "If you turn this on, other containers can use these files. If you delete this container, the files will also disappear from the containers that were using them.",
+		"notShared": "This container does not share its resources",
+		"originExclusiveShared": "Exclusive to {name} · shared",
+		"importedFromOther": "Imported from another container",
 		"dialog": {
 			"title": "Add content",
 			"addSelected": "Add ({count})",

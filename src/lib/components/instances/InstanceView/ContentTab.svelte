@@ -162,7 +162,29 @@
 			await setContainerManifest(instance.uuid, {
 				schema_version: manifest.schema_version,
 				content_storage: manifest.content_storage,
+				shared_with_others: manifest.shared_with_others,
 				entries: next,
+			});
+			if (alive) await load();
+			if (alive) onchanged?.();
+		} catch (err) {
+			if (alive) showError(t("errors.title"), String(err));
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+
+	async function toggleSharing() {
+		if (!manifest || busy || running || manifest.content_storage !== "exclusive")
+			return;
+		busy = true;
+		error = "";
+		try {
+			await setContainerManifest(instance.uuid, {
+				schema_version: manifest.schema_version,
+				content_storage: manifest.content_storage,
+				shared_with_others: !manifest.shared_with_others,
+				entries,
 			});
 			if (alive) await load();
 			if (alive) onchanged?.();
@@ -272,6 +294,11 @@
 		{#if kind !== "world"}
 			<StorageBadge mode={manifest?.content_storage ?? "global"} />
 		{/if}
+		{#if entry.sourceContainerId}
+			<span class="imported-badge"
+				>{t("containerContent.importedFromOther")}</span
+			>
+		{/if}
 		<span class="row-date">{addedDate(entry)}</span>
 		{#if entry.broken}
 			<span
@@ -374,6 +401,27 @@
 			>
 				<Icon name="ui:status-info" size={16} />
 			</span>
+			{#if manifest.content_storage === "exclusive"}
+				<button
+					type="button"
+					class="storage-btn"
+					disabled={running || busy}
+					title={t("containerContent.shareInfo")}
+					onclick={() => void toggleSharing()}
+				>
+					{manifest.shared_with_others
+						? t("containerContent.shareDisable")
+						: t("containerContent.shareEnable")}
+				</button>
+				<span
+					class="storage-info"
+					role="img"
+					title={t("containerContent.shareInfo")}
+					aria-label={t("containerContent.shareInfo")}
+				>
+					<Icon name="ui:status-info" size={16} />
+				</span>
+			{/if}
 			{#if hasCopyFallback}
 				<span
 					class="storage-warning"
@@ -684,6 +732,14 @@
 	.row-date {
 		color: var(--text-secondary);
 		font-size: 0.78rem;
+		white-space: nowrap;
+	}
+	.imported-badge {
+		padding: 2px 6px;
+		border: 1px solid var(--border);
+		border-radius: var(--border-radius-sm);
+		color: var(--text-secondary);
+		font-size: 0.7rem;
 		white-space: nowrap;
 	}
 	.broken-badge {
