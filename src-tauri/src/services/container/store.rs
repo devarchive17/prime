@@ -341,7 +341,8 @@ fn publish_blob(
                     dest
                 ));
             }
-            write_name_sidecar(&dest, &entry.file_name);
+            // El blob ya estaba en el store: no se toca ni el archivo ni su
+            // sidecar. Convertir solo puede añadir blobs nuevos.
             return Ok(dest);
         }
         Ok(_) => {
@@ -1664,6 +1665,7 @@ fn mod_name_from_metadata(path: &Path, ext: &str) -> Option<String> {
 pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<AvailableContent> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
+    let mut seen_exclusive = HashSet::new();
     let mut display_names: HashMap<String, String> = HashMap::new();
     for instance in &instances {
         for entry in &instance.manifest.entries {
@@ -1711,10 +1713,8 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                     Some(resolved)
                 });
             out.push(AvailableContent {
-                file_name: display_names
-                    .get(&id)
-                    .cloned()
-                    .or(original_name)
+                file_name: original_name
+                    .or_else(|| display_names.get(&id).cloned())
                     .unwrap_or_else(|| format!("mod-{}.{ext}", &id[..8.min(id.len())])),
                 id,
                 kind,
@@ -1747,10 +1747,8 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                 .map(|n| n.trim().to_string())
                 .filter(|n| !n.is_empty());
             out.push(AvailableContent {
-                file_name: display_names
-                    .get(&id)
-                    .cloned()
-                    .or(original_name)
+                file_name: original_name
+                    .or_else(|| display_names.get(&id).cloned())
                     .unwrap_or_else(|| name.clone()),
                 id,
                 kind: ContentKind::World,
@@ -1804,9 +1802,12 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
             let Ok(id) = compute_file_sha1_cached(path) else {
                 continue;
             };
-            if !seen.insert(id.clone()) {
+            // El store no puede ocultar la copia exclusiva de este contenedor:
+            // el mismo sha1 en ambos lados se resuelve en el frontend.
+            if !seen_exclusive.insert(id.clone()) {
                 continue;
             }
+            seen.insert(id.clone());
             let Ok(size) = fs::metadata(path).map(|meta| meta.len()) else {
                 continue;
             };

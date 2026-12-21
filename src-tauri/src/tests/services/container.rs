@@ -1524,6 +1524,63 @@ fn scan_available_lists_exclusive_files_with_their_container_origin() {
 }
 
 #[test]
+fn scan_available_keeps_exclusive_entry_when_store_has_same_sha1() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let other_game = temp.path().join("other-game");
+    let source = temp.path().join("shared.jar");
+    std::fs::write(&source, b"shared mod").unwrap();
+    let existing = store::add_entry_with_storage(
+        &other_game,
+        "1.21",
+        &root,
+        &source,
+        ContentKind::Mod,
+        "shared.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let game_dir = temp.path().join("source");
+    let file = game_dir.join("mods/shared-new.jar");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"shared mod").unwrap();
+    let mut entry = entry();
+    entry.file_name = "shared-new.jar".into();
+    entry.id = existing.id.clone();
+    entry.link_kind = Some(LinkKind::Copy);
+    let manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Exclusive,
+        entries: vec![entry],
+    };
+
+    let found = store::scan_available(
+        &root,
+        vec![InstanceScan {
+            id: "source-id".into(),
+            name: "Source container".into(),
+            game_dir,
+            version: "1.21".into(),
+            manifest,
+        }],
+    );
+    let store_entry = found
+        .iter()
+        .find(|i| i.id == existing.id && i.origin == ContentOrigin::Store)
+        .unwrap();
+    assert_eq!(store_entry.file_name, "shared.jar");
+    let exclusive = found
+        .iter()
+        .find(|i| i.id == existing.id && i.origin == ContentOrigin::Instance)
+        .unwrap();
+    assert_eq!(exclusive.file_name, "shared-new.jar");
+    assert!(exclusive.exclusive);
+    assert_eq!(found.len(), 2, "{found:?}");
+}
+
+#[test]
 fn add_entry_writes_the_name_sidecar_for_the_store_blob() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("content");
@@ -1734,6 +1791,208 @@ fn make_test_instance(
     data.game_dir = Some(game_dir.clone());
     let handle = InstanceHandle::new(data);
     (handle, instance_dir, game_dir, store_root)
+}
+
+#[tokio::test]
+async fn manager_adopt_simulated_pack_starts_exclusive_without_store_blobs() {
+    let temp = tempfile::tempdir().unwrap();
+    let store_root = temp.path().join("store");
+    let state = pack_state(false, false, &["mods/pack.jar", "resourcepacks/pack.zip"]);
+    let (handle, _dir) = adopt_fixture(&temp, state);
+    let guard = handle.try_lock_files().unwrap();
+
+    let (added, warnings) = ContainerManager::adopt_pack_content_at(&handle, &guard, &store_root)
+        .await
+        .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(added, 2);
+    let manifest = handle.get_content_manifest().await;
+    assert_eq!(manifest.content_storage, ContentStorage::Exclusive);
+    assert_eq!(manifest.entries.len(), 2);
+    assert!(
+        !store_root.join("mods").exists(),
+        "adoptar un pack exclusivo no debe crear blobs"
+    );
+    assert!(!store_root.join("resourcepacks").exists());
+}
+
+#[tokio::test]
+async fn manager_convert_storage_preserves_preexisting_store_blobs_and_listing() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-convert-prior");
+
+    let other_game = temp.path().join("other-game");
+    let shared_source = temp.path().join("shared.jar");
+    std::fs::write(&shared_source, b"shared mod").unwrap();
+    let shared_entry = store::add_entry_with_storage(
+        &other_game,
+        "1.21",
+        &store_root,
+        &shared_source,
+        ContentKind::Mod,
+        "shared.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let clash_source = temp.path().join("clash-old.jar");
+    std::fs::write(&clash_source, b"old clash").unwrap();
+    let clash_entry = store::add_entry_with_storage(
+        &other_game,
+        "1.21",
+        &store_root,
+        &clash_source,
+        ContentKind::Mod,
+        "clash.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let shared_blob = store::blob_path(
+        &store_root,
+        ContentKind::Mod,
+        &shared_entry.id,
+        "shared.jar",
+    )
+    .unwrap();
+    let clash_blob =
+        store::blob_path(&store_root, ContentKind::Mod, &clash_entry.id, "clash.jar").unwrap();
+    let shared_sidecar = format!("{}.name", shared_blob.display());
+    let clash_sidecar = format!("{}.name", clash_blob.display());
+    let before_shared = std::fs::read(&shared_blob).unwrap();
+    let before_clash = std::fs::read(&clash_blob).unwrap();
+    let before_shared_sidecar = std::fs::read_to_string(&shared_sidecar).unwrap();
+    let before_clash_sidecar = std::fs::read_to_string(&clash_sidecar).unwrap();
+    assert_eq!(before_shared_sidecar, "shared.jar");
+    assert_eq!(before_clash_sidecar, "clash.jar");
+
+    let new_shared_source = temp.path().join("shared-new-src.jar");
+    std::fs::write(&new_shared_source, b"shared mod").unwrap();
+    let new_shared_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &new_shared_source,
+        ContentKind::Mod,
+        "shared-new.jar".into(),
+        ContentStorage::Exclusive,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let new_clash_source = temp.path().join("clash-new-src.jar");
+    std::fs::write(&new_clash_source, b"new clash").unwrap();
+    let new_clash_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &new_clash_source,
+        ContentKind::Mod,
+        "clash.jar".into(),
+        ContentStorage::Exclusive,
+        LinkMode::Native,
+    )
+    .unwrap();
+    assert_eq!(new_shared_entry.id, shared_entry.id);
+    let new_clash_blob = store::blob_path(
+        &store_root,
+        ContentKind::Mod,
+        &new_clash_entry.id,
+        "clash.jar",
+    )
+    .unwrap();
+    assert!(
+        !new_clash_blob.exists(),
+        "el contenedor exclusivo no debe publicar blobs"
+    );
+
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Exclusive,
+            entries: vec![new_shared_entry.clone(), new_clash_entry.clone()],
+        })
+        .await;
+    let guard = handle.try_lock_files().unwrap();
+    ContainerManager::convert_storage_locked(&handle, &guard, &store_root, ContentStorage::Global)
+        .await
+        .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    let updated = handle.get_content_manifest().await;
+    assert_eq!(updated.content_storage, ContentStorage::Global);
+    assert_eq!(updated.entries.len(), 2);
+    assert_eq!(std::fs::read(&shared_blob).unwrap(), before_shared);
+    assert_eq!(std::fs::read(&clash_blob).unwrap(), before_clash);
+    assert_eq!(
+        std::fs::read_to_string(&shared_sidecar).unwrap(),
+        before_shared_sidecar
+    );
+    assert_eq!(
+        std::fs::read_to_string(&clash_sidecar).unwrap(),
+        before_clash_sidecar
+    );
+    assert_eq!(std::fs::read(&new_clash_blob).unwrap(), b"new clash");
+
+    let found = store::scan_available(
+        &store_root,
+        vec![InstanceScan {
+            id: handle.uuid.to_string(),
+            name: "test-convert-prior".into(),
+            game_dir: game_dir.clone(),
+            version: "1.21".into(),
+            manifest: updated.clone(),
+        }],
+    );
+    let listed_shared = found
+        .iter()
+        .find(|i| i.id == shared_entry.id && i.origin == ContentOrigin::Store)
+        .unwrap();
+    assert_eq!(listed_shared.file_name, "shared.jar");
+    assert!(
+        found
+            .iter()
+            .any(|i| i.id == clash_entry.id && i.origin == ContentOrigin::Store)
+    );
+    assert!(
+        found
+            .iter()
+            .any(|i| i.id == new_clash_entry.id && i.origin == ContentOrigin::Store)
+    );
+
+    ContainerManager::convert_storage_locked(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    let updated = handle.get_content_manifest().await;
+    assert_eq!(updated.content_storage, ContentStorage::Exclusive);
+    assert_eq!(updated.entries[0].link_kind, Some(LinkKind::Copy));
+    assert_eq!(std::fs::read(&shared_blob).unwrap(), before_shared);
+    assert_eq!(std::fs::read(&clash_blob).unwrap(), before_clash);
+    assert_eq!(
+        std::fs::read_to_string(&shared_sidecar).unwrap(),
+        before_shared_sidecar
+    );
+    assert_eq!(
+        std::fs::read_to_string(&clash_sidecar).unwrap(),
+        before_clash_sidecar
+    );
+    assert_eq!(std::fs::read(&new_clash_blob).unwrap(), b"new clash");
+    assert_eq!(
+        std::fs::read(game_dir.join("mods/shared-new.jar")).unwrap(),
+        b"shared mod"
+    );
+    assert_eq!(
+        std::fs::read(game_dir.join("mods/clash.jar")).unwrap(),
+        b"new clash"
+    );
 }
 
 #[tokio::test]

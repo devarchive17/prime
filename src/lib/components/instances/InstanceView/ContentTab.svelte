@@ -480,6 +480,7 @@
 	<AddContentDialog
 		bind:open={addOpen}
 		instanceId={instance.uuid}
+		contentStorage={manifest?.content_storage ?? "global"}
 		{entries}
 		onviewinstalled={(k) => onviewinstalled?.(k)}
 		onadded={async () => {

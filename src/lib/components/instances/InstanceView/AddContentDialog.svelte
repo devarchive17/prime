@@ -11,6 +11,7 @@
 		type AvailableContent,
 		type ContainerContentEntry,
 		type ContentKind,
+		type ContentStorage,
 	} from "#lib/api/containerContent.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import {
@@ -18,17 +19,20 @@
 		KIND_ICONS,
 		filterAvailable,
 		isAlreadyAdded,
+		selectAvailableForContainer,
 	} from "#lib/utils/contentList.js";
 
 	let {
 		open = $bindable(false),
 		instanceId,
+		contentStorage,
 		entries,
 		onadded,
 		onviewinstalled,
 	}: {
 		open: boolean;
 		instanceId: string;
+		contentStorage: ContentStorage;
 		entries: ContainerContentEntry[];
 		onadded: () => void;
 		onviewinstalled?: (kind: ContentKind) => void;
@@ -41,9 +45,12 @@
 	let kind = $state<ContentKind>("mod");
 	const selected = new SvelteSet<string>();
 
-	const filtered = $derived(filterAvailable(available, kind, search));
+	const visible = $derived(
+		selectAvailableForContainer(available, instanceId, contentStorage),
+	);
+	const filtered = $derived(filterAvailable(visible, kind, search));
 	const selectedItems = $derived(
-		available.filter((i) => selected.has(`${i.kind}:${i.id}`)),
+		visible.filter((i) => selected.has(`${i.kind}:${i.id}`)),
 	);
 
 	$effect(() => {

@@ -3,6 +3,7 @@ import type {
 	AvailableContent,
 	ContainerContentEntry,
 	ContentKind,
+	ContentStorage,
 } from "#lib/api/containerContent.js";
 
 export type ContentSort = "az" | "za" | "recent";
@@ -84,4 +85,34 @@ export function filterAvailable(
 	return items
 		.filter((i) => i.kind === kind && matchesQuery(search, [i.fileName]))
 		.sort((a, b) => a.fileName.localeCompare(b.fileName));
+}
+
+export function selectAvailableForContainer(
+	items: AvailableContent[],
+	instanceId: string,
+	storage: ContentStorage,
+): AvailableContent[] {
+	const byId = new Map<string, AvailableContent>();
+	const ownExclusive = (item: AvailableContent) =>
+		storage === "exclusive" &&
+		item.exclusive &&
+		item.instanceId === instanceId;
+	for (const item of items) {
+		const key = `${item.kind}:${item.id}`;
+		const current = byId.get(key);
+		if (!current) {
+			byId.set(key, item);
+			continue;
+		}
+		if (ownExclusive(item) && !ownExclusive(current)) {
+			byId.set(key, item);
+		} else if (
+			!ownExclusive(current) &&
+			current.origin !== "store" &&
+			item.origin === "store"
+		) {
+			byId.set(key, item);
+		}
+	}
+	return [...byId.values()];
 }
