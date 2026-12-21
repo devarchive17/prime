@@ -1,7 +1,7 @@
 use crate::core::errors::InstanceError;
 use crate::core::event_bus;
 use crate::core::validate_filename;
-use crate::services::container::{ContainerManifest, ContentKind};
+use crate::services::container::{ContainerManifest, ContentKind, ContentStorage, LinkKind};
 use crate::services::{
     AddonManager, AddonMetaNoIcon, InstanceManager, ModSource, PackCacheEntry, PackFullCacheEntry,
     compute_file_sha1, file_fingerprint, icon_protocol, read_all_full_pack_cache,
@@ -33,6 +33,35 @@ pub struct ModDto {
     pub pack_name: Option<String>,
     pub pack_locked: bool,
     pub pack_modified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage: Option<ContentStorage>,
+}
+
+fn storage_for_entry(
+    manifest: &ContainerManifest,
+    kind: ContentKind,
+    filename: &str,
+    sha1: &str,
+) -> Option<ContentStorage> {
+    let base = filename.strip_suffix(".disabled").unwrap_or(filename);
+    let entry = manifest.entries.iter().find(|entry| {
+        entry.kind == kind
+            && (entry.file_name == base
+                || (!sha1.is_empty() && entry.id.eq_ignore_ascii_case(sha1)))
+    })?;
+    match entry.link_kind {
+        None | Some(LinkKind::Legacy) => None,
+        Some(LinkKind::Copy) if manifest.content_storage == ContentStorage::Exclusive => {
+            Some(ContentStorage::Exclusive)
+        }
+        Some(_) => Some(ContentStorage::Global),
+    }
+}
+
+fn apply_storage(manifest: &ContainerManifest, kind: ContentKind, mods: &mut [ModDto]) {
+    for item in mods {
+        item.storage = storage_for_entry(manifest, kind, &item.filename, &item.sha1);
+    }
 }
 
 async fn annotate_pack_inventory(
@@ -126,7 +155,10 @@ pub(crate) async fn list_instance_mods(
 
     let instance_dir = handle.get_instance_dir().await;
     let mods_dir = handle.get_game_dir().await.join("mods");
-    let mods = super::mod_catalog::list(id.to_string(), mods_dir, include_icons, handle).await;
+    let mut mods =
+        super::mod_catalog::list(id.to_string(), mods_dir, include_icons, handle.clone()).await;
+    let manifest = handle.get_content_manifest().await;
+    apply_storage(&manifest, ContentKind::Mod, &mut mods);
     Ok((instance_dir, mods))
 }
 
@@ -282,6 +314,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
     };
 
     let instance_dir = handle.get_instance_dir().await;
+    let manifest = handle.get_content_manifest().await;
     let version = handle.get_version().await;
     let pack_dir = crate::services::pack_dir::physical_pack_dir(&version, "resourcepacks");
     if !handle.is_busy()
@@ -333,7 +366,9 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
     .unwrap_or_default();
 
     if entries.is_empty() {
-        return annotate_pack_inventory(&instance_dir, pack_dir, Vec::new()).await;
+        let mut packs = annotate_pack_inventory(&instance_dir, pack_dir, Vec::new()).await?;
+        apply_storage(&manifest, ContentKind::ResourcePack, &mut packs);
+        return Ok(packs);
     }
 
     let dir_clone = entries[0].path.parent().unwrap().to_path_buf();
@@ -365,6 +400,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                             pack_name: None,
                             pack_locked: false,
                             pack_modified: false,
+                            storage: None,
                             icon_revision: Some(revision),
                             name: md_name,
                             filename: e.filename,
@@ -385,6 +421,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                         pack_name: None,
                         pack_locked: false,
                         pack_modified: false,
+                        storage: None,
                         icon_revision: Some(revision),
                         name: e.filename.clone(),
                         filename: e.filename,
@@ -409,7 +446,9 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
             resourcepacks.len(),
             id
         );
-        return annotate_pack_inventory(&instance_dir, pack_dir, resourcepacks).await;
+        let mut packs = annotate_pack_inventory(&instance_dir, pack_dir, resourcepacks).await?;
+        apply_storage(&manifest, ContentKind::ResourcePack, &mut packs);
+        return Ok(packs);
     }
 
     // Cache miss: return minimal, enrich in background
@@ -419,6 +458,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
             pack_name: None,
             pack_locked: false,
             pack_modified: false,
+            storage: None,
             icon_revision: None,
             name: e.filename.clone(),
             filename: e.filename.clone(),
@@ -506,7 +546,9 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
         event_bus::emit(event_bus::AppEvent::ResourcepacksEnriched { id: id2.into() });
     });
 
-    annotate_pack_inventory(&instance_dir, pack_dir, minimal).await
+    let mut packs = annotate_pack_inventory(&instance_dir, pack_dir, minimal).await?;
+    apply_storage(&manifest, ContentKind::ResourcePack, &mut packs);
+    Ok(packs)
 }
 
 #[tauri::command]
@@ -522,6 +564,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
     };
 
     let instance_dir = handle.get_instance_dir().await;
+    let manifest = handle.get_content_manifest().await;
     let shaderpacks_dir = instance_dir.join("shaderpacks");
 
     struct FileEntry {
@@ -572,7 +615,9 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
     .unwrap_or_default();
 
     if entries.is_empty() {
-        return annotate_pack_inventory(&instance_dir, "shaderpacks", Vec::new()).await;
+        let mut packs = annotate_pack_inventory(&instance_dir, "shaderpacks", Vec::new()).await?;
+        apply_storage(&manifest, ContentKind::ShaderPack, &mut packs);
+        return Ok(packs);
     }
 
     let dir_clone = entries[0].path.parent().unwrap().to_path_buf();
@@ -604,6 +649,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                             pack_name: None,
                             pack_locked: false,
                             pack_modified: false,
+                            storage: None,
                             icon_revision: Some(revision),
                             name: md_name,
                             filename: e.filename,
@@ -624,6 +670,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                         pack_name: None,
                         pack_locked: false,
                         pack_modified: false,
+                        storage: None,
                         icon_revision: Some(revision),
                         name: e.filename.clone(),
                         filename: e.filename,
@@ -648,7 +695,9 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
             shaderpacks.len(),
             id
         );
-        return annotate_pack_inventory(&instance_dir, "shaderpacks", shaderpacks).await;
+        let mut packs = annotate_pack_inventory(&instance_dir, "shaderpacks", shaderpacks).await?;
+        apply_storage(&manifest, ContentKind::ShaderPack, &mut packs);
+        return Ok(packs);
     }
 
     // Cache miss: return minimal, enrich in background
@@ -658,6 +707,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
             pack_name: None,
             pack_locked: false,
             pack_modified: false,
+            storage: None,
             icon_revision: None,
             name: e.filename.clone(),
             filename: e.filename.clone(),
@@ -744,7 +794,9 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
         event_bus::emit(event_bus::AppEvent::ShaderpacksEnriched { id: id2.into() });
     });
 
-    annotate_pack_inventory(&instance_dir, "shaderpacks", minimal).await
+    let mut packs = annotate_pack_inventory(&instance_dir, "shaderpacks", minimal).await?;
+    apply_storage(&manifest, ContentKind::ShaderPack, &mut packs);
+    Ok(packs)
 }
 
 #[cfg(test)]

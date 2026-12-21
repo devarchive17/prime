@@ -295,6 +295,7 @@
 			(market.filters.source === "local"
 				? market.filters.localSource !== "all" ||
 					market.filters.localStatus !== "all" ||
+					market.filters.localStorage !== "all" ||
 					(contentType === "mods" &&
 						market.hasModpack &&
 						market.filters.localOwnership !== "all")
@@ -434,7 +435,7 @@
 						>{t("market.filter.clearSearch")}</button
 					>
 				{/if}
-				{#if market.filters.source === "local" ? market.filters.localSource !== "all" || market.filters.localStatus !== "all" : market.filters.category !== null}
+				{#if market.filters.source === "local" ? market.filters.localSource !== "all" || market.filters.localStatus !== "all" || market.filters.localStorage !== "all" : market.filters.category !== null}
 					<button type="button" onclick={market.clearFilters}
 						>{t("market.browse.clearFilters")}</button
 					>

@@ -6,6 +6,7 @@
 	import Loading from "#lib/icons/Loading.svelte";
 	import { isPackProtected } from "#lib/utils/modpackMods.js";
 	import { marketIconSrc } from "#lib/utils/marketIcons.js";
+	import StorageBadge from "#lib/components/instances/InstanceView/StorageBadge.svelte";
 
 	let {
 		project,
@@ -109,6 +110,9 @@
 							)
 						: t("market.item.installed")}
 				</span>
+				{#if project.installed?.storage}
+					<StorageBadge mode={project.installed.storage} />
+				{/if}
 			</span>
 		</span>
 	</button>

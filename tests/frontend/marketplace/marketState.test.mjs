@@ -569,6 +569,36 @@ test("installed filters search filenames and select only matching enabled files"
 	expect(state.items).toHaveLength(1);
 });
 
+test("installed items expose manifest storage and can be filtered by it", async () => {
+	disk = [
+		file("global.jar", { storage: "global" }),
+		file("exclusive.jar", { storage: "exclusive" }),
+		file("manual.jar"),
+	];
+	await start();
+	await source("local");
+	expect(
+		state.items.map((item) => [
+			item.installed.filename,
+			item.installed.storage,
+		]),
+	).toEqual([
+		["exclusive.jar", "exclusive"],
+		["global.jar", "global"],
+		["manual.jar", undefined],
+	]);
+	state.setLocalStorage("global");
+	expect(state.items.map((item) => item.installed.filename)).toEqual([
+		"global.jar",
+	]);
+	state.setLocalStorage("exclusive");
+	expect(state.items.map((item) => item.installed.filename)).toEqual([
+		"exclusive.jar",
+	]);
+	state.clearFilters();
+	expect(state.total).toBe(3);
+});
+
 test("bulk actions run sequentially, coalesce enrichment and scan only once", async () => {
 	disk = Array.from({ length: 40 }, (_, i) => file(`${i}.jar`));
 	await start();

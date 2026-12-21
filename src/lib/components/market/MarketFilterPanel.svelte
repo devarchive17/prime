@@ -92,7 +92,8 @@
 		isLocal
 			? filters.localSource !== "all" ||
 					filters.localSort !== "name-asc" ||
-					filters.localStatus !== "all"
+					filters.localStatus !== "all" ||
+					filters.localStorage !== "all"
 			: filters.category !== null || filters.sort !== "auto",
 	);
 

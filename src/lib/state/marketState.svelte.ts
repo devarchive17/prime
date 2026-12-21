@@ -80,6 +80,7 @@ export type MarketSort = "auto" | "relevance" | "downloads" | "newest";
 export type LocalSort = "name-asc" | "name-desc";
 export type LocalSourceFilter = "all" | "modrinth" | "curseforge" | "local";
 export type LocalStatusFilter = "all" | "enabled" | "disabled";
+export type LocalStorageFilter = "all" | "global" | "exclusive";
 export type LocalAction = "enable" | "disable" | "delete";
 export interface LocalOperationReport {
 	total: number;
@@ -130,6 +131,7 @@ export interface MarketFilters {
 	localSort: LocalSort;
 	localSource: LocalSourceFilter;
 	localStatus: LocalStatusFilter;
+	localStorage: LocalStorageFilter;
 	localOwnership: ModOwnership;
 }
 
@@ -181,6 +183,7 @@ export function createMarketState(
 		localSort: "name-asc",
 		localSource: "all",
 		localStatus: "all",
+		localStorage: "all",
 		localOwnership: "all",
 	});
 
@@ -305,6 +308,7 @@ export function createMarketState(
 		filters.localSort = "name-asc";
 		filters.localSource = "all";
 		filters.localStatus = "all";
+		filters.localStorage = "all";
 		filters.localOwnership = "all";
 		checkedFiles.clear();
 		localOperationReport = null;
@@ -509,6 +513,11 @@ export function createMarketState(
 				(m) =>
 					!!m.installed?.enabled ===
 					(filters.localStatus === "enabled"),
+			);
+		}
+		if (filters.localStorage !== "all") {
+			filtered = filtered.filter(
+				(m) => m.installed?.storage === filters.localStorage,
 			);
 		}
 		setLocalItems(filtered, merge);
@@ -1972,6 +1981,15 @@ export function createMarketState(
 		applyLocalFilters();
 	}
 
+	function setLocalStorage(storage: LocalStorageFilter) {
+		if (disposed || storage === filters.localStorage) return;
+		filters.localStorage = storage;
+		checkedFiles.clear();
+		resultsRevision++;
+		selectProject(null);
+		applyLocalFilters();
+	}
+
 	function setLocalOwnership(ownership: ModOwnership) {
 		if (disposed || !isModContent || !hasModpack || localOperationBusy)
 			return;
@@ -1989,6 +2007,7 @@ export function createMarketState(
 		filters.localSort = "name-asc";
 		filters.localSource = "all";
 		filters.localStatus = "all";
+		filters.localStorage = "all";
 		filters.localOwnership = "all";
 		checkedFiles.clear();
 		if (filters.source === "local") {
@@ -2123,6 +2142,7 @@ export function createMarketState(
 		manageLocal,
 		importLocal,
 		setLocalStatus,
+		setLocalStorage,
 		setLocalOwnership,
 		get localOperationBusy() {
 			return localOperationBusy;

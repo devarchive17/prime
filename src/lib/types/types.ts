@@ -56,6 +56,7 @@ export interface ModDto {
 	source: string;
 	project_id: string | null;
 	slug: string | null;
+	storage?: "global" | "exclusive";
 }
 export interface InstancesPollingPayload {
 	running: string[];

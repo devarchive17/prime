@@ -22,6 +22,7 @@ function sameMod(a: ModDto, b: ModDto): boolean {
 		a.pack_name === b.pack_name &&
 		a.pack_locked === b.pack_locked &&
 		a.pack_modified === b.pack_modified &&
+		a.storage === b.storage &&
 		(a.authors === b.authors ||
 			(!!a.authors &&
 				!!b.authors &&

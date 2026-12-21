@@ -6,6 +6,7 @@
 	import type {
 		createMarketState,
 		LocalStatusFilter,
+		LocalStorageFilter,
 	} from "#lib/state/marketState.svelte.js";
 	import type { ContentType } from "#lib/types/market.js";
 	import { t } from "#lib/i18n/index.js";
@@ -42,6 +43,13 @@
 		{ value: "all", label: t("market.manage.allStates") },
 		{ value: "enabled", label: t("market.manage.enabled") },
 		{ value: "disabled", label: t("market.manage.disabled") },
+	]);
+	const storageOptions = $derived<
+		{ value: LocalStorageFilter; label: string }[]
+	>([
+		{ value: "all", label: t("market.manage.allStates") },
+		{ value: "global", label: t("containerContent.badgeGlobal") },
+		{ value: "exclusive", label: t("containerContent.badgeExclusive") },
 	]);
 
 	onMount(() => {
@@ -205,6 +213,21 @@
 				{/each}
 			</div>
 		{/if}
+		<div
+			class="storage-filter segmented-control"
+			role="group"
+			aria-label={t("market.manage.storageFilter")}
+		>
+			{#each storageOptions as option (option.value)}
+				<button
+					type="button"
+					disabled={market.localOperationBusy}
+					aria-pressed={market.filters.localStorage === option.value}
+					onclick={() => market.setLocalStorage(option.value)}
+					>{option.label}</button
+				>
+			{/each}
+		</div>
 		<button
 			type="button"
 			disabled={busy || market.loading || !market.items.length}

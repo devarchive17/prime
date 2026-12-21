@@ -157,6 +157,7 @@ fn snapshot(id: &str, dir: &Path, include_icons: bool) -> Snapshot {
             project_id: source.project_id().map(str::to_string),
             version_id: source.version_id().map(str::to_owned),
             slug: source.slug().map(str::to_string),
+            storage: None,
         });
         if exact.is_none() {
             result.missing.push(Work {

@@ -98,6 +98,7 @@ fn mod_dto(filename: &str, sha1: &str) -> ModDto {
         pack_name: None,
         pack_locked: false,
         pack_modified: false,
+        storage: None,
     }
 }
 
