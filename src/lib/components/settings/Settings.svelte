@@ -880,6 +880,23 @@
 						onchange={(vars) =>
 							(launcherStore.settings.env_vars = vars)}
 					/>
+					<div class="qm-field-checkbox">
+						<input
+							type="checkbox"
+							id="clean-library-on-exclusive"
+							bind:checked={
+								launcherStore.settings
+									.clean_library_on_exclusive
+							}
+							onchange={handleSave}
+						/>
+						<label for="clean-library-on-exclusive">
+							{t("settings.cleanLibraryOnExclusive")}
+						</label>
+					</div>
+					<p class="qm-ram-hint">
+						{t("settings.cleanLibraryOnExclusiveHint")}
+					</p>
 				</CollapsibleSection>
 			</div>
 		{/if}

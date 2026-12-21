@@ -1,6 +1,13 @@
 use super::*;
 
 #[test]
+fn clean_library_on_exclusive_defaults_to_enabled() {
+    let legacy: SettingsManager = serde_json::from_str("{}").unwrap();
+    assert!(legacy.clean_library_on_exclusive);
+    assert!(SettingsManager::default().clean_library_on_exclusive);
+}
+
+#[test]
 fn wallpaper_palette_theme_defaults_to_enabled() {
     let legacy: SettingsManager = serde_json::from_str("{}").unwrap();
     assert!(legacy.wallpaper_palette_theme);
@@ -291,6 +298,7 @@ fn test_default_values() {
     assert!(!s.disable_skin3d_animations);
     assert!(!s.reduce_log_animations);
     assert!(!s.disable_background_image);
+    assert!(s.clean_library_on_exclusive);
     assert_eq!(s.wallpaper_mode, "theme");
     assert!(s.custom_wallpaper.as_os_str().is_empty());
     assert_eq!(s.wallpaper_opacity, 20);

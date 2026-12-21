@@ -3,7 +3,7 @@
 	import { onDestroy, untrack } from "svelte";
 	import { t } from "#lib/i18n/index.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
-	import { showError } from "#lib/state/state.svelte.js";
+	import { showError, showSuccess } from "#lib/state/state.svelte.js";
 	import Select from "#lib/components/layout/Select.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import Lupa from "#lib/icons/Lupa.svelte";
@@ -181,7 +181,16 @@
 		converting = true;
 		error = "";
 		try {
-			await convertContainerStorage(instance.uuid, target);
+			const removed = await convertContainerStorage(
+				instance.uuid,
+				target,
+			);
+			if (alive && removed > 0) {
+				showSuccess(
+					t("containerContent.storageCleanedTitle"),
+					t("containerContent.storageCleaned", { count: removed }),
+				);
+			}
 			if (alive) await load();
 			if (alive) onchanged?.();
 		} catch (err) {
@@ -348,6 +357,7 @@
 				type="button"
 				class="storage-btn"
 				disabled={running || busy}
+				title={t("containerContent.storageInfo")}
 				onclick={() => void convertStorage()}
 			>
 				{converting

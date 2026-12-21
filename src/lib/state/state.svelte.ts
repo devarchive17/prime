@@ -96,6 +96,7 @@ export const launcherStore = $state<LauncherState>({
 		wallpaper_palette_theme: true,
 		reduce_skin3d_quality: false,
 		download_provider: "official",
+		clean_library_on_exclusive: true,
 		instance_order: [],
 		favorite_instances: [],
 		startup_mode: "quickMenu",

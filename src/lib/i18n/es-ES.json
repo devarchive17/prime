@@ -277,7 +277,9 @@
 		"storageToGlobal": "Convertir recursos en globales",
 		"storageToExclusive": "Convertir recursos en exclusivos",
 		"storageConverting": "Convirtiendo…",
-		"storageInfo": "Exclusivo: los archivos son solo de este contenedor; lo que cambies aquí no afecta a otros. Global: los archivos se guardan en una biblioteca compartida y puedes reutilizarlos en otros contenedores sin ocupar espacio extra. Si vuelves a Exclusivo, este contenedor conserva sus propias copias y la biblioteca no se borra.",
+		"storageInfo": "Exclusivo: los archivos son solo de este contenedor; lo que cambies aquí no afecta a otros. Global: los archivos se guardan en una biblioteca compartida y puedes reutilizarlos en otros contenedores sin ocupar espacio extra. Al volver a Exclusivo, este contenedor conserva sus propias copias y los archivos que ningún otro contenedor use se quitan de la biblioteca (si está activado el ajuste en Ajustes > Avanzado).",
+		"storageCleanedTitle": "Biblioteca actualizada",
+		"storageCleaned": "Archivos quitados de la biblioteca: {count}.",
 		"storageCopyFallback": "Algunos recursos globales son copias propias porque no se pudo enlazar; sus cambios no se comparten.",
 		"badgeGlobal": "Global",
 		"badgeExclusive": "Exclusivo",
@@ -420,6 +422,8 @@
 	"settings": {
 		"title": "Ajustes",
 		"advanced": "Avanzado",
+		"cleanLibraryOnExclusive": "Limpiar la biblioteca al convertir a exclusivo",
+		"cleanLibraryOnExclusiveHint": "Cuando conviertes un contenedor a exclusivo, se quitan de la biblioteca compartida los archivos que ningún otro contenedor usa. Si lo desactivas, esos archivos se quedan en la biblioteca y seguirán apareciendo como globales en 'Agregar contenido'. Solo recomendado para usuarios avanzados.",
 		"tabs": {
 			"launcher": "Launcher",
 			"minecraft": "Minecraft",

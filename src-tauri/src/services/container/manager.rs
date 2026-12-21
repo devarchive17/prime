@@ -5,7 +5,7 @@ use std::time::Instant;
 use tracing::{info, warn};
 
 use crate::core::{AppEvent, emit};
-use crate::services::{InstanceHandle, InstanceManager};
+use crate::services::{InstanceHandle, InstanceManager, SettingsManager};
 use std::collections::BTreeSet;
 
 use super::model::{
@@ -107,6 +107,11 @@ pub(crate) async fn prepare_pack_state(
 /// Punto único de gestión del contenido de los contenedores.
 pub struct ContainerManager;
 
+struct StorageConversionOutcome {
+    source: ContentStorage,
+    manifest: ContainerManifest,
+}
+
 impl ContainerManager {
     pub async fn get_manifest(id: &str) -> Result<ContainerManifest, String> {
         let started = Instant::now();
@@ -144,7 +149,7 @@ impl ContainerManager {
         Ok(manifest)
     }
 
-    pub async fn convert_storage(id: &str, target: ContentStorage) -> Result<(), String> {
+    pub async fn convert_storage(id: &str, target: ContentStorage) -> Result<usize, String> {
         let handle = InstanceManager::get()
             .get_handle(id)
             .await
@@ -164,11 +169,50 @@ impl ContainerManager {
         guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
         root: &Path,
         target: ContentStorage,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
+        let cleanup = SettingsManager::read().clean_library_on_exclusive;
+        let outcome = Self::apply_storage_conversion(handle, guard, root, target).await?;
+        if !cleanup
+            || outcome.source != ContentStorage::Global
+            || target != ContentStorage::Exclusive
+        {
+            return Ok(0);
+        }
+        Self::cleanup_library(handle, root, &outcome.manifest, None).await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn convert_storage_locked_with(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        root: &Path,
+        target: ContentStorage,
+        cleanup: bool,
+        other_manifests: &[ContainerManifest],
+    ) -> Result<usize, String> {
+        let outcome = Self::apply_storage_conversion(handle, guard, root, target).await?;
+        if !cleanup
+            || outcome.source != ContentStorage::Global
+            || target != ContentStorage::Exclusive
+        {
+            return Ok(0);
+        }
+        Self::cleanup_library(handle, root, &outcome.manifest, Some(other_manifests)).await
+    }
+
+    async fn apply_storage_conversion(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        root: &Path,
+        target: ContentStorage,
+    ) -> Result<StorageConversionOutcome, String> {
         let started = Instant::now();
         let previous = handle.get_content_manifest().await;
         if previous.content_storage == target {
-            return Ok(());
+            return Ok(StorageConversionOutcome {
+                source: previous.content_storage,
+                manifest: previous,
+            });
         }
         let source_storage = previous.content_storage;
         let game_dir = handle.get_game_dir().await;
@@ -182,6 +226,7 @@ impl ContainerManager {
         .await
         .map_err(|e| format!("La conversión falló: {e}"))??;
 
+        let manifest = next.clone();
         handle.set_content_manifest(next).await;
         if let Err(error) = guard.save_if_dirty().await {
             let rollback = tokio::task::spawn_blocking(move || conversion.rollback())
@@ -205,7 +250,86 @@ impl ContainerManager {
             elapsed_ms = %started.elapsed().as_millis(),
             "convert_storage"
         );
-        Ok(())
+        Ok(StorageConversionOutcome {
+            source: source_storage,
+            manifest,
+        })
+    }
+
+    async fn other_container_manifests(handle: &InstanceHandle) -> Vec<ContainerManifest> {
+        let Some(manager) = InstanceManager::try_get() else {
+            return Vec::new();
+        };
+        let mut manifests = Vec::new();
+        for other in manager.get_all_handles().await {
+            if other.uuid.as_ref() != handle.uuid.as_ref() {
+                manifests.push(other.get_content_manifest().await);
+            }
+        }
+        manifests
+    }
+
+    async fn cleanup_library(
+        handle: &InstanceHandle,
+        root: &Path,
+        manifest: &ContainerManifest,
+        other_manifests: Option<&[ContainerManifest]>,
+    ) -> Result<usize, String> {
+        let game_dir = handle.get_game_dir().await;
+        let version = handle.get_version().await;
+        let verify_root = root.to_path_buf();
+        let verify_manifest = manifest.clone();
+        let candidates = match tokio::task::spawn_blocking(move || {
+            store::verify_exclusive_copies(&game_dir, &version, &verify_root, &verify_manifest)
+        })
+        .await
+        {
+            Ok(Ok(candidates)) => candidates,
+            Ok(Err(error)) => {
+                warn!(
+                    instance = %handle.uuid,
+                    %error,
+                    "No se limpió la biblioteca tras convertir a exclusivo"
+                );
+                return Ok(0);
+            }
+            Err(error) => {
+                warn!(
+                    instance = %handle.uuid,
+                    %error,
+                    "No se pudo verificar las copias tras convertir a exclusivo"
+                );
+                return Ok(0);
+            }
+        };
+        let others = match other_manifests {
+            Some(manifests) => manifests.to_vec(),
+            None => Self::other_container_manifests(handle).await,
+        };
+        let remove_root = root.to_path_buf();
+        let result = tokio::task::spawn_blocking(move || {
+            store::remove_unreferenced_blobs(&remove_root, &candidates, &others)
+        })
+        .await;
+        match result {
+            Ok(Ok(removed)) => Ok(removed),
+            Ok(Err(error)) => {
+                warn!(
+                    instance = %handle.uuid,
+                    %error,
+                    "No se limpió la biblioteca tras convertir a exclusivo"
+                );
+                Ok(0)
+            }
+            Err(error) => {
+                warn!(
+                    instance = %handle.uuid,
+                    %error,
+                    "La limpieza de la biblioteca falló tras convertir a exclusivo"
+                );
+                Ok(0)
+            }
+        }
     }
 
     pub async fn set_manifest(id: &str, mut manifest: ContainerManifest) -> Result<(), String> {

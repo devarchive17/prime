@@ -954,6 +954,100 @@ pub(super) fn convert_storage(
     })
 }
 
+/// Verifica que cada copia exclusiva exista y coincida con su sha1 y devuelve
+/// los blobs de la biblioteca que dejó de usar este contenedor.
+pub(super) fn verify_exclusive_copies(
+    game_dir: &Path,
+    version: &str,
+    root: &Path,
+    manifest: &ContainerManifest,
+) -> Result<Vec<PathBuf>, String> {
+    let mut candidates = Vec::new();
+    let mut seen = HashSet::new();
+    for entry in &manifest.entries {
+        if !matches!(
+            entry.kind,
+            ContentKind::Mod | ContentKind::ResourcePack | ContentKind::ShaderPack
+        ) || entry.link_kind == Some(LinkKind::Legacy)
+        {
+            continue;
+        }
+        let target = legacy_target(game_dir, version, entry)?;
+        let meta = fs::symlink_metadata(&target)
+            .map_err(|e| format!("No se pudo verificar la copia {:?}: {e}", target))?;
+        if !meta.is_file() || is_link_metadata(&meta) {
+            return Err(format!(
+                "La copia {:?} no es un archivo independiente",
+                target
+            ));
+        }
+        if compute_file_sha1(&target)? != entry.id {
+            return Err(format!("La copia {:?} no coincide con su sha1", target));
+        }
+        let blob = blob_path(root, entry.kind, &entry.id, &entry.file_name)?;
+        if seen.insert(blob.clone()) {
+            candidates.push(blob);
+        }
+    }
+    Ok(candidates)
+}
+
+/// Quita de la biblioteca los blobs indicados que ningún otro contenedor global
+/// sigue referenciando, junto con su sidecar `.name`.
+pub(super) fn remove_unreferenced_blobs(
+    root: &Path,
+    candidates: &[PathBuf],
+    other_manifests: &[ContainerManifest],
+) -> Result<usize, String> {
+    let mut referenced = HashSet::new();
+    for other in other_manifests {
+        if other.content_storage != ContentStorage::Global {
+            continue;
+        }
+        for entry in &other.entries {
+            if !matches!(
+                entry.kind,
+                ContentKind::Mod | ContentKind::ResourcePack | ContentKind::ShaderPack
+            ) || entry.link_kind == Some(LinkKind::Legacy)
+            {
+                continue;
+            }
+            if let Ok(blob) = blob_path(root, entry.kind, &entry.id, &entry.file_name) {
+                referenced.insert(blob);
+            }
+        }
+    }
+
+    let mut removable = Vec::new();
+    for blob in candidates {
+        if referenced.contains(blob) {
+            continue;
+        }
+        match fs::symlink_metadata(blob) {
+            Ok(meta) if meta.is_file() => removable.push(blob),
+            Ok(_) => {
+                return Err(format!("El archivo de biblioteca {:?} no es regular", blob));
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("No se pudo leer {:?}: {e}", blob)),
+        }
+    }
+
+    let mut removed = 0;
+    for blob in removable {
+        retry_on_blocked(|| fs::remove_file(blob))
+            .map_err(|e| format!("No se pudo quitar {:?}: {e}", blob))?;
+        let sidecar = format!("{}.name", blob.display());
+        match fs::remove_file(&sidecar) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("No se pudo quitar {:?}: {e}", sidecar)),
+        }
+        removed += 1;
+    }
+    Ok(removed)
+}
+
 fn stage_backup(source: &Path, target: &Path) -> Result<tempfile::NamedTempFile, String> {
     let parent = target
         .parent()

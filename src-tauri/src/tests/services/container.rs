@@ -810,7 +810,7 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
         downloaded_mtime,
         "el blob conserva la mtime de la descarga"
     );
-    let sidecar = format!("{}.name", blob.display());
+    let sidecar = PathBuf::from(format!("{}.name", blob.display()));
     assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), "sodium.jar");
     let found = store::scan_available(&root, vec![]);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -1961,11 +1961,18 @@ async fn manager_convert_storage_preserves_preexisting_store_blobs_and_listing()
             .any(|i| i.id == new_clash_entry.id && i.origin == ContentOrigin::Store)
     );
 
-    ContainerManager::convert_storage_locked(
+    let other_manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
+        entries: vec![shared_entry.clone(), clash_entry.clone()],
+    };
+    ContainerManager::convert_storage_locked_with(
         &handle,
         &guard,
         &store_root,
         ContentStorage::Exclusive,
+        true,
+        &[other_manifest],
     )
     .await
     .unwrap();
@@ -1984,7 +1991,10 @@ async fn manager_convert_storage_preserves_preexisting_store_blobs_and_listing()
         std::fs::read_to_string(&clash_sidecar).unwrap(),
         before_clash_sidecar
     );
-    assert_eq!(std::fs::read(&new_clash_blob).unwrap(), b"new clash");
+    assert!(
+        !new_clash_blob.exists(),
+        "un blob sin otros contenedores que lo usen se quita de la biblioteca"
+    );
     assert_eq!(
         std::fs::read(game_dir.join("mods/shared-new.jar")).unwrap(),
         b"shared mod"
@@ -2078,15 +2088,18 @@ async fn manager_convert_storage_locked_global_to_exclusive_copies_files_and_kee
     handle.set_content_manifest(manifest).await;
 
     let guard = handle.try_lock_files().unwrap();
-    super::ContainerManager::convert_storage_locked(
+    let removed = super::ContainerManager::convert_storage_locked_with(
         &handle,
         &guard,
         &store_root,
         ContentStorage::Exclusive,
+        false,
+        &[],
     )
     .await
     .unwrap();
     guard.save_if_dirty().await.unwrap();
+    assert_eq!(removed, 0);
 
     let updated = handle.get_content_manifest().await;
     assert_eq!(updated.content_storage, ContentStorage::Exclusive);
@@ -2101,4 +2114,278 @@ async fn manager_convert_storage_locked_global_to_exclusive_copies_files_and_kee
         "blob should remain in store after conversion back to exclusive"
     );
     assert_eq!(std::fs::read(&blob).unwrap(), b"global mod");
+}
+
+#[tokio::test]
+async fn manager_convert_global_to_exclusive_removes_unused_blob_when_enabled() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-clean-enabled");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"global mod").unwrap();
+    let mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let blob = store::blob_path(&store_root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    let sidecar = PathBuf::from(format!("{}.name", blob.display()));
+    assert!(blob.is_file() && sidecar.is_file());
+
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Global,
+            entries: vec![mod_entry.clone()],
+        })
+        .await;
+    let guard = handle.try_lock_files().unwrap();
+    let removed = super::ContainerManager::convert_storage_locked_with(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+        true,
+        &[],
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    assert_eq!(removed, 1);
+    assert!(!blob.exists());
+    assert!(!sidecar.exists());
+    assert_eq!(
+        std::fs::read(game_dir.join("mods/local.jar")).unwrap(),
+        b"global mod"
+    );
+}
+
+#[tokio::test]
+async fn manager_convert_global_to_exclusive_keeps_blob_used_by_another_container() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-clean-shared");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"shared mod").unwrap();
+    let mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let blob = store::blob_path(&store_root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    let sidecar = PathBuf::from(format!("{}.name", blob.display()));
+
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Global,
+            entries: vec![mod_entry.clone()],
+        })
+        .await;
+    let other_manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
+        entries: vec![mod_entry.clone()],
+    };
+    let guard = handle.try_lock_files().unwrap();
+    let removed = super::ContainerManager::convert_storage_locked_with(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+        true,
+        &[other_manifest],
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    assert_eq!(removed, 0);
+    assert_eq!(std::fs::read(&blob).unwrap(), b"shared mod");
+    assert!(sidecar.is_file());
+    assert_eq!(
+        std::fs::read(game_dir.join("mods/local.jar")).unwrap(),
+        b"shared mod"
+    );
+}
+
+#[tokio::test]
+async fn manager_convert_global_to_exclusive_keeps_blobs_when_cleanup_disabled() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-clean-disabled");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"kept mod").unwrap();
+    let mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let blob = store::blob_path(&store_root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    let sidecar = PathBuf::from(format!("{}.name", blob.display()));
+
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Global,
+            entries: vec![mod_entry.clone()],
+        })
+        .await;
+    let guard = handle.try_lock_files().unwrap();
+    let removed = super::ContainerManager::convert_storage_locked_with(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+        false,
+        &[],
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    assert_eq!(removed, 0);
+    assert_eq!(std::fs::read(&blob).unwrap(), b"kept mod");
+    assert!(sidecar.is_file());
+}
+
+#[tokio::test]
+async fn manager_convert_global_to_exclusive_keeps_blobs_when_manifest_save_fails() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-clean-save-fail");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"rollback mod").unwrap();
+    let mod_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "local.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let blob = store::blob_path(&store_root, ContentKind::Mod, &mod_entry.id, "local.jar").unwrap();
+    let sidecar = PathBuf::from(format!("{}.name", blob.display()));
+
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Global,
+            entries: vec![mod_entry.clone()],
+        })
+        .await;
+    std::fs::remove_dir_all(&instance_dir).unwrap();
+    let guard = handle.try_lock_files().unwrap();
+    let error = super::ContainerManager::convert_storage_locked_with(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+        true,
+        &[],
+    )
+    .await
+    .unwrap_err();
+
+    assert!(
+        error.contains("No se pudo guardar el manifiesto"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&blob).unwrap(), b"rollback mod");
+    assert!(sidecar.is_file());
+    assert_eq!(
+        handle.get_content_manifest().await.content_storage,
+        ContentStorage::Global
+    );
+}
+
+#[tokio::test]
+async fn manager_convert_global_to_exclusive_leaves_other_container_blobs_intact() {
+    let temp = tempfile::tempdir().unwrap();
+    let (handle, _instance_dir, game_dir, store_root) =
+        make_test_instance(&temp, "test-clean-other");
+    let source = temp.path().join("source.jar");
+    std::fs::write(&source, b"own mod").unwrap();
+    let own_entry = store::add_entry_with_storage(
+        &game_dir,
+        "1.21",
+        &store_root,
+        &source,
+        ContentKind::Mod,
+        "own.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+
+    let other_game = temp.path().join("other-game");
+    let other_source = temp.path().join("other.jar");
+    std::fs::write(&other_source, b"other mod bytes").unwrap();
+    let other_entry = store::add_entry_with_storage(
+        &other_game,
+        "1.21",
+        &store_root,
+        &other_source,
+        ContentKind::Mod,
+        "other.jar".into(),
+        ContentStorage::Global,
+        LinkMode::Native,
+    )
+    .unwrap();
+    let other_blob =
+        store::blob_path(&store_root, ContentKind::Mod, &other_entry.id, "other.jar").unwrap();
+    let other_sidecar = format!("{}.name", other_blob.display());
+    let before_blob = std::fs::read(&other_blob).unwrap();
+    let before_sidecar = std::fs::read(&other_sidecar).unwrap();
+
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: SCHEMA_VERSION,
+            content_storage: ContentStorage::Global,
+            entries: vec![own_entry.clone()],
+        })
+        .await;
+    let other_manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Global,
+        entries: vec![other_entry],
+    };
+    let guard = handle.try_lock_files().unwrap();
+    let removed = super::ContainerManager::convert_storage_locked_with(
+        &handle,
+        &guard,
+        &store_root,
+        ContentStorage::Exclusive,
+        true,
+        &[other_manifest],
+    )
+    .await
+    .unwrap();
+    guard.save_if_dirty().await.unwrap();
+
+    assert_eq!(removed, 1);
+    assert_eq!(std::fs::read(&other_blob).unwrap(), before_blob);
+    assert_eq!(std::fs::read(&other_sidecar).unwrap(), before_sidecar);
 }

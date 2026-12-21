@@ -119,6 +119,8 @@ export interface Settings {
 	reduce_skin3d_quality: boolean;
 	/** Proveedor de descargas: "official" (Mojang) o "bmclapi" (espejo China). */
 	download_provider: string;
+	/** Quita de la biblioteca los archivos sin otros usuarios al convertir a exclusivo. */
+	clean_library_on_exclusive: boolean;
 	/** Orden manual de los contenedores (uuids). */
 	instance_order: string[];
 	/** Favoritos de la barra lateral (uuids). */

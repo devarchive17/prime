@@ -50,7 +50,7 @@ export function setContainerManifest(
 export function convertContainerStorage(
 	id: string,
 	target: ContentStorage,
-): Promise<void> {
+): Promise<number> {
 	return invoke("convert_container_storage", { id, target });
 }
 

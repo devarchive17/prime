@@ -181,6 +181,9 @@ pub struct SettingsManager {
     pub reduce_log_animations: bool,
     #[serde(default)]
     pub disable_background_image: bool,
+    /// Al convertir un contenedor a exclusivo, quita de la biblioteca los archivos sin otros usuarios.
+    #[serde(default = "default_true")]
+    pub clean_library_on_exclusive: bool,
     /// "theme" usa el fondo del tema; "custom" usa `custom_wallpaper`.
     #[serde(default = "default_wallpaper_mode")]
     pub wallpaper_mode: CompactString,
@@ -305,6 +308,7 @@ impl Default for SettingsManager {
             disable_skin3d_animations: false,
             reduce_log_animations: false,
             disable_background_image: false,
+            clean_library_on_exclusive: true,
             wallpaper_mode: default_wallpaper_mode(),
             custom_wallpaper: PathBuf::new(),
             wallpaper_opacity: default_wallpaper_opacity(),

@@ -277,7 +277,9 @@
 		"storageToGlobal": "Convert resources to global",
 		"storageToExclusive": "Convert resources to exclusive",
 		"storageConverting": "Converting…",
-		"storageInfo": "Exclusive: files belong only to this container; changes here don't affect others. Global: files are kept in a shared library so you can reuse them in other containers without using extra space. If you switch back to Exclusive, this container keeps its own copies and the library is not deleted.",
+		"storageInfo": "Exclusive: files belong only to this container; changes here don't affect others. Global: files are kept in a shared library so you can reuse them in other containers without using extra space. When switching back to Exclusive, this container keeps its own copies and files that no other container uses are removed from the library (if the setting in Settings > Advanced is enabled).",
+		"storageCleanedTitle": "Library updated",
+		"storageCleaned": "Files removed from the library: {count}.",
 		"storageCopyFallback": "Some global resources are local copies because linking wasn't possible; changes to them aren't shared.",
 		"badgeGlobal": "Global",
 		"badgeExclusive": "Exclusive",
@@ -420,6 +422,8 @@
 	"settings": {
 		"title": "Settings",
 		"advanced": "Advanced",
+		"cleanLibraryOnExclusive": "Clean the library when converting to exclusive",
+		"cleanLibraryOnExclusiveHint": "When you convert a container to exclusive, files that no other container uses are removed from the shared library. If you turn this off, those files stay in the library and will still appear as global in 'Add content'. Only recommended for advanced users.",
 		"tabs": {
 			"launcher": "Launcher",
 			"minecraft": "Minecraft",
