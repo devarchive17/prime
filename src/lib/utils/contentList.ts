@@ -98,7 +98,7 @@ export function dedupeAvailable(items: AvailableContent[]): AvailableContent[] {
 	for (const item of items) {
 		const key = `${item.kind}:${item.id}`;
 		const current = byId.get(key);
-		if (!current || (current.exclusive && !item.exclusive)) {
+		if (!current || (!current.exclusive && item.exclusive)) {
 			byId.set(key, item);
 		}
 	}

@@ -277,7 +277,7 @@ test("filterAvailable separates global and exclusive copies", () => {
 	).toEqual(["self"]);
 });
 
-test("dedupeAvailable keeps only the global row when sha1 exists in both", () => {
+test("dedupeAvailable keeps the exclusive row when sha1 exists in both", () => {
 	const item = (overrides) => ({
 		id: "a".repeat(40),
 		fileName: "shared.jar",
@@ -303,9 +303,9 @@ test("dedupeAvailable keeps only the global row when sha1 exists in both", () =>
 
 	const deduped = dedupeAvailable([exclusive, store]);
 	expect(deduped).toHaveLength(1);
-	expect(deduped[0].origin).toBe("store");
-	expect(deduped[0].fileName).toBe("shared.jar");
-	expect(deduped[0].exclusive).toBe(false);
+	expect(deduped[0].origin).toBe("instance");
+	expect(deduped[0].fileName).toBe("shared-copy.jar");
+	expect(deduped[0].exclusive).toBe(true);
 
 	const onlyExclusive = dedupeAvailable([exclusive]);
 	expect(onlyExclusive).toHaveLength(1);
@@ -348,7 +348,7 @@ test("added exclusive copy shows Exclusive badge even with global blob", () => {
 
 	const otherEntries = [];
 	expect(isAlreadyAdded(rows[0], otherEntries)).toBe(false);
-	expect(availableMode(rows[0], otherEntries, "global")).toBe("global");
+	expect(availableMode(rows[0], otherEntries, "global")).toBe("exclusive");
 });
 
 test("locked group appears when manifest and locked update without remount", () => {
