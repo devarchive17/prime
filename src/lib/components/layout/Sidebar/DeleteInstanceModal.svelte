@@ -2,6 +2,8 @@
 	import { t } from "#lib/i18n/index.js";
 	import {
 		getContainerManifest,
+		listContainerDependents,
+		type ContainerDependent,
 		type ContainerManifest,
 	} from "#lib/api/containerContent.js";
 	import ModalBase from "../ModalBase.svelte";
@@ -19,21 +21,31 @@
 	} = $props();
 
 	let manifest = $state<ContainerManifest | null>(null);
+	let dependents = $state<ContainerDependent[]>([]);
 
 	$effect(() => {
 		const id = instanceId;
 		if (!open || !id) {
 			manifest = null;
+			dependents = [];
 			return;
 		}
 		let active = true;
 		manifest = null;
+		dependents = [];
 		void getContainerManifest(id)
 			.then((result) => {
 				if (active) manifest = result;
 			})
 			.catch(() => {
 				if (active) manifest = null;
+			});
+		void listContainerDependents(id)
+			.then((result) => {
+				if (active) dependents = result;
+			})
+			.catch(() => {
+				if (active) dependents = [];
 			});
 		return () => {
 			active = false;
@@ -66,6 +78,22 @@
 			"sidebar.modals.deleteDesc2",
 		)}
 	</p>
+	{#if dependents.length > 0}
+		<div class="exclusive-warning">
+			<p>{t("sidebar.modals.deleteDependentsWarning")}</p>
+			<ul class="delete-names">
+				{#each dependents as dependent (dependent.id)}
+					<li>
+						{t("sidebar.modals.deleteDependentItem", {
+							name: dependent.name,
+							count: dependent.count,
+						})}
+					</li>
+				{/each}
+			</ul>
+			<p>{t("sidebar.modals.deleteDependentsBroken")}</p>
+		</div>
+	{/if}
 	{#if exclusive.length > 0}
 		<div class="exclusive-warning">
 			<p>

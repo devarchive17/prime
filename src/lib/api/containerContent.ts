@@ -25,6 +25,12 @@ export interface ContainerManifest {
 	entries: ContainerContentEntry[];
 }
 
+export interface ContainerDependent {
+	id: string;
+	name: string;
+	count: number;
+}
+
 export interface AvailableContent {
 	id: string;
 	fileName: string;
@@ -89,6 +95,26 @@ export function removeContainerContent(
 	return invoke("remove_container_content", {
 		instanceId,
 		contentId,
+		fileName,
+	});
+}
+
+export function listContainerDependents(
+	id: string,
+): Promise<ContainerDependent[]> {
+	return invoke("list_container_dependents", { id });
+}
+
+export function redownloadContainerContent(
+	instanceId: string,
+	contentId: string | null,
+	kind: ContentKind,
+	fileName: string,
+): Promise<void> {
+	return invoke("redownload_container_content", {
+		instanceId,
+		contentId,
+		kind,
 		fileName,
 	});
 }

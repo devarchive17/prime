@@ -159,6 +159,7 @@ fn snapshot(id: &str, dir: &Path, include_icons: bool) -> Snapshot {
             slug: source.slug().map(str::to_string),
             storage: None,
             source_container_id: None,
+            broken: false,
         });
         if exact.is_none() {
             result.missing.push(Work {

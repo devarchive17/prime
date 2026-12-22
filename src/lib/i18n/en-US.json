@@ -305,6 +305,8 @@
 		"notShared": "This container does not share its resources",
 		"originExclusiveShared": "Exclusive to {name} · shared",
 		"importedFromOther": "Imported from another container",
+		"brokenUnavailable": "This file is no longer available because the original container was deleted. Download it again.",
+		"redownload": "Download again",
 		"dialog": {
 			"title": "Add content",
 			"addSelected": "Add ({count})",
@@ -863,7 +865,10 @@
 			"deleteExclusiveCount": "This will delete {count} exclusive resources: {mods} mods, {resourcepacks} resource packs, and {shaders} shaders.",
 			"deleteMore": "and {count} more",
 			"deleteGlobalKept": "Global resources are kept.",
-			"deleteCopiesKept": "Copies already added to other containers are kept."
+			"deleteCopiesKept": "Copies already added to other containers are kept.",
+			"deleteDependentsWarning": "These containers use resources from this container and will become unusable if you delete it:",
+			"deleteDependentItem": "{name}: {count} resources",
+			"deleteDependentsBroken": "Affected resources will show in red so you can download them again or remove them."
 		},
 		"downloadVersions": "Download Versions",
 		"downloadContent": "Download content",

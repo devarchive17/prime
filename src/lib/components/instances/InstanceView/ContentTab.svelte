@@ -12,6 +12,7 @@
 	import {
 		convertContainerStorage,
 		getContainerManifest,
+		redownloadContainerContent,
 		removeContainerContent,
 		setContainerManifest,
 		syncContainerContent,
@@ -264,6 +265,26 @@
 		}
 	}
 
+	async function redownload(entry: ContainerContentEntry) {
+		if (busy || running || isPackLockedEntry(entry)) return;
+		busy = true;
+		error = "";
+		try {
+			await redownloadContainerContent(
+				instance.uuid,
+				entry.id,
+				entry.kind,
+				entry.fileName,
+			);
+			if (alive) await load();
+			if (alive) onchanged?.();
+		} catch (err) {
+			if (alive) showError(t("errors.title"), String(err));
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+
 	function addedDate(entry: ContainerContentEntry): string {
 		if (!entry.addedAt) return "—";
 		const date = new Date(entry.addedAt * 1000);
@@ -280,6 +301,7 @@
 		class="row"
 		class:disabled-entry={!entry.enabled}
 		class:locked-entry={readonly}
+		class:broken-entry={entry.broken}
 	>
 		<Icon name={KIND_ICONS[kind]} size={16} />
 		<span
@@ -301,12 +323,7 @@
 		{/if}
 		<span class="row-date">{addedDate(entry)}</span>
 		{#if entry.broken}
-			<span
-				class="broken-badge"
-				role="img"
-				title={t("containerContent.broken")}
-				aria-label={t("containerContent.broken")}>!</span
-			>
+			<p class="broken-message">{t("containerContent.brokenUnavailable")}</p>
 		{/if}
 		{#if readonly}
 			<span
@@ -317,17 +334,30 @@
 				><Icon name="ui:lock" size={13} /></span
 			>
 		{:else}
-			<label class="content-toggle">
-				<input
-					type="checkbox"
-					checked={entry.enabled}
-					disabled={running || busy}
-					aria-label={t("containerContent.toggle", {
-						name: entry.fileName,
-					})}
-					onchange={() => void toggle(entry)}
-				/>
-			</label>
+			{#if entry.broken}
+				{#if kind !== "world"}
+					<button
+						type="button"
+						class="redownload-btn"
+						disabled={running || busy}
+						onclick={() => void redownload(entry)}
+					>
+						{t("containerContent.redownload")}
+					</button>
+				{/if}
+			{:else}
+				<label class="content-toggle">
+					<input
+						type="checkbox"
+						checked={entry.enabled}
+						disabled={running || busy}
+						aria-label={t("containerContent.toggle", {
+							name: entry.fileName,
+						})}
+						onchange={() => void toggle(entry)}
+					/>
+				</label>
+			{/if}
 			<button
 				type="button"
 				class="remove-btn"
@@ -712,6 +742,24 @@
 	.row.locked-entry {
 		opacity: 0.55;
 	}
+	.row.broken-entry {
+		flex-wrap: wrap;
+		border-color: var(--error, #ef6464);
+		background: color-mix(in srgb, var(--error, #ef6464) 10%, transparent);
+	}
+	.broken-message {
+		flex-basis: 100%;
+		margin: 0;
+		color: var(--error, #ef6464);
+		font-size: 0.78rem;
+		overflow-wrap: anywhere;
+	}
+	.redownload-btn {
+		color: var(--error, #ef6464);
+		border-color: var(--error, #ef6464);
+		font-size: 0.75rem;
+		padding: 6px 10px;
+	}
 	.lock-badge {
 		display: grid;
 		place-items: center;
@@ -741,18 +789,6 @@
 		color: var(--text-secondary);
 		font-size: 0.7rem;
 		white-space: nowrap;
-	}
-	.broken-badge {
-		display: grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		border-radius: 50%;
-		border: 1px solid var(--error, #ef6464);
-		color: var(--error, #ef6464);
-		font-size: 0.75rem;
-		font-weight: 700;
-		flex-shrink: 0;
 	}
 	.storage-info {
 		display: inline-flex;

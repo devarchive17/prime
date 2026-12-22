@@ -22,6 +22,7 @@ import {
 	type ModDownloadInfo,
 } from "#lib/api/cubicApi.js";
 import { registerModsRefreshCallback } from "#lib/api/launcherService.js";
+import { redownloadContainerContent } from "#lib/api/containerContent.js";
 import { getInstanceModpack } from "#lib/api/modpackApi.js";
 import {
 	replaceInstanceMod,
@@ -172,6 +173,11 @@ export function createMarketState(
 		: contentType === "resourcepacks"
 			? "resourcepack"
 			: "shader";
+	const contentKind = isModContent
+		? "mod"
+		: contentType === "resourcepacks"
+			? "resourcepack"
+			: "shaderpack";
 
 	const filters = $state<MarketFilters>({
 		source: (initialSource as MarketSource) || "modrinth",
@@ -1854,6 +1860,22 @@ export function createMarketState(
 		});
 	}
 
+	async function redownloadLocal(filename: string) {
+		if (disposed || localOperationBusy) return;
+		const installed = rawLocalItems.find(
+			(item) => item.installed?.filename === filename,
+		)?.installed;
+		if (!installed?.broken) return;
+		await runLocalBatch([filename], async () => {
+			await redownloadContainerContent(
+				instance.uuid,
+				installed.sha1 || null,
+				contentKind,
+				filename.replace(/\.disabled$/, ""),
+			);
+		});
+	}
+
 	async function importLocal(paths: string[]) {
 		if (disposed || localOperationBusy) return;
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Private collision lookup, never rendered.
@@ -2140,6 +2162,7 @@ export function createMarketState(
 		selectAllLocal,
 		clearChecked,
 		manageLocal,
+		redownloadLocal,
 		importLocal,
 		setLocalStatus,
 		setLocalStorage,

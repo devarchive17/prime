@@ -19,6 +19,7 @@
 		onOpen,
 		onToggle,
 		onDelete,
+		onRedownload,
 		onUpdate,
 		updating = false,
 	}: {
@@ -32,6 +33,7 @@
 		onOpen: () => void;
 		onToggle: () => void;
 		onDelete: () => void;
+		onRedownload?: () => void;
 		onUpdate?: () => void | Promise<void>;
 		updating?: boolean;
 	} = $props();
@@ -50,7 +52,12 @@
 	);
 </script>
 
-<div class="installed-item" class:compact class:checked>
+<div
+	class="installed-item"
+	class:compact
+	class:checked
+	class:broken={project.installed?.broken}
+>
 	<input
 		type="checkbox"
 		{checked}
@@ -119,10 +126,20 @@
 					>
 				{/if}
 			</span>
+			{#if project.installed?.broken}
+				<span class="broken-message"
+					>{t("containerContent.brokenUnavailable")}</span
+				>
+			{/if}
 		</span>
 	</button>
 	<div class="item-actions">
-		{#if onUpdate}
+		{#if project.installed?.broken && onRedownload}
+			<button type="button" class="redownload" disabled={busy} onclick={onRedownload}>
+				{t("containerContent.redownload")}
+			</button>
+		{/if}
+		{#if onUpdate && !project.installed?.broken}
 			<button
 				type="button"
 				class="update"
@@ -144,7 +161,7 @@
 				>
 			</button>
 		{/if}
-		{#if canToggle}
+		{#if canToggle && !project.installed?.broken}
 			<button
 				type="button"
 				class="toggle"
@@ -202,6 +219,23 @@
 	.installed-item.checked {
 		border-color: var(--accent);
 		background: var(--surface-selected);
+	}
+	.installed-item.broken {
+		border-color: var(--error, #ef6464);
+		background: color-mix(in srgb, var(--error, #ef6464) 10%, transparent);
+	}
+	.broken-message {
+		color: var(--error, #ef6464);
+		font-size: 0.75rem;
+		line-height: 1.3;
+	}
+	.redownload {
+		color: var(--error, #ef6464);
+		border: 1px solid var(--error, #ef6464);
+		border-radius: var(--border-radius-sm);
+		background: transparent;
+		font-size: 0.75rem;
+		padding: 4px 8px;
 	}
 	.installed-item.compact {
 		grid-template-columns: auto minmax(0, 1fr) auto;

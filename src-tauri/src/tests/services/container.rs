@@ -2564,3 +2564,41 @@ async fn manager_deleting_source_marks_imported_references_broken_without_touchi
         before_bytes
     );
 }
+
+#[test]
+fn broken_entry_is_serialized_for_frontend() {
+    let mut item = entry();
+    item.broken = true;
+    let value = serde_json::to_value(&item).unwrap();
+    assert_eq!(value["broken"], true);
+}
+
+#[tokio::test]
+async fn manager_lists_containers_using_shared_source_resources() {
+    let temp = tempfile::tempdir().unwrap();
+    let (source, source_game, store_root) = shared_source_fixture(&temp, "dep-source").await;
+    let (target, _target_dir, _target_game, _) = make_test_instance(&temp, "dep-target");
+    let source_id = source.uuid.to_string();
+    let mut manifest = source.get_content_manifest().await;
+    manifest.shared_with_others = true;
+    ContainerManager::set_manifest_on(&source, manifest)
+        .await
+        .unwrap();
+    ContainerManager::add_content_on(
+        &target,
+        Some(&source),
+        &store_root,
+        source_game.join("mods/shared.jar"),
+        ContentKind::Mod,
+        "shared.jar".into(),
+        Some(source_id.clone()),
+    )
+    .await
+    .unwrap();
+    let handles = vec![source.clone(), target.clone()];
+    let dependents = ContainerManager::dependents_from(&source_id, &handles).await;
+    assert_eq!(dependents.len(), 1);
+    assert_eq!(dependents[0].id, target.uuid.to_string());
+    assert_eq!(dependents[0].name, target.get_name().await.to_string());
+    assert_eq!(dependents[0].count, 1);
+}

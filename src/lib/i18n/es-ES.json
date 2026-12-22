@@ -305,6 +305,8 @@
 		"notShared": "Este contenedor no comparte sus recursos",
 		"originExclusiveShared": "Exclusivo de {name} · compartido",
 		"importedFromOther": "Importado desde otro contenedor",
+		"brokenUnavailable": "Este archivo ya no está disponible porque se borró el contenedor original. Descárgalo otra vez.",
+		"redownload": "Descargar de nuevo",
 		"dialog": {
 			"title": "Agregar contenido",
 			"addSelected": "Agregar ({count})",
@@ -863,7 +865,10 @@
 			"deleteExclusiveCount": "Se borrarán {count} recursos exclusivos: {mods} mods, {resourcepacks} paquetes de recursos y {shaders} shaders.",
 			"deleteMore": "y {count} más",
 			"deleteGlobalKept": "Los recursos globales se conservan.",
-			"deleteCopiesKept": "Las copias ya agregadas a otros contenedores se conservan."
+			"deleteCopiesKept": "Las copias ya agregadas a otros contenedores se conservan.",
+			"deleteDependentsWarning": "Estos contenedores usan recursos de este contenedor y quedarán inutilizables si lo borras:",
+			"deleteDependentItem": "{name}: {count} recursos",
+			"deleteDependentsBroken": "Los recursos afectados aparecerán en rojo para descargarlos de nuevo o quitarlos."
 		},
 		"downloadVersions": "Descargar Versiones",
 		"downloadContent": "Descargar contenido",

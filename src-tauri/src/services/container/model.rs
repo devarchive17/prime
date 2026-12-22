@@ -86,8 +86,9 @@ pub struct ContainerContentEntry {
     /// Contenedor exclusivo compartido del que se importó este recurso.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_container_id: Option<String>,
-    /// Calculado al servir el manifiesto (blob ausente); nunca se persiste.
-    #[serde(default, skip_serializing)]
+    /// Calculado al servir el manifiesto (origen ausente o archivo roto);
+    /// nunca se persiste como verdadero.
+    #[serde(default)]
     pub broken: bool,
     /// Del pack y con el pack bloqueado; se deriva del PackState en el
     /// backend al servir. Nunca se persiste ni se cree lo que envíe el frontend.

@@ -178,6 +178,46 @@ impl ContainerManager {
         Self::get_manifest_from(&handle, &handles, &store::content_root()).await
     }
 
+    pub(crate) async fn resolved_manifest(
+        handle: &InstanceHandle,
+    ) -> Result<ContainerManifest, String> {
+        let handles = InstanceManager::get().get_all_handles().await;
+        Self::get_manifest_from(handle, &handles, &store::content_root()).await
+    }
+
+    pub async fn dependents(id: &str) -> Vec<ContainerDependent> {
+        let handles = InstanceManager::get().get_all_handles().await;
+        Self::dependents_from(id, &handles).await
+    }
+
+    pub(crate) async fn dependents_from(
+        id: &str,
+        handles: &[InstanceHandle],
+    ) -> Vec<ContainerDependent> {
+        let mut dependents = Vec::new();
+        for handle in handles {
+            if handle.uuid.as_ref() == id {
+                continue;
+            }
+            let count = handle
+                .get_content_manifest()
+                .await
+                .entries
+                .iter()
+                .filter(|entry| entry.source_container_id.as_deref() == Some(id))
+                .count();
+            if count > 0 {
+                dependents.push(ContainerDependent {
+                    id: handle.uuid.to_string(),
+                    name: handle.get_name().await.to_string(),
+                    count,
+                });
+            }
+        }
+        dependents.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        dependents
+    }
+
     pub(crate) async fn get_manifest_from(
         handle: &InstanceHandle,
         handles: &[InstanceHandle],
@@ -697,7 +737,135 @@ impl ContainerManager {
             .await;
             return Err(format!("No se pudo guardar el manifiesto: {e}"));
         }
+        if added.source_container_id.is_some()
+            && let Some(source) = source_container
+        {
+            super::redownload::copy_source_cache(source, handle, kind, &added.file_name, &added.id)
+                .await;
+        }
         Ok(added)
+    }
+
+    pub async fn redownload_content(
+        id: &str,
+        content_id: Option<&str>,
+        kind: ContentKind,
+        file_name: &str,
+    ) -> Result<(), String> {
+        let handle = InstanceManager::get()
+            .get_handle(id)
+            .await
+            .ok_or_else(|| "Contenedor no encontrado".to_string())?;
+        let guard = handle.try_lock_files()?;
+        if handle.is_busy() {
+            return Err(
+                "No se puede editar el contenido mientras el contenedor está en ejecución".into(),
+            );
+        }
+        let mut manifest = handle.get_content_manifest().await;
+        let index = manifest
+            .entries
+            .iter()
+            .position(|entry| {
+                entry.kind == kind
+                    && entry.file_name == file_name
+                    && content_id.is_none_or(|id| entry.id.eq_ignore_ascii_case(id))
+            })
+            .ok_or_else(|| "Contenido no encontrado en el manifiesto".to_string())?;
+        let entry = manifest.entries[index].clone();
+        if entry.link_kind == Some(LinkKind::Legacy)
+            || matches!(entry.kind, ContentKind::World | ContentKind::Unknown)
+        {
+            return Err("Este tipo de contenido no se puede descargar de nuevo".into());
+        }
+        let source = super::redownload::resolve_source(&handle, &entry)
+            .await?
+            .ok_or_else(|| {
+                "No se pudo identificar el origen de este recurso para descargarlo de nuevo"
+                    .to_string()
+            })?;
+        let stage = tempfile::Builder::new()
+            .prefix(".content-redownload-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        let downloaded = stage.path().join(&entry.file_name);
+        super::redownload::download_verified(&source, &entry.id, &downloaded).await?;
+
+        let game_dir = handle.get_game_dir().await;
+        let version = handle.get_version().await;
+        let storage = manifest.content_storage;
+        let root = store::content_root();
+        let old = entry.clone();
+        let remove_dir = game_dir.clone();
+        let remove_version = version.clone();
+        let remove_root = root.clone();
+        tokio::task::spawn_blocking(move || {
+            store::remove_entry_with_storage(
+                &remove_dir,
+                &remove_version,
+                &remove_root,
+                &old,
+                storage,
+            )
+        })
+        .await
+        .map_err(|e| format!("La tarea de borrado falló: {e}"))??;
+
+        let added_dir = game_dir.clone();
+        let added_version = version.clone();
+        let added_root = root.clone();
+        let added_name = entry.file_name.clone();
+        let added = tokio::task::spawn_blocking(move || {
+            store::add_entry_with_storage(
+                &added_dir,
+                &added_version,
+                &added_root,
+                &downloaded,
+                kind,
+                added_name,
+                storage,
+                LinkMode::Native,
+            )
+        })
+        .await
+        .map_err(|e| format!("La tarea de agregado falló: {e}"))??;
+        let mut replacement = added;
+        replacement.source_container_id = None;
+        replacement.enabled = entry.enabled;
+        replacement.added_at = entry.added_at;
+        if !entry.enabled {
+            let dir = crate::services::pack_dir::physical_pack_dir(
+                &version,
+                kind.dir_name().unwrap_or_default(),
+            );
+            let normal = game_dir.join(dir).join(&entry.file_name);
+            let disabled = game_dir
+                .join(dir)
+                .join(format!("{}.disabled", entry.file_name));
+            if let Err(error) = tokio::fs::rename(&normal, &disabled).await {
+                let cleanup = replacement.clone();
+                let cleanup_dir = game_dir.clone();
+                let cleanup_version = version.clone();
+                let cleanup_root = root.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    store::remove_entry_with_storage(
+                        &cleanup_dir,
+                        &cleanup_version,
+                        &cleanup_root,
+                        &cleanup,
+                        storage,
+                    )
+                })
+                .await;
+                return Err(format!("No se pudo dejar el recurso desactivado: {error}"));
+            }
+        }
+        manifest.entries[index] = replacement;
+        handle.set_content_manifest(manifest).await;
+        guard
+            .save_if_dirty()
+            .await
+            .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))
     }
 
     pub async fn remove_content(id: &str, content_id: &str, file_name: &str) -> Result<(), String> {
@@ -811,6 +979,13 @@ impl ContainerManager {
         summaries.sort_by(|a, b| a.name.cmp(&b.name));
         summaries
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContainerDependent {
+    pub id: String,
+    pub name: String,
+    pub count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]

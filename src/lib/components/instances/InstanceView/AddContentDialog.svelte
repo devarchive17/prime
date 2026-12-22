@@ -100,6 +100,7 @@
 					item.path,
 					item.kind,
 					item.fileName,
+					item.exclusive && item.shared ? item.instanceId : null,
 				);
 			} catch (e) {
 				failures.push(`${item.fileName}: ${String(e)}`);

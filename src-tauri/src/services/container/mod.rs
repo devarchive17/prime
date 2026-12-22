@@ -1,9 +1,10 @@
 mod manager;
 mod model;
+mod redownload;
 mod store;
 pub mod transfer;
 
-pub use manager::{ContainerManager, ContainerSummary, sync_options_txt};
+pub use manager::{ContainerDependent, ContainerManager, ContainerSummary, sync_options_txt};
 pub use model::{
     ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind,
     validate_game_dir,

@@ -466,6 +466,7 @@
 							[filename],
 						)}
 					onDelete={() => requestDelete([filename])}
+					onRedownload={() => market.redownloadLocal(filename)}
 				/>
 			{:else}
 				<MarketItem

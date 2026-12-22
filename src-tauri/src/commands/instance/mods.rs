@@ -37,6 +37,7 @@ pub struct ModDto {
     pub storage: Option<ContentStorage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_container_id: Option<String>,
+    pub broken: bool,
 }
 
 fn apply_storage(manifest: &ContainerManifest, kind: ContentKind, mods: &mut [ModDto]) {
@@ -58,6 +59,7 @@ fn apply_storage(manifest: &ContainerManifest, kind: ContentKind, mods: &mut [Mo
             Some(_) => Some(ContentStorage::Global),
         });
         item.source_container_id = entry.and_then(|entry| entry.source_container_id.clone());
+        item.broken = entry.is_some_and(|entry| entry.broken);
     }
 }
 
@@ -154,7 +156,7 @@ pub(crate) async fn list_instance_mods(
     let mods_dir = handle.get_game_dir().await.join("mods");
     let mut mods =
         super::mod_catalog::list(id.to_string(), mods_dir, include_icons, handle.clone()).await;
-    let manifest = handle.get_content_manifest().await;
+    let manifest = crate::services::container::ContainerManager::resolved_manifest(&handle).await?;
     apply_storage(&manifest, ContentKind::Mod, &mut mods);
     Ok((instance_dir, mods))
 }
@@ -311,7 +313,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
     };
 
     let instance_dir = handle.get_instance_dir().await;
-    let manifest = handle.get_content_manifest().await;
+    let manifest = crate::services::container::ContainerManager::resolved_manifest(&handle).await?;
     let version = handle.get_version().await;
     let pack_dir = crate::services::pack_dir::physical_pack_dir(&version, "resourcepacks");
     if !handle.is_busy()
@@ -399,6 +401,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                             pack_modified: false,
                             storage: None,
                             source_container_id: None,
+                            broken: false,
                             icon_revision: Some(revision),
                             name: md_name,
                             filename: e.filename,
@@ -421,6 +424,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                         pack_modified: false,
                         storage: None,
                         source_container_id: None,
+                        broken: false,
                         icon_revision: Some(revision),
                         name: e.filename.clone(),
                         filename: e.filename,
@@ -459,6 +463,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
             pack_modified: false,
             storage: None,
             source_container_id: None,
+            broken: false,
             icon_revision: None,
             name: e.filename.clone(),
             filename: e.filename.clone(),
@@ -564,7 +569,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
     };
 
     let instance_dir = handle.get_instance_dir().await;
-    let manifest = handle.get_content_manifest().await;
+    let manifest = crate::services::container::ContainerManager::resolved_manifest(&handle).await?;
     let shaderpacks_dir = instance_dir.join("shaderpacks");
 
     struct FileEntry {
@@ -651,6 +656,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                             pack_modified: false,
                             storage: None,
                             source_container_id: None,
+                            broken: false,
                             icon_revision: Some(revision),
                             name: md_name,
                             filename: e.filename,
@@ -673,6 +679,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                         pack_modified: false,
                         storage: None,
                         source_container_id: None,
+                        broken: false,
                         icon_revision: Some(revision),
                         name: e.filename.clone(),
                         filename: e.filename,
@@ -711,6 +718,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
             pack_modified: false,
             storage: None,
             source_container_id: None,
+            broken: false,
             icon_revision: None,
             name: e.filename.clone(),
             filename: e.filename.clone(),

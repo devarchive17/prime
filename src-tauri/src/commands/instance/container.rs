@@ -1,7 +1,7 @@
 use crate::services::InstanceManager;
 use crate::services::container::{
-    AvailableContent, ContainerContentEntry, ContainerManager, ContainerManifest, ContainerSummary,
-    ContentKind, ContentStorage,
+    AvailableContent, ContainerContentEntry, ContainerDependent, ContainerManager,
+    ContainerManifest, ContainerSummary, ContentKind, ContentStorage,
 };
 use std::path::PathBuf;
 
@@ -79,4 +79,22 @@ pub async fn remove_container_content(
 ) -> Result<(), String> {
     validate_uuid(&instance_id)?;
     ContainerManager::remove_content(&instance_id, &content_id, &file_name).await
+}
+
+#[tauri::command]
+pub async fn list_container_dependents(id: String) -> Result<Vec<ContainerDependent>, String> {
+    validate_uuid(&id)?;
+    Ok(ContainerManager::dependents(&id).await)
+}
+
+#[tauri::command]
+pub async fn redownload_container_content(
+    instance_id: String,
+    content_id: Option<String>,
+    kind: ContentKind,
+    file_name: String,
+) -> Result<(), String> {
+    validate_uuid(&instance_id)?;
+    ContainerManager::redownload_content(&instance_id, content_id.as_deref(), kind, &file_name)
+        .await
 }
