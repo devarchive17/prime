@@ -128,6 +128,7 @@ pub fn run() {
             commands::instance::container::add_container_content,
             commands::instance::container::remove_container_content,
             commands::instance::container::list_container_dependents,
+            commands::instance::container::list_container_content,
             commands::instance::container::redownload_container_content,
             commands::instance::get_installed_versions,
             commands::instance::get_installed_versions_with_status,

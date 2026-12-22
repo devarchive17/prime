@@ -2602,3 +2602,79 @@ async fn manager_lists_containers_using_shared_source_resources() {
     assert_eq!(dependents[0].name, target.get_name().await.to_string());
     assert_eq!(dependents[0].count, 1);
 }
+
+#[tokio::test]
+async fn manager_lists_installed_content_across_containers_with_origin_and_sharing() {
+    let temp = tempfile::tempdir().unwrap();
+    let (source, source_game, store_root) = shared_source_fixture(&temp, "scope-source").await;
+    let (target, _target_dir, target_game, _) = make_test_instance(&temp, "scope-target");
+    let source_id = source.uuid.to_string();
+    let mut manifest = source.get_content_manifest().await;
+    manifest.shared_with_others = true;
+    ContainerManager::set_manifest_on(&source, manifest)
+        .await
+        .unwrap();
+    ContainerManager::add_content_on(
+        &target,
+        Some(&source),
+        &store_root,
+        source_game.join("mods/shared.jar"),
+        ContentKind::Mod,
+        "shared.jar".into(),
+        Some(source_id.clone()),
+    )
+    .await
+    .unwrap();
+
+    let handles = vec![source.clone(), target.clone()];
+    let listed =
+        ContainerManager::installed_content_from(&handles, &store_root, ContentKind::Mod).await;
+    assert_eq!(listed.len(), 2);
+    let source_item = listed
+        .iter()
+        .find(|item| item.container_id == source_id)
+        .unwrap();
+    assert_eq!(source_item.container_name, "scope-source");
+    assert_eq!(source_item.storage, ContentStorage::Exclusive);
+    assert!(source_item.shared);
+    assert_eq!(
+        source_item.path.as_deref(),
+        Some(source_game.join("mods/shared.jar").as_path())
+    );
+    let target_item = listed
+        .iter()
+        .find(|item| item.container_id == target.uuid.to_string())
+        .unwrap();
+    assert_eq!(target_item.container_name, "scope-target");
+    assert_eq!(
+        target_item.source_container_id.as_deref(),
+        Some(source_id.as_str())
+    );
+    assert!(!target_item.broken);
+    assert_eq!(
+        target_item.path.as_deref(),
+        Some(target_game.join("mods/shared.jar").as_path())
+    );
+
+    let mut manifest = source.get_content_manifest().await;
+    manifest.shared_with_others = false;
+    ContainerManager::set_manifest_on(&source, manifest)
+        .await
+        .unwrap();
+    let listed =
+        ContainerManager::installed_content_from(&handles, &store_root, ContentKind::Mod).await;
+    assert!(
+        !listed
+            .iter()
+            .find(|item| item.container_id == source_id)
+            .unwrap()
+            .shared
+    );
+    assert!(
+        listed
+            .iter()
+            .find(|item| item.container_id == target.uuid.to_string())
+            .unwrap()
+            .broken
+    );
+}

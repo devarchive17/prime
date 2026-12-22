@@ -22,7 +22,12 @@ import {
 	type ModDownloadInfo,
 } from "#lib/api/cubicApi.js";
 import { registerModsRefreshCallback } from "#lib/api/launcherService.js";
-import { redownloadContainerContent } from "#lib/api/containerContent.js";
+import {
+	addContainerContent,
+	listContainerContent,
+	redownloadContainerContent,
+	type InstalledContentItem,
+} from "#lib/api/containerContent.js";
 import { getInstanceModpack } from "#lib/api/modpackApi.js";
 import {
 	replaceInstanceMod,
@@ -51,7 +56,11 @@ import type {
 	DependencyResolutionResult,
 	DependencySource,
 } from "#lib/types/dependency.js";
-import { showWarning } from "#lib/state/state.svelte.js";
+import {
+	showErrorParsed,
+	showSuccess,
+	showWarning,
+} from "#lib/state/state.svelte.js";
 import { t } from "#lib/i18n/index.js";
 import { createLocalModIcons } from "#lib/state/localModIcons.js";
 import { requiredDownloadQueue } from "#lib/utils/marketQuickInstall.js";
@@ -82,6 +91,7 @@ export type LocalSort = "name-asc" | "name-desc";
 export type LocalSourceFilter = "all" | "modrinth" | "curseforge" | "local";
 export type LocalStatusFilter = "all" | "enabled" | "disabled";
 export type LocalStorageFilter = "all" | "global" | "exclusive";
+export type LocalScopeFilter = "current" | "all";
 export type LocalAction = "enable" | "disable" | "delete";
 export interface LocalOperationReport {
 	total: number;
@@ -122,6 +132,39 @@ const CURSEFORGE_CLASS_IDS: Record<ContentType, number> = {
 	shaderpacks: 6552,
 };
 
+function otherContentToMarket(item: InstalledContentItem): MarketProject {
+	const filename = item.enabled ? item.fileName : `${item.fileName}.disabled`;
+	const mod: ModDto = {
+		name: item.fileName,
+		filename,
+		version: null,
+		description: null,
+		authors: null,
+		icon: null,
+		enabled: item.enabled,
+		sha1: item.id,
+		file_size: 0,
+		source: "local",
+		project_id: null,
+		version_id: null,
+		slug: null,
+		pack_name: null,
+		pack_locked: false,
+		pack_modified: false,
+		storage: item.storage,
+		source_container_id: item.sourceContainerId,
+		broken: item.broken,
+		container_id: item.containerId,
+		container_name: item.containerName,
+		shared: item.shared,
+		source_path: item.path,
+	};
+	return {
+		...localModToMarket(mod),
+		id: `other-${item.containerId}-${item.kind}-${item.fileName}`,
+	};
+}
+
 export interface MarketFilters {
 	source: MarketSource;
 	query: string;
@@ -134,6 +177,7 @@ export interface MarketFilters {
 	localStatus: LocalStatusFilter;
 	localStorage: LocalStorageFilter;
 	localOwnership: ModOwnership;
+	localScope: LocalScopeFilter;
 }
 
 export interface MarketDetailState {
@@ -191,6 +235,7 @@ export function createMarketState(
 		localStatus: "all",
 		localStorage: "all",
 		localOwnership: "all",
+		localScope: "current",
 	});
 
 	// API metadata is immutable. Replacing the list avoids a deep proxy/source
@@ -206,10 +251,17 @@ export function createMarketState(
 	let hasMore = $state(true);
 	const localModsById = new SvelteMap<string, ModDto>();
 	let rawLocalItems = $state.raw<MarketProject[]>([]);
+	let otherLocalItems = $state.raw<MarketProject[]>([]);
 	const localIcons = createLocalModIcons((files) =>
 		getInstanceModIcons(instance.uuid, files),
 	);
-	const sortedLocalItems = $derived.by(() => sortLocalItems(rawLocalItems));
+	const sortedLocalItems = $derived.by(() =>
+		sortLocalItems(
+			filters.localScope === "all"
+				? [...rawLocalItems, ...otherLocalItems]
+				: rawLocalItems,
+		),
+	);
 	const checkedFiles = new SvelteSet<string>();
 	let localOperationBusy = $state(false);
 	let modUpdateBusy = $state(false);
@@ -316,6 +368,7 @@ export function createMarketState(
 		filters.localStatus = "all";
 		filters.localStorage = "all";
 		filters.localOwnership = "all";
+		filters.localScope = "current";
 		checkedFiles.clear();
 		localOperationReport = null;
 		resetPagination();
@@ -328,6 +381,7 @@ export function createMarketState(
 		detail.loading = false;
 		detail.error = null;
 		rawLocalItems = [];
+		otherLocalItems = [];
 		localModsById.clear();
 	}
 
@@ -476,17 +530,20 @@ export function createMarketState(
 			: `${filename}.disabled`;
 	}
 
+	function localMergeKey(item: MarketProject): string {
+		return `${item.installed?.container_id ?? ""}:${item.installed?.filename ?? item.id}`;
+	}
+
 	function setLocalItems(sorted: MarketProject[], merge = false) {
 		let next = sorted;
 		if (merge && items.length > 0) {
 			const updated: MarketProject[] = [];
 			const newByFilename = new SvelteMap<string, MarketProject>();
 			for (const item of sorted) {
-				const key = item.installed?.filename ?? item.id;
-				newByFilename.set(key, item);
+				newByFilename.set(localMergeKey(item), item);
 			}
 			for (const item of items) {
-				const key = item.installed?.filename ?? item.id;
+				const key = localMergeKey(item);
 				const replacement = newByFilename.get(key);
 				if (replacement) {
 					updated.push(replacement);
@@ -558,9 +615,12 @@ export function createMarketState(
 		error = null;
 
 		try {
-			const [localItems, pack] = await Promise.all([
+			const [localItems, pack, allContent] = await Promise.all([
 				localLoader(instance.uuid),
 				isModContent ? getInstanceModpack(instance.uuid) : null,
+				filters.localScope === "all"
+					? listContainerContent(contentKind)
+					: Promise.resolve([] as InstalledContentItem[]),
 			]);
 			if (gen !== localSearchGen) return;
 
@@ -569,6 +629,14 @@ export function createMarketState(
 
 			hasModpack = pack != null;
 			rawLocalItems = mapped;
+			otherLocalItems =
+				filters.localScope === "all"
+					? allContent
+							.filter(
+								(item) => item.containerId !== instance.uuid,
+							)
+							.map(otherContentToMarket)
+					: [];
 			localIcons.sync(mapped);
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Temporary scan lookup, never rendered.
 			const filenames = new Set(
@@ -1740,12 +1808,20 @@ export function createMarketState(
 		}
 	}
 
+	function isOwnItem(item: MarketProject): boolean {
+		return (
+			!item.installed?.container_id ||
+			item.installed.container_id === instance.uuid
+		);
+	}
+
 	function toggleChecked(filename: string) {
 		if (disposed || localOperationBusy) return;
 		if (checkedFiles.has(filename)) checkedFiles.delete(filename);
 		else if (
 			items.some(
 				(item) =>
+					isOwnItem(item) &&
 					item.installed?.filename === filename &&
 					!isPackProtected(item.installed),
 			)
@@ -1757,7 +1833,11 @@ export function createMarketState(
 		if (disposed || localOperationBusy || filters.source !== "local")
 			return;
 		for (const item of items) {
-			if (item.installed && !isPackProtected(item.installed))
+			if (
+				isOwnItem(item) &&
+				item.installed &&
+				!isPackProtected(item.installed)
+			)
 				checkedFiles.add(item.installed.filename);
 		}
 	}
@@ -1874,6 +1954,46 @@ export function createMarketState(
 				filename.replace(/\.disabled$/, ""),
 			);
 		});
+	}
+
+	async function addFromOther(project: MarketProject) {
+		if (disposed || localOperationBusy) return;
+		const installed = project.installed;
+		if (
+			!installed?.source_path ||
+			!installed.container_id ||
+			installed.container_id === instance.uuid
+		)
+			return;
+		const exclusive = installed.storage === "exclusive";
+		if (exclusive && !installed.shared) return;
+		if (isInstanceBusy()) {
+			showWarning(t("errors.title"), t("errors.INST_BUSY"));
+			return;
+		}
+		localOperationBusy = true;
+		try {
+			await addContainerContent(
+				instance.uuid,
+				installed.source_path,
+				contentKind,
+				installed.filename.replace(/\.disabled$/, ""),
+				exclusive ? installed.container_id : null,
+			);
+			if (disposed) return;
+			await scanLocalItems(true);
+			if (!disposed)
+				showSuccess(
+					t("containerContent.installedInContainer", {
+						name: instance.name,
+					}),
+					installed.filename,
+				);
+		} catch (error) {
+			if (!disposed) showErrorParsed(error);
+		} finally {
+			localOperationBusy = false;
+		}
 	}
 
 	async function importLocal(paths: string[]) {
@@ -2022,6 +2142,15 @@ export function createMarketState(
 		applyLocalFilters();
 	}
 
+	function setLocalScope(scope: LocalScopeFilter) {
+		if (disposed || scope === filters.localScope) return;
+		filters.localScope = scope;
+		checkedFiles.clear();
+		resultsRevision++;
+		selectProject(null);
+		if (filters.source === "local") void scanLocalItems();
+	}
+
 	function clearFilters() {
 		if (disposed) return;
 		filters.category = null;
@@ -2031,6 +2160,7 @@ export function createMarketState(
 		filters.localStatus = "all";
 		filters.localStorage = "all";
 		filters.localOwnership = "all";
+		filters.localScope = "current";
 		checkedFiles.clear();
 		if (filters.source === "local") {
 			resultsRevision++;
@@ -2163,10 +2293,12 @@ export function createMarketState(
 		clearChecked,
 		manageLocal,
 		redownloadLocal,
+		addFromOther,
 		importLocal,
 		setLocalStatus,
 		setLocalStorage,
 		setLocalOwnership,
+		setLocalScope,
 		get localOperationBusy() {
 			return localOperationBusy;
 		},
@@ -2174,7 +2306,9 @@ export function createMarketState(
 			return localOperationReport;
 		},
 		get localCount() {
-			return rawLocalItems.length;
+			return filters.localScope === "all"
+				? rawLocalItems.length + otherLocalItems.length
+				: rawLocalItems.length;
 		},
 		get hasModpack() {
 			return hasModpack;

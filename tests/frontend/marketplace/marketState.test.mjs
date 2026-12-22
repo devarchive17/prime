@@ -142,6 +142,13 @@ const toggleInstanceMod = mock(async (_uuid, filename, enabled) => {
 		? filename.replace(/\.disabled$/, "")
 		: `${filename}.disabled`;
 });
+const addContainerContent = mock(async () => ({}));
+const listContainerContent = mock(async () => []);
+const containerContentApi = {
+	addContainerContent,
+	listContainerContent,
+	redownloadContainerContent: mock(async () => {}),
+};
 const api = {
 	addInstanceFile: mock(async (_uuid, _dir, path) => {
 		disk.push(file(path.split(/[\\/]/).pop()));
@@ -176,6 +183,7 @@ const launcherStoreMock = {
 };
 const saveSettings = mock(async () => {});
 mock.module(`${lib}/api/modpackApi`, () => ({ getInstanceModpack }));
+mock.module(`${lib}/api/containerContent`, () => containerContentApi);
 mock.module(`${lib}/api/modVersionsApi`, () => ({ replaceInstanceMod }));
 mock.module(`${lib}/api/launcherService`, () => ({
 	registerModsRefreshCallback: (_uuid, callback) => {
@@ -186,6 +194,8 @@ mock.module(`${lib}/api/launcherService`, () => ({
 }));
 mock.module(`${lib}/state/state.svelte`, () => ({
 	showWarning: mock(),
+	showErrorParsed: mock(),
+	showSuccess: mock(),
 	launcherStore: launcherStoreMock,
 }));
 mock.module(`${lib}/i18n`, () => ({ t: (key) => key }));
@@ -259,6 +269,8 @@ beforeEach(() => {
 	searchCurseForge
 		.mockReset()
 		.mockImplementation(async () => result("curseforge", "42"));
+	listContainerContent.mockReset().mockResolvedValue([]);
+	addContainerContent.mockReset().mockResolvedValue({});
 });
 afterEach(() => {
 	if (dispose) {
@@ -2397,3 +2409,123 @@ test("long browsing sessions retain bounded pages, and repeated sessions release
 		closedHeapBytes,
 	);
 }, 60000);
+
+test("all-containers scope lists resources from other containers with origin and storage", async () => {
+	listContainerContent.mockResolvedValue([
+		{
+			containerId: "instance",
+			containerName: "Test",
+			id: "own",
+			fileName: "a.jar",
+			kind: "mod",
+			enabled: true,
+			storage: "global",
+			shared: false,
+			broken: false,
+			sourceContainerId: null,
+			path: "/tmp/own/a.jar",
+		},
+		{
+			containerId: "other",
+			containerName: "Other",
+			id: "foreign",
+			fileName: "pack.jar",
+			kind: "mod",
+			enabled: false,
+			storage: "exclusive",
+			shared: true,
+			broken: false,
+			sourceContainerId: null,
+			path: "/tmp/other/pack.jar.disabled",
+		},
+	]);
+	await start();
+	await source("local");
+	expect(state.filters.localScope).toBe("current");
+	expect(listContainerContent).not.toHaveBeenCalled();
+	expect(localIds()).toEqual(["local-a.jar", "local-b.jar"]);
+
+	state.setLocalScope("all");
+	await settle();
+	expect(listContainerContent).toHaveBeenCalledWith("mod");
+	expect(localIds()).toEqual([
+		"local-a.jar",
+		"local-b.jar",
+		"other-other-mod-pack.jar",
+	]);
+	const foreign = state.items.find(
+		(item) => item.id === "other-other-mod-pack.jar",
+	);
+	expect(snapshot(foreign?.installed)).toMatchObject({
+		container_id: "other",
+		container_name: "Other",
+		filename: "pack.jar.disabled",
+		enabled: false,
+		storage: "exclusive",
+		shared: true,
+		source_path: "/tmp/other/pack.jar.disabled",
+	});
+	state.selectAllLocal();
+	expect([...state.checkedFiles].sort()).toEqual(["a.jar", "b.jar"]);
+
+	state.setLocalScope("current");
+	await settle();
+	expect(localIds()).toEqual(["local-a.jar", "local-b.jar"]);
+});
+
+test("adding a resource from another container copies from origin and passes shared exclusives", async () => {
+	listContainerContent.mockResolvedValue([
+		{
+			containerId: "other",
+			containerName: "Other",
+			id: "shared",
+			fileName: "shared.jar",
+			kind: "mod",
+			enabled: true,
+			storage: "exclusive",
+			shared: true,
+			broken: false,
+			sourceContainerId: null,
+			path: "/tmp/other/shared.jar",
+		},
+	]);
+	await start();
+	await source("local");
+	state.setLocalScope("all");
+	await settle();
+	const foreign = state.items.find(
+		(item) => item.id === "other-other-mod-shared.jar",
+	);
+	await state.addFromOther(foreign);
+	expect(addContainerContent).toHaveBeenCalledWith(
+		"instance",
+		"/tmp/other/shared.jar",
+		"mod",
+		"shared.jar",
+		"other",
+	);
+
+	addContainerContent.mockClear();
+	listContainerContent.mockResolvedValue([
+		{
+			containerId: "other",
+			containerName: "Other",
+			id: "private",
+			fileName: "private.jar",
+			kind: "mod",
+			enabled: true,
+			storage: "exclusive",
+			shared: false,
+			broken: false,
+			sourceContainerId: null,
+			path: "/tmp/other/private.jar",
+		},
+	]);
+	state.refresh();
+	await settle();
+	const privateItem = state.items.find(
+		(item) => item.id === "other-other-mod-private.jar",
+	);
+	await state.addFromOther(privateItem);
+	expect(addContainerContent).not.toHaveBeenCalled();
+});

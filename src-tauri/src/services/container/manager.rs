@@ -214,7 +214,7 @@ impl ContainerManager {
                 });
             }
         }
-        dependents.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        dependents.sort_by_key(|dependent| dependent.name.to_lowercase());
         dependents
     }
 
@@ -971,6 +971,56 @@ impl ContainerManager {
         }
     }
 
+    pub async fn installed_content(kind: ContentKind) -> Vec<InstalledContentItem> {
+        let handles = InstanceManager::get().get_all_handles().await;
+        Self::installed_content_from(&handles, &store::content_root(), kind).await
+    }
+
+    pub(crate) async fn installed_content_from(
+        handles: &[InstanceHandle],
+        root: &Path,
+        kind: ContentKind,
+    ) -> Vec<InstalledContentItem> {
+        let mut items = Vec::new();
+        for handle in handles {
+            let Ok(manifest) = Self::get_manifest_from(handle, handles, root).await else {
+                continue;
+            };
+            let container_id = handle.uuid.to_string();
+            let container_name = handle.get_name().await.to_string();
+            let storage = manifest.content_storage;
+            let shared = storage == ContentStorage::Exclusive && manifest.shared_with_others;
+            let game_dir = handle.get_game_dir().await;
+            let version = handle.get_version().await;
+            for entry in manifest.entries {
+                if entry.kind != kind || entry.kind == ContentKind::World {
+                    continue;
+                }
+                let path = store::entry_file_path(&game_dir, &version, &entry);
+                items.push(InstalledContentItem {
+                    container_id: container_id.clone(),
+                    container_name: container_name.clone(),
+                    id: entry.id,
+                    file_name: entry.file_name,
+                    kind: entry.kind,
+                    enabled: entry.enabled,
+                    storage,
+                    shared,
+                    broken: entry.broken,
+                    source_container_id: entry.source_container_id,
+                    path,
+                });
+            }
+        }
+        items.sort_by(|a, b| {
+            a.container_name
+                .to_lowercase()
+                .cmp(&b.container_name.to_lowercase())
+                .then_with(|| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+        });
+        items
+    }
+
     pub async fn registry() -> Vec<ContainerSummary> {
         let mut summaries = Vec::new();
         for handle in InstanceManager::get().get_all_handles().await {
@@ -979,6 +1029,22 @@ impl ContainerManager {
         summaries.sort_by(|a, b| a.name.cmp(&b.name));
         summaries
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledContentItem {
+    pub container_id: String,
+    pub container_name: String,
+    pub id: String,
+    pub file_name: String,
+    pub kind: ContentKind,
+    pub enabled: bool,
+    pub storage: ContentStorage,
+    pub shared: bool,
+    pub broken: bool,
+    pub source_container_id: Option<String>,
+    pub path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize)]

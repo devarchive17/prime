@@ -445,21 +445,39 @@
 
 		{#snippet itemSnippet(project)}
 			{#if market.filters.source === "local" && project.installed}
-				{@const filename = project.installed.filename}
+				{@const installed = project.installed}
+				{@const filename = installed.filename}
+				{@const foreign =
+					!!installed.container_id &&
+					installed.container_id !== instance.uuid}
+				{@const addDisabled =
+					(installed.storage === "exclusive" && !installed.shared) ||
+					!installed.source_path}
 				<InstalledItem
 					{project}
-					icon={market.getLocalIcon(project)}
-					checked={market.checkedFiles.has(filename)}
+					icon={foreign ? null : market.getLocalIcon(project)}
+					checked={!foreign && market.checkedFiles.has(filename)}
 					compact={installedView === "list"}
 					busy={localBusy}
-					canToggle={contentType === "mods"}
-					onUpdate={market.canUpdateMod(project)
+					canToggle={!foreign && contentType === "mods"}
+					{foreign}
+					{addDisabled}
+					containerName={foreign
+						? installed.container_name
+						: instance.name}
+					onUpdate={!foreign && market.canUpdateMod(project)
 						? () => market.updateOwnMods([filename])
 						: undefined}
-					updating={market.modUpdateBusy &&
+					updating={!foreign &&
+						market.modUpdateBusy &&
 						market.modUpdateReport?.currentFile === filename}
 					onCheck={() => market.toggleChecked(filename)}
-					onOpen={() => market.selectProject(project.id)}
+					onOpen={foreign
+						? undefined
+						: () => market.selectProject(project.id)}
+					onAdd={foreign
+						? () => market.addFromOther(project)
+						: undefined}
 					onToggle={() =>
 						market.manageLocal(
 							project.disabled ? "enable" : "disable",

@@ -59,6 +59,10 @@ export interface ModDto {
 	storage?: "global" | "exclusive";
 	source_container_id?: string | null;
 	broken?: boolean;
+	container_id?: string | null;
+	container_name?: string | null;
+	shared?: boolean;
+	source_path?: string | null;
 }
 export interface InstancesPollingPayload {
 	running: string[];

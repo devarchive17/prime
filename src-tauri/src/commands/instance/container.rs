@@ -1,7 +1,7 @@
 use crate::services::InstanceManager;
 use crate::services::container::{
     AvailableContent, ContainerContentEntry, ContainerDependent, ContainerManager,
-    ContainerManifest, ContainerSummary, ContentKind, ContentStorage,
+    ContainerManifest, ContainerSummary, ContentKind, ContentStorage, InstalledContentItem,
 };
 use std::path::PathBuf;
 
@@ -85,6 +85,13 @@ pub async fn remove_container_content(
 pub async fn list_container_dependents(id: String) -> Result<Vec<ContainerDependent>, String> {
     validate_uuid(&id)?;
     Ok(ContainerManager::dependents(&id).await)
+}
+
+#[tauri::command]
+pub async fn list_container_content(
+    kind: ContentKind,
+) -> Result<Vec<InstalledContentItem>, String> {
+    Ok(ContainerManager::installed_content(kind).await)
 }
 
 #[tauri::command]

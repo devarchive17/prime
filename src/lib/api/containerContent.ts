@@ -31,6 +31,20 @@ export interface ContainerDependent {
 	count: number;
 }
 
+export interface InstalledContentItem {
+	containerId: string;
+	containerName: string;
+	id: string;
+	fileName: string;
+	kind: ContentKind;
+	enabled: boolean;
+	storage: ContentStorage;
+	shared: boolean;
+	broken: boolean;
+	sourceContainerId: string | null;
+	path: string | null;
+}
+
 export interface AvailableContent {
 	id: string;
 	fileName: string;
@@ -103,6 +117,12 @@ export function listContainerDependents(
 	id: string,
 ): Promise<ContainerDependent[]> {
 	return invoke("list_container_dependents", { id });
+}
+
+export function listContainerContent(
+	kind: ContentKind,
+): Promise<InstalledContentItem[]> {
+	return invoke("list_container_content", { kind });
 }
 
 export function redownloadContainerContent(

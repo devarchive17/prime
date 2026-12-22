@@ -15,8 +15,12 @@
 		compact,
 		busy,
 		canToggle,
+		foreign = false,
+		addDisabled = false,
+		containerName = null,
 		onCheck,
 		onOpen,
+		onAdd,
 		onToggle,
 		onDelete,
 		onRedownload,
@@ -29,8 +33,12 @@
 		compact: boolean;
 		busy: boolean;
 		canToggle: boolean;
+		foreign?: boolean;
+		addDisabled?: boolean;
+		containerName?: string | null;
 		onCheck: () => void;
-		onOpen: () => void;
+		onOpen?: () => void;
+		onAdd?: () => void;
 		onToggle: () => void;
 		onDelete: () => void;
 		onRedownload?: () => void;
@@ -56,18 +64,22 @@
 	class="installed-item"
 	class:compact
 	class:checked
+	class:foreign
 	class:broken={project.installed?.broken}
 >
-	<input
-		type="checkbox"
-		{checked}
-		disabled={busy || isPackProtected(project.installed)}
-		onchange={onCheck}
-		aria-label={t("market.manage.selectItem", { name: project.title })}
-	/>
+	{#if !foreign}
+		<input
+			type="checkbox"
+			{checked}
+			disabled={busy || isPackProtected(project.installed)}
+			onchange={onCheck}
+			aria-label={t("market.manage.selectItem", { name: project.title })}
+		/>
+	{/if}
 	<button
 		type="button"
 		class="open-item"
+		disabled={!onOpen}
 		onclick={onOpen}
 		title={project.installed?.filename}
 	>
@@ -105,6 +117,13 @@
 						t("market.manage.unknownVersion")}</span
 				>
 				<span>{source}</span>
+				{#if containerName}
+					<span class="container-name"
+						>{t("market.manage.containerLabel", {
+							name: containerName,
+						})}</span
+					>
+				{/if}
 				<span
 					class="status-badge"
 					class:muted={canToggle && project.disabled}
@@ -134,62 +153,81 @@
 		</span>
 	</button>
 	<div class="item-actions">
-		{#if project.installed?.broken && onRedownload}
-			<button type="button" class="redownload" disabled={busy} onclick={onRedownload}>
-				{t("containerContent.redownload")}
-			</button>
-		{/if}
-		{#if onUpdate && !project.installed?.broken}
+		{#if foreign}
 			<button
 				type="button"
-				class="update"
-				disabled={busy || updating}
-				onclick={onUpdate}
-				title={t("market.modVersions.update")}
-				aria-label={`${t("market.modVersions.update")} ${project.title}`}
-				aria-busy={updating}
+				class="add-foreign"
+				disabled={busy || addDisabled}
+				onclick={onAdd}
+				title={addDisabled
+					? t("containerContent.notShared")
+					: undefined}
 			>
-				{#if updating}<Loading
-						class="item-update-spinner"
-					/>{:else}<Icon name="ui:download" size={14} />{/if}
-				<span class="update-label"
-					>{t(
-						updating
-							? "market.modVersions.updating"
-							: "market.modVersions.update",
-					)}</span
+				{t("market.manage.addToThisContainer")}
+			</button>
+		{:else}
+			{#if project.installed?.broken && onRedownload}
+				<button
+					type="button"
+					class="redownload"
+					disabled={busy}
+					onclick={onRedownload}
 				>
-			</button>
-		{/if}
-		{#if canToggle && !project.installed?.broken}
+					{t("containerContent.redownload")}
+				</button>
+			{/if}
+			{#if onUpdate && !project.installed?.broken}
+				<button
+					type="button"
+					class="update"
+					disabled={busy || updating}
+					onclick={onUpdate}
+					title={t("market.modVersions.update")}
+					aria-label={`${t("market.modVersions.update")} ${project.title}`}
+					aria-busy={updating}
+				>
+					{#if updating}<Loading
+							class="item-update-spinner"
+						/>{:else}<Icon name="ui:download" size={14} />{/if}
+					<span class="update-label"
+						>{t(
+							updating
+								? "market.modVersions.updating"
+								: "market.modVersions.update",
+						)}</span
+					>
+				</button>
+			{/if}
+			{#if canToggle && !project.installed?.broken}
+				<button
+					type="button"
+					class="toggle"
+					disabled={busy || isPackProtected(project.installed)}
+					onclick={onToggle}
+					aria-label={`${t(project.disabled ? "market.detail.enable" : "market.detail.disable")} ${project.title}`}
+				>
+					<Icon
+						name={project.disabled ? "ui:check" : "ui:close"}
+						size={14}
+					/>
+					{t(
+						project.disabled
+							? "market.detail.enable"
+							: "market.detail.disable",
+					)}
+				</button>
+			{/if}
 			<button
 				type="button"
-				class="toggle"
+				class="delete"
 				disabled={busy || isPackProtected(project.installed)}
-				onclick={onToggle}
-				aria-label={`${t(project.disabled ? "market.detail.enable" : "market.detail.disable")} ${project.title}`}
+				onclick={onDelete}
+				title={t("market.detail.uninstall")}
+				aria-label={`${t("market.detail.uninstall")} ${project.title}`}
 			>
-				<Icon
-					name={project.disabled ? "ui:check" : "ui:close"}
-					size={14}
-				/>
-				{t(
-					project.disabled
-						? "market.detail.enable"
-						: "market.detail.disable",
-				)}
+				<Icon name="ui:trash" size={16} />
 			</button>
 		{/if}
-		<button
-			type="button"
-			class="delete"
-			disabled={busy || isPackProtected(project.installed)}
-			onclick={onDelete}
-			title={t("market.detail.uninstall")}
-			aria-label={`${t("market.detail.uninstall")} ${project.title}`}
-		>
-			<Icon name="ui:trash" size={16} />
-		</button>
 	</div>
 </div>
 
@@ -237,12 +275,18 @@
 		font-size: 0.75rem;
 		padding: 4px 8px;
 	}
+	.installed-item.foreign {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	.installed-item.compact {
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		grid-template-rows: 1fr;
 		align-items: center;
 		height: calc(100% - var(--virtual-row-gap, 6px));
 		padding: var(--market-installed-padding);
+	}
+	.installed-item.foreign.compact {
+		grid-template-columns: minmax(0, 1fr) auto;
 	}
 	input {
 		appearance: none;
@@ -303,6 +347,14 @@
 		text-align: left;
 		padding: 0;
 		min-width: 0;
+	}
+	.open-item:disabled {
+		opacity: 1;
+	}
+
+	.item-actions .add-foreign:not(:disabled) {
+		border-color: var(--accent);
+		color: var(--accent);
 	}
 	.item-icon {
 		width: var(--market-installed-icon-size);

@@ -177,6 +177,26 @@
 		</div>
 	</div>
 	<div class="selection-tools">
+		<div
+			class="scope-filter segmented-control"
+			role="group"
+			aria-label={t("market.manage.scope")}
+		>
+			<button
+				type="button"
+				disabled={market.localOperationBusy}
+				aria-pressed={market.filters.localScope === "current"}
+				onclick={() => market.setLocalScope("current")}
+				>{t("market.manage.scopeCurrent")}</button
+			>
+			<button
+				type="button"
+				disabled={market.localOperationBusy}
+				aria-pressed={market.filters.localScope === "all"}
+				onclick={() => market.setLocalScope("all")}
+				>{t("market.manage.scopeAll")}</button
+			>
+		</div>
 		{#if contentType === "mods"}
 			{#if market.hasModpack}
 				<div

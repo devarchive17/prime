@@ -24,6 +24,11 @@ function sameMod(a: ModDto, b: ModDto): boolean {
 		a.pack_modified === b.pack_modified &&
 		a.storage === b.storage &&
 		a.source_container_id === b.source_container_id &&
+		a.broken === b.broken &&
+		a.container_id === b.container_id &&
+		a.container_name === b.container_name &&
+		a.shared === b.shared &&
+		a.source_path === b.source_path &&
 		(a.authors === b.authors ||
 			(!!a.authors &&
 				!!b.authors &&

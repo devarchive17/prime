@@ -310,6 +310,32 @@ pub(super) fn link_path(
     Ok(game_dir.join(dir).join(file_name))
 }
 
+/// Archivo real de una entrada en su gameDir, esté habilitada o no.
+pub(crate) fn entry_file_path(
+    game_dir: &Path,
+    version: &str,
+    entry: &ContainerContentEntry,
+) -> Option<PathBuf> {
+    let names = if entry.enabled {
+        [
+            entry.file_name.clone(),
+            format!("{}.disabled", entry.file_name),
+        ]
+    } else {
+        [
+            format!("{}.disabled", entry.file_name),
+            entry.file_name.clone(),
+        ]
+    };
+    names.into_iter().find_map(|name| {
+        let path = link_path(game_dir, version, entry.kind, &name).ok()?;
+        fs::metadata(&path)
+            .ok()
+            .filter(|meta| meta.is_file())
+            .map(|_| path)
+    })
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
