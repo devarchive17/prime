@@ -5,25 +5,32 @@
 	let {
 		mode,
 		label,
+		importedFrom = null,
 	}: {
 		mode: ContentStorage;
 		label?: string;
+		importedFrom?: string | null;
 	} = $props();
 
 	const text = $derived(
-		label ??
-			(mode === "exclusive"
-				? t("containerContent.badgeExclusive")
-				: t("containerContent.badgeGlobal")),
+		importedFrom
+			? t("containerContent.badgeImported", { name: importedFrom })
+			: (label ??
+					(mode === "exclusive"
+						? t("containerContent.badgeExclusive")
+						: t("containerContent.badgeGlobal"))),
 	);
 	const tooltip = $derived(
-		mode === "exclusive"
-			? t("containerContent.badgeExclusiveTooltip")
-			: t("containerContent.badgeGlobalTooltip"),
+		importedFrom
+			? t("containerContent.badgeImportedTooltip", { name: importedFrom })
+			: mode === "exclusive"
+				? t("containerContent.badgeExclusiveTooltip")
+				: t("containerContent.badgeGlobalTooltip"),
 	);
+	const tone = $derived(importedFrom ? "imported" : mode);
 </script>
 
-<span class="storage-badge {mode}" title={tooltip}>{text}</span>
+<span class="storage-badge {tone}" title={tooltip}>{text}</span>
 
 <style>
 	.storage-badge {
@@ -49,5 +56,9 @@
 			var(--warning, #f59e0b) 12%,
 			transparent
 		);
+	}
+	.imported {
+		color: var(--text-primary);
+		background: color-mix(in srgb, var(--text-primary) 8%, transparent);
 	}
 </style>

@@ -3,7 +3,11 @@
 	import { onDestroy, untrack } from "svelte";
 	import { t } from "#lib/i18n/index.js";
 	import { InstState, type InstanceDto } from "#lib/types/types.js";
-	import { showError, showSuccess } from "#lib/state/state.svelte.js";
+	import {
+		launcherStore,
+		showError,
+		showSuccess,
+	} from "#lib/state/state.svelte.js";
 	import Select from "#lib/components/layout/Select.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 	import Lupa from "#lib/icons/Lupa.svelte";
@@ -290,6 +294,13 @@
 		const date = new Date(entry.addedAt * 1000);
 		return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
 	}
+
+	function containerName(id: string): string {
+		return (
+			launcherStore.loadedInstances.find((i) => i.uuid === id)?.name ??
+			t("containerContent.otherContainer")
+		);
+	}
 </script>
 
 {#snippet contentRow(
@@ -314,12 +325,16 @@
 				: entry.fileName}</span
 		>
 		{#if kind !== "world"}
-			<StorageBadge mode={manifest?.content_storage ?? "global"} />
-		{/if}
-		{#if entry.sourceContainerId}
-			<span class="imported-badge"
-				>{t("containerContent.importedFromOther")}</span
-			>
+			{#if entry.sourceContainerId}
+				{#if !entry.broken}
+					<StorageBadge
+						mode={manifest?.content_storage ?? "global"}
+						importedFrom={containerName(entry.sourceContainerId)}
+					/>
+				{/if}
+			{:else}
+				<StorageBadge mode={manifest?.content_storage ?? "global"} />
+			{/if}
 		{/if}
 		<span class="row-date">{addedDate(entry)}</span>
 		{#if entry.broken}
@@ -780,14 +795,6 @@
 	.row-date {
 		color: var(--text-secondary);
 		font-size: 0.78rem;
-		white-space: nowrap;
-	}
-	.imported-badge {
-		padding: 2px 6px;
-		border: 1px solid var(--border);
-		border-radius: var(--border-radius-sm);
-		color: var(--text-secondary);
-		font-size: 0.7rem;
 		white-space: nowrap;
 	}
 	.storage-info {

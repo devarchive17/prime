@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from "#lib/i18n/index.js";
+	import { launcherStore } from "#lib/state/state.svelte.js";
 	import type { MarketProject } from "#lib/types/market.js";
 	import CubicLogo from "./CubicLogo.svelte";
 	import Icon from "#lib/icons/Icon.svelte";
@@ -58,6 +59,12 @@
 				? "CurseForge"
 				: t("market.item.local"),
 	);
+	function sourceContainerName(id: string): string {
+		return (
+			launcherStore.loadedInstances.find((i) => i.uuid === id)?.name ??
+			t("containerContent.otherContainer")
+		);
+	}
 </script>
 
 <div
@@ -136,13 +143,17 @@
 							)
 						: t("market.item.installed")}
 				</span>
-				{#if project.installed?.storage}
-					<StorageBadge mode={project.installed.storage} />
-				{/if}
 				{#if project.installed?.source_container_id}
-					<span class="imported-badge"
-						>{t("containerContent.importedFromOther")}</span
-					>
+					{#if !project.installed.broken && project.installed.storage}
+						<StorageBadge
+							mode={project.installed.storage}
+							importedFrom={sourceContainerName(
+								project.installed.source_container_id,
+							)}
+						/>
+					{/if}
+				{:else if project.installed?.storage}
+					<StorageBadge mode={project.installed.storage} />
 				{/if}
 			</span>
 			{#if project.installed?.broken}
@@ -413,13 +424,6 @@
 		background: var(--surface-raised);
 		color: var(--text-primary);
 		line-height: 1.2;
-	}
-	.imported-badge {
-		padding: 1px 5px;
-		border: 1px solid var(--border);
-		border-radius: var(--border-radius-sm);
-		color: var(--text-secondary);
-		white-space: nowrap;
 	}
 	.status-badge.muted {
 		color: var(--text-muted);

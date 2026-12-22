@@ -304,7 +304,9 @@
 		"shareInfo": "Si lo activas, otros contenedores podrán usar estos archivos. Si borras este contenedor, los archivos desaparecen también de los que los usaban.",
 		"notShared": "Este contenedor no comparte sus recursos",
 		"originExclusiveShared": "Exclusivo de {name} · compartido",
-		"importedFromOther": "Importado desde otro contenedor",
+		"badgeImported": "Importado de {name}",
+		"badgeImportedTooltip": "Este archivo viene de {name}. Si ese contenedor se borra o deja de compartir, tendrás que descargarlo otra vez.",
+		"otherContainer": "otro contenedor",
 		"brokenUnavailable": "Este archivo ya no está disponible porque se borró el contenedor original. Descárgalo otra vez.",
 		"redownload": "Descargar de nuevo",
 		"dialog": {

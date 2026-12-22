@@ -4,7 +4,7 @@
 	import VirtualList from "#lib/components/layout/VirtualList.svelte";
 	import Lupa from "#lib/icons/Lupa.svelte";
 	import { t } from "#lib/i18n/index.js";
-	import { showError } from "#lib/state/state.svelte.js";
+	import { launcherStore, showError } from "#lib/state/state.svelte.js";
 	import {
 		addContainerContent,
 		listAvailableContent,
@@ -145,6 +145,17 @@
 			name: item.instanceName,
 		});
 	}
+
+	function containerName(id: string): string {
+		return (
+			launcherStore.loadedInstances.find((i) => i.uuid === id)?.name ??
+			t("containerContent.otherContainer")
+		);
+	}
+
+	function addedEntry(item: AvailableContent) {
+		return entries.find((e) => e.kind === item.kind && e.id === item.id);
+	}
 </script>
 
 <ModalBase
@@ -208,6 +219,7 @@
 			>
 				{#snippet children(item: AvailableContent)}
 					{@const added = isAlreadyAdded(item, entries)}
+					{@const own = addedEntry(item)}
 					{@const mode = availableMode(item, entries, contentStorage)}
 					{@const warning = exclusiveWarning(item, added)}
 					{@const blocked = unavailable(item)}
@@ -247,7 +259,18 @@
 								>{t("containerContent.dialog.legacy")}</span
 							>
 						{/if}
-						<StorageBadge {mode} label={badgeLabel(item)} />
+						{#if own?.sourceContainerId}
+							{#if !own.broken}
+								<StorageBadge
+									{mode}
+									importedFrom={containerName(
+										own.sourceContainerId,
+									)}
+								/>
+							{/if}
+						{:else}
+							<StorageBadge {mode} label={badgeLabel(item)} />
+						{/if}
 						{#if added}
 							<span class="badge"
 								>{t("containerContent.dialog.added")}</span

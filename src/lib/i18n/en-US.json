@@ -304,7 +304,9 @@
 		"shareInfo": "If you turn this on, other containers can use these files. If you delete this container, the files will also disappear from the containers that were using them.",
 		"notShared": "This container does not share its resources",
 		"originExclusiveShared": "Exclusive to {name} · shared",
-		"importedFromOther": "Imported from another container",
+		"badgeImported": "Imported from {name}",
+		"badgeImportedTooltip": "This file comes from {name}. If that container is deleted or stops sharing, you'll have to download it again.",
+		"otherContainer": "another container",
 		"brokenUnavailable": "This file is no longer available because the original container was deleted. Download it again.",
 		"redownload": "Download again",
 		"dialog": {
