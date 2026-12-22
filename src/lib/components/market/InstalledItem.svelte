@@ -418,6 +418,7 @@
 		text-overflow: ellipsis;
 	}
 	.status-badge {
+		flex-shrink: 0;
 		padding: 1px 5px;
 		border: 1px solid var(--border-hover);
 		border-radius: var(--border-radius-sm);
@@ -433,6 +434,7 @@
 	.item-actions {
 		grid-column: 1 / -1;
 		display: flex;
+		flex-shrink: 0;
 		gap: 8px;
 		justify-content: flex-end;
 		align-items: end;

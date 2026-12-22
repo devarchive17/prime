@@ -180,7 +180,12 @@
 	}
 
 	async function toggleSharing() {
-		if (!manifest || busy || running || manifest.content_storage !== "exclusive")
+		if (
+			!manifest ||
+			busy ||
+			running ||
+			manifest.content_storage !== "exclusive"
+		)
 			return;
 		busy = true;
 		error = "";
@@ -338,7 +343,9 @@
 		{/if}
 		<span class="row-date">{addedDate(entry)}</span>
 		{#if entry.broken}
-			<p class="broken-message">{t("containerContent.brokenUnavailable")}</p>
+			<p class="broken-message">
+				{t("containerContent.brokenUnavailable")}
+			</p>
 		{/if}
 		{#if readonly}
 			<span
@@ -796,6 +803,7 @@
 		color: var(--text-secondary);
 		font-size: 0.78rem;
 		white-space: nowrap;
+		flex-shrink: 0;
 	}
 	.storage-info {
 		display: inline-flex;
@@ -820,12 +828,14 @@
 	.remove-btn {
 		display: grid;
 		place-items: center;
+		flex-shrink: 0;
 		padding: 6px;
 		color: var(--color-error);
 	}
 	.content-toggle {
 		display: flex;
 		align-items: center;
+		flex-shrink: 0;
 	}
 	.content-toggle input[type="checkbox"] {
 		appearance: none;

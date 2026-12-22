@@ -14,7 +14,7 @@
 
 	const text = $derived(
 		importedFrom
-			? t("containerContent.badgeImported", { name: importedFrom })
+			? t("containerContent.badgeImported")
 			: (label ??
 					(mode === "exclusive"
 						? t("containerContent.badgeExclusive")
