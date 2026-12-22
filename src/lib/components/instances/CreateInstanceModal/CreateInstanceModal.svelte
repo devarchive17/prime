@@ -208,6 +208,7 @@
 					name,
 					finalVersionId,
 					customIconPath ? null : selectedIcon,
+					"global",
 					resolve,
 					reject,
 				).catch(reject);

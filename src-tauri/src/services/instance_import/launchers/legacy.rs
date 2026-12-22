@@ -13,7 +13,7 @@ use crate::services::container::transfer::{
     adopt_flat_content_with_disabled_and_storage, parse_loader_word, parse_mc_version,
     read_legacy_disabled, resolve_payload_root,
 };
-use crate::services::container::{ContainerManifest, content_root};
+use crate::services::container::{ContainerManifest, ContentStorage, content_root};
 use crate::services::{DownloadQueue, InstanceDto, InstanceManager};
 use std::future::Future;
 use std::path::Path;
@@ -311,7 +311,12 @@ async fn import_legacy_instance(
     );
 
     let handle = InstanceManager::get()
-        .create_instance(final_name, version_id.clone(), loader_icon(&version_id))
+        .create_instance(
+            final_name,
+            version_id.clone(),
+            loader_icon(&version_id),
+            ContentStorage::Exclusive,
+        )
         .await
         .map_err(|e| match e {
             crate::core::errors::instance::InstanceError::AlreadyExists => {

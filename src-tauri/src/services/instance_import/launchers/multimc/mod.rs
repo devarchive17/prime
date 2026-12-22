@@ -3,6 +3,7 @@
 use super::super::InstanceImporter;
 use super::super::{ImportError, InstanceImportPlan};
 use crate::core::{AppEvent, emit};
+use crate::services::container::ContentStorage;
 use crate::services::instance_manager::data::RamOverrides;
 use crate::services::{DownloadQueue, InstOverrides, InstanceDto, InstanceManager};
 use migrate::{migrate_game_data, resolve_game_dir, resolve_icon_path};
@@ -94,7 +95,12 @@ async fn import_multimc_instance(
         .ok_or(ImportError::UnknownMinecraftVersion)?;
 
     let handle = InstanceManager::get()
-        .create_instance(final_name, version_id.clone(), None)
+        .create_instance(
+            final_name,
+            version_id.clone(),
+            None,
+            ContentStorage::Exclusive,
+        )
         .await
         .map_err(|e| match e {
             crate::core::errors::instance::InstanceError::AlreadyExists => {

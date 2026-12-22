@@ -14,9 +14,45 @@ async fn fixture() -> (tempfile::TempDir, Arc<InstanceManager>) {
 
 async fn create(manager: &InstanceManager) -> InstanceHandle {
     manager
-        .create_instance("Pack".into(), "1.21".into(), None)
+        .create_instance(
+            "Pack".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive,
+        )
         .await
         .unwrap()
+}
+
+#[tokio::test]
+async fn create_instance_uses_explicit_initial_storage() {
+    let (_temp, manager) = fixture().await;
+    let global = manager
+        .create_instance(
+            "Global".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Global,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        global.get_content_manifest().await.content_storage,
+        crate::services::container::ContentStorage::Global
+    );
+    let exclusive = manager
+        .create_instance(
+            "Exclusive".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        exclusive.get_content_manifest().await.content_storage,
+        crate::services::container::ContentStorage::Exclusive
+    );
 }
 
 #[tokio::test]
@@ -113,7 +149,12 @@ async fn missing_directory_can_be_deleted_and_autosave_never_recreates_it() {
     // A missing folder must not allow two live UUIDs to share the same path.
     assert!(
         manager
-            .create_instance("Pack".into(), "1.21".into(), None)
+            .create_instance(
+                "Pack".into(),
+                "1.21".into(),
+                None,
+                crate::services::container::ContentStorage::Exclusive
+            )
             .await
             .is_err()
     );
@@ -158,8 +199,18 @@ async fn quarantine_is_recoverable_and_cleanup_does_not_touch_live_instances() {
 async fn concurrent_creates_reserve_a_name_once() {
     let (_temp, manager) = fixture().await;
     let (a, b) = tokio::join!(
-        manager.create_instance("Pack".into(), "1.21".into(), None),
-        manager.create_instance("Pack".into(), "1.21".into(), None),
+        manager.create_instance(
+            "Pack".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive
+        ),
+        manager.create_instance(
+            "Pack".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive
+        ),
     );
     assert_ne!(a.is_ok(), b.is_ok());
     assert_eq!(manager.count().await, 1);
@@ -363,15 +414,30 @@ async fn deleting_an_instance_does_not_follow_symlinks_out_of_it() {
 async fn deleting_containers_keeps_global_blobs_and_other_container_copies() {
     let (temp, manager) = fixture().await;
     let exclusive = manager
-        .create_instance("Exclusive".into(), "1.21".into(), None)
+        .create_instance(
+            "Exclusive".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive,
+        )
         .await
         .unwrap();
     let global = manager
-        .create_instance("Global".into(), "1.21".into(), None)
+        .create_instance(
+            "Global".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive,
+        )
         .await
         .unwrap();
     let other = manager
-        .create_instance("Other".into(), "1.21".into(), None)
+        .create_instance(
+            "Other".into(),
+            "1.21".into(),
+            None,
+            crate::services::container::ContentStorage::Exclusive,
+        )
         .await
         .unwrap();
 

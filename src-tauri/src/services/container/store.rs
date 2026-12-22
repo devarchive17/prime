@@ -703,9 +703,8 @@ pub fn add_entry_with_storage(
     Ok(entry)
 }
 
-/// Publica en el store un archivo recién descargado y retira la copia
-/// temporal del gameDir: no crea enlace ni entrada en ningún manifiesto;
-/// el usuario lo agrega a mano a un contenedor.
+/// Publica en el store un archivo recién descargado y lo reemplaza por un
+/// enlace al blob (o copia si el sistema no permite enlaces).
 /// Si `storage` es Exclusive, el archivo se queda en el gameDir como copia
 /// y NO se publica en el store compartido.
 pub fn publish_download(
@@ -751,7 +750,7 @@ pub fn publish_download(
         }
         retry_on_blocked(|| fs::remove_file(&target))
             .map_err(|e| format!("No se pudo retirar {:?}: {e}", target))?;
-        entry.link_kind = None;
+        entry.link_kind = Some(link_or_copy(&blob, &target)?);
     } else {
         // Exclusive: el archivo ya está en el gameDir como copia, no se publica blob
         entry.link_kind = Some(LinkKind::Copy);

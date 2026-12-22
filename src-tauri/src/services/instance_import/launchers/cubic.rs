@@ -6,6 +6,7 @@
 use super::super::{ImportError, InstanceImportPlan, InstanceImporter};
 use super::multimc::migrate::{migrate_game_data, resolve_game_dir};
 use crate::core::{AppEvent, emit};
+use crate::services::container::ContentStorage;
 use crate::services::instance_import::sanitize_instance_name;
 use crate::services::instance_manager::data::RamOverrides;
 use crate::services::modpack::{self, PackState};
@@ -147,7 +148,12 @@ async fn import_cubic_instance(
     );
 
     let handle = InstanceManager::get()
-        .create_instance(final_name, manifest.version_id.clone(), None)
+        .create_instance(
+            final_name,
+            manifest.version_id.clone(),
+            None,
+            ContentStorage::Exclusive,
+        )
         .await
         .map_err(|e| match e {
             crate::core::errors::instance::InstanceError::AlreadyExists => {

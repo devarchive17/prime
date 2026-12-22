@@ -29,6 +29,7 @@ import {
 } from "../types/types";
 
 import { invoke } from "@tauri-apps/api/core";
+import type { ContentStorage } from "./containerContent";
 import { invokeMarket } from "./marketRequest";
 import { showErrorParsed, showJreInstallPrompt } from "../state/state.svelte";
 import { beginLaunch, endLaunch } from "../state/launchProgress.svelte";
@@ -156,6 +157,7 @@ export async function createInstance(
 	name: string,
 	version: string,
 	icon: string | null,
+	contentStorage: ContentStorage,
 	callback?: (uuid: string) => void,
 	onError?: (err: unknown) => void,
 ): Promise<void> {
@@ -164,6 +166,7 @@ export async function createInstance(
 			name,
 			version,
 			icon,
+			contentStorage,
 		});
 		callback?.(uuid);
 	} catch (err) {

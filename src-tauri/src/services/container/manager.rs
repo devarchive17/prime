@@ -746,6 +746,33 @@ impl ContainerManager {
         Ok(added)
     }
 
+    pub(crate) async fn register_entries(
+        handle: &InstanceHandle,
+        guard: &crate::services::instance_manager::handle::InstanceFilesGuard,
+        entries: Vec<ContainerContentEntry>,
+    ) -> Result<(), String> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let mut manifest = handle.get_content_manifest().await;
+        for entry in entries {
+            if let Some(existing) = manifest
+                .entries
+                .iter_mut()
+                .find(|e| e.kind == entry.kind && e.file_name == entry.file_name)
+            {
+                *existing = entry;
+            } else {
+                manifest.entries.push(entry);
+            }
+        }
+        handle.set_content_manifest(manifest).await;
+        guard
+            .save_if_dirty()
+            .await
+            .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))
+    }
+
     pub async fn redownload_content(
         id: &str,
         content_id: Option<&str>,

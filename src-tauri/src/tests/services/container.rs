@@ -787,7 +787,7 @@ async fn deploy_patches_options_txt_in_the_configured_game_dir() {
 }
 
 #[test]
-fn download_publishes_to_the_global_store_without_linking_a_container() {
+fn download_publishes_to_the_global_store_and_links_the_container() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("content");
     let game_dir = temp.path().join("game");
@@ -805,7 +805,10 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
         ContentStorage::Global,
     )
     .unwrap();
-    assert_eq!(entry.link_kind, None, "sin enlace a ningún contenedor");
+    assert!(matches!(
+        entry.link_kind,
+        Some(LinkKind::Symlink | LinkKind::Hardlink)
+    ));
     let blob = root.join("mods").join(format!("{}.jar", entry.id));
     assert_eq!(
         std::fs::read(&blob).unwrap(),
@@ -817,6 +820,7 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
         downloaded_mtime,
         "el blob conserva la mtime de la descarga"
     );
+    assert_eq!(std::fs::read(&target).unwrap(), b"mod-bytes");
     let sidecar = PathBuf::from(format!("{}.name", blob.display()));
     assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), "sodium.jar");
     let found = store::scan_available(&root, vec![]);
@@ -825,12 +829,14 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
         found[0].file_name, "sodium.jar",
         "se muestra el nombre real, no el sha1"
     );
-    assert!(!target.exists(), "la copia temporal del gameDir se retira");
 
     // Descargar lo mismo otra vez no reescribe el blob existente.
-    std::fs::write(&target, b"mod-bytes").unwrap();
+    let other_game = temp.path().join("other-game");
+    let other_target = other_game.join("mods").join("sodium.jar");
+    std::fs::create_dir_all(other_target.parent().unwrap()).unwrap();
+    std::fs::write(&other_target, b"mod-bytes").unwrap();
     let again = store::publish_download(
-        &game_dir,
+        &other_game,
         "1.21",
         &root,
         ContentKind::Mod,
@@ -839,6 +845,11 @@ fn download_publishes_to_the_global_store_without_linking_a_container() {
     )
     .unwrap();
     assert_eq!(again.id, entry.id);
+    assert!(matches!(
+        again.link_kind,
+        Some(LinkKind::Symlink | LinkKind::Hardlink)
+    ));
+    assert_eq!(std::fs::read(&other_target).unwrap(), b"mod-bytes");
     assert_eq!(std::fs::read(&blob).unwrap(), b"mod-bytes");
 }
 

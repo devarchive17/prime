@@ -4,6 +4,7 @@ use crate::core::errors::{FsError, InstanceError};
 use crate::core::{AppEvent, PathManager, emit, validate_filename};
 use crate::services::InstOverrides;
 use crate::services::InstanceManager;
+use crate::services::container::ContentStorage;
 use crate::services::image_pipeline;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ pub async fn create_instance(
         name, version, icon
     );
     match InstanceManager::get()
-        .create_instance(name, version, icon)
+        .create_instance(name, version, icon, ContentStorage::Global)
         .await
     {
         Ok(d) => {

@@ -10,7 +10,7 @@ use crate::core::errors::{DownloadError, FsError, InstanceError};
 use crate::core::validate_filename;
 use crate::services::InstanceManager;
 use crate::services::compute_file_sha1;
-use crate::services::container::ContentKind;
+use crate::services::container::{ContainerManager, ContentKind, ContentStorage};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModDownloadInfo {
@@ -48,22 +48,22 @@ fn download_source(download: &ModDownloadInfo) -> crate::services::ModSource {
     }
 }
 
-/// Publica cada archivo recién descargado en el store global (verificado
-/// por sha1, sin reescribir si ya existe) y retira la copia temporal del
-/// gameDir. No enlaza a ningún contenedor ni toca manifiestos; las
-/// dependencias van en el mismo lote y siguen el mismo camino.
+/// Publica cada archivo recién descargado (verificado por sha1, sin reescribir
+/// si ya existe) y devuelve sus entradas para registrarlas en el manifiesto.
+/// Las dependencias van en el mismo lote y siguen el mismo camino.
 async fn publish_downloaded(
     game_dir: &std::path::Path,
     version: &str,
     kind: ContentKind,
     downloads: &[ModDownloadInfo],
-    storage: crate::services::container::ContentStorage,
-) -> Result<(), String> {
+    storage: ContentStorage,
+) -> Result<Vec<crate::services::container::ContainerContentEntry>, String> {
     let root = crate::services::container::content_root();
     let game_dir = game_dir.to_path_buf();
     let version = version.to_string();
     let filenames: Vec<String> = downloads.iter().map(|d| d.filename.clone()).collect();
     tokio::task::spawn_blocking(move || {
+        let mut entries = Vec::new();
         for filename in &filenames {
             let dir = crate::services::pack_dir::physical_pack_dir(
                 &version,
@@ -72,15 +72,14 @@ async fn publish_downloaded(
             if !game_dir.join(dir).join(filename).is_file() {
                 continue;
             }
-            crate::services::container::publish_download(
+            entries.push(crate::services::container::publish_download(
                 &game_dir, &version, &root, kind, filename, storage,
-            )?;
+            )?);
         }
-        Ok::<_, String>(())
+        Ok::<_, String>(entries)
     })
     .await
-    .map_err(|e| format!("La tarea de publicación falló: {e}"))??;
-    Ok(())
+    .map_err(|e| format!("La tarea de publicación falló: {e}"))?
 }
 
 // Validate the entire batch before creating directories, preparing Aqua or
@@ -117,14 +116,14 @@ async fn download_mods_inner(
         .get_handle(&instance_id)
         .await
         .ok_or_else(|| InstanceError::NotFound.to_string())?;
-    let _files_guard = handle.try_lock_files()?;
+    let files_guard = handle.try_lock_files()?;
     if handle.is_busy() {
         return Err(InstanceError::Busy.to_string());
     }
     let version = handle.get_version().await;
     let storage = handle.get_content_manifest().await.content_storage;
     // El gameDir actúa como staging: si el contenedor es Global, el archivo
-    // se publica en el store compartido y la copia temporal se retira.
+    // se publica en el store compartido y se enlaza (o copia) en el gameDir.
     // Si es Exclusive, el archivo se queda en el gameDir como copia.
     let root_dir = handle.get_game_dir().await;
     let mods_dir = root_dir.join("mods");
@@ -237,7 +236,8 @@ async fn download_mods_inner(
 
     let _ = repo.flush();
 
-    publish_downloaded(&root_dir, &version, ContentKind::Mod, &mods, storage).await?;
+    let entries = publish_downloaded(&root_dir, &version, ContentKind::Mod, &mods, storage).await?;
+    ContainerManager::register_entries(&handle, &files_guard, entries).await?;
 
     info!("{} mods descargados y cacheados en {:?}", count, mods_dir);
     Ok(())
@@ -262,14 +262,14 @@ async fn download_resourcepacks_inner(
         .get_handle(&instance_id)
         .await
         .ok_or_else(|| InstanceError::NotFound.to_string())?;
-    let _files_guard = handle.try_lock_files()?;
+    let files_guard = handle.try_lock_files()?;
     if handle.is_busy() {
         return Err(InstanceError::Busy.to_string());
     }
     let version = handle.get_version().await;
     let storage = handle.get_content_manifest().await.content_storage;
     // El gameDir actúa como staging: si el contenedor es Global, el archivo
-    // se publica en el store compartido y la copia temporal se retira.
+    // se publica en el store compartido y se enlaza (o copia) en el gameDir.
     // Si es Exclusive, el archivo se queda en el gameDir como copia.
     let root_dir = handle.get_game_dir().await;
     crate::services::pack_dir::migrate_legacy_packs(&root_dir, &version).await?;
@@ -330,7 +330,7 @@ async fn download_resourcepacks_inner(
             );
         }
     }
-    publish_downloaded(
+    let entries = publish_downloaded(
         &root_dir,
         &version,
         ContentKind::ResourcePack,
@@ -338,6 +338,7 @@ async fn download_resourcepacks_inner(
         storage,
     )
     .await?;
+    ContainerManager::register_entries(&handle, &files_guard, entries).await?;
 
     info!(
         "{} resourcepacks descargados correctamente en {:?}",
@@ -365,14 +366,14 @@ async fn download_shaderpacks_inner(
         .get_handle(&instance_id)
         .await
         .ok_or_else(|| InstanceError::NotFound.to_string())?;
-    let _files_guard = handle.try_lock_files()?;
+    let files_guard = handle.try_lock_files()?;
     if handle.is_busy() {
         return Err(InstanceError::Busy.to_string());
     }
     let version = handle.get_version().await;
     let storage = handle.get_content_manifest().await.content_storage;
     // El gameDir actúa como staging: si el contenedor es Global, el archivo
-    // se publica en el store compartido y la copia temporal se retira.
+    // se publica en el store compartido y se enlaza (o copia) en el gameDir.
     // Si es Exclusive, el archivo se queda en el gameDir como copia.
     let root_dir = handle.get_game_dir().await;
     let sp_dir = root_dir.join("shaderpacks");
@@ -431,7 +432,7 @@ async fn download_shaderpacks_inner(
             );
         }
     }
-    publish_downloaded(
+    let entries = publish_downloaded(
         &root_dir,
         &version,
         ContentKind::ShaderPack,
@@ -439,6 +440,7 @@ async fn download_shaderpacks_inner(
         storage,
     )
     .await?;
+    ContainerManager::register_entries(&handle, &files_guard, entries).await?;
 
     info!(
         "{} shaderpacks descargados correctamente en {:?}",

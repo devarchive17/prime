@@ -1,5 +1,6 @@
 use crate::core::path_manager::PathManager;
 use crate::core::{AppEvent, FsError, InstanceError, emit};
+use crate::services::container::ContentStorage;
 use crate::services::launcher::remove_log_ring;
 use compact_str::ToCompactString;
 use std::collections::HashMap;
@@ -175,12 +176,14 @@ impl InstanceManager {
         name: String,
         version: String,
         icon: Option<String>,
+        content_storage: ContentStorage,
     ) -> Result<InstanceHandle, InstanceError> {
         validate_instance_name(&name).map_err(InstanceError::InstNameParse)?;
         zellkern::path_security::validate_version(&version)
             .map_err(|e| InstanceError::VersionNotFound(e.to_string()))?;
 
         let mut data = InstanceData::new(name, version, icon);
+        data.content_manifest.content_storage = content_storage;
         data.instance_root = self.base_dir();
         // Reserve the name while publishing the new instance, including against renames.
         let mut instances = self.instances.write().await;

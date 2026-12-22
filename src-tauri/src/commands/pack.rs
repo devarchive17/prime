@@ -1,6 +1,6 @@
 use crate::core::PathManager;
 use crate::core::{AppEvent, InstanceError, emit};
-use crate::services::container::ContainerManager;
+use crate::services::container::{ContainerManager, ContentStorage};
 use crate::services::{DownloadQueue, InstanceManager};
 use serde::Serialize;
 use std::borrow::Cow;
@@ -192,7 +192,12 @@ async fn install_mrpack_inner(
     let manager = InstanceManager::get();
 
     let handle = manager
-        .create_instance(instance_name, version_id.clone(), None)
+        .create_instance(
+            instance_name,
+            version_id.clone(),
+            None,
+            ContentStorage::Exclusive,
+        )
         .await
         .map_err(|e| match e {
             InstanceError::AlreadyExists => "An instance with that name already exists".to_string(),
@@ -446,7 +451,12 @@ async fn install_curseforge_modpack_inner(
     let manager = InstanceManager::get();
 
     let handle = manager
-        .create_instance(instance_name, version_id.clone(), None)
+        .create_instance(
+            instance_name,
+            version_id.clone(),
+            None,
+            ContentStorage::Exclusive,
+        )
         .await
         .map_err(|e| match e {
             InstanceError::AlreadyExists => "An instance with that name already exists".to_string(),

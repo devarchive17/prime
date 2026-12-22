@@ -2,6 +2,7 @@ mod copy;
 mod discovery;
 
 use crate::core::{AppEvent, PathManager, emit};
+use crate::services::container::ContentStorage;
 use crate::services::instance_manager::data::{RamOverrides, validate_instance_name};
 use crate::services::{DownloadQueue, InstOverrides, InstanceManager};
 use serde::{Deserialize, Serialize};
@@ -319,7 +320,7 @@ async fn migrate_one(
     let _ = channel.send(progress);
     let manager = InstanceManager::get();
     let handle = manager
-        .create_instance(name, version.clone(), None)
+        .create_instance(name, version.clone(), None, ContentStorage::Exclusive)
         .await
         .map_err(|e| e.to_string())?;
     let result = async {
