@@ -182,7 +182,7 @@
 		const filename = path.split(/[\\/]/).pop();
 		if (
 			filename &&
-			confirm(`¿Estás seguro de que deseas eliminar esta captura?`)
+			confirm(`Estás seguro de que deseas eliminar esta captura?`)
 		) {
 			deleting = path;
 			try {

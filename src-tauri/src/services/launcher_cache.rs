@@ -80,7 +80,7 @@ fn clear_cache_at(root: PathBuf) -> Result<DirUsage, String> {
     }
     if !removed.is_empty() {
         return Err(format!(
-            "No se pudieron borrar {} entrada(s) (¿archivos en uso?): {}",
+            "No se pudieron borrar {} entrada(s) (archivos en uso?): {}",
             removed.len(),
             removed.join(", ")
         ));

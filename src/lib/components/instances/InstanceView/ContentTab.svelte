@@ -35,6 +35,7 @@
 	} from "#lib/utils/contentList.js";
 	import AddContentDialog from "./AddContentDialog.svelte";
 	import StorageBadge from "./StorageBadge.svelte";
+	import StorageHelpModal from "./StorageHelpModal.svelte";
 	import { getInstanceWorlds, type WorldDto } from "#lib/api/worlds.js";
 
 	let {
@@ -61,6 +62,7 @@
 	let search = $state("");
 	let sort = $state<ContentSort>("az");
 	let addOpen = $state(false);
+	let storageHelpOpen = $state(false);
 	let busy = $state(false);
 	let converting = $state(false);
 	let worlds = $state<WorldDto[]>([]);
@@ -432,48 +434,41 @@
 			{t("containerContent.add")}
 		</button>
 		{#if manifest}
-			<button
-				type="button"
-				class="storage-btn"
-				disabled={running || busy}
-				title={t("containerContent.storageInfo")}
-				onclick={() => void convertStorage()}
-			>
-				{converting
-					? t("containerContent.storageConverting")
-					: manifest.content_storage === "exclusive"
-						? t("containerContent.storageToGlobal")
-						: t("containerContent.storageToExclusive")}
-			</button>
-			<span
-				class="storage-info"
-				role="img"
-				title={t("containerContent.storageInfo")}
-				aria-label={t("containerContent.storageInfo")}
-			>
-				<Icon name="ui:status-info" size={16} />
-			</span>
-			{#if manifest.content_storage === "exclusive"}
+			<div class="storage-actions">
 				<button
 					type="button"
 					class="storage-btn"
 					disabled={running || busy}
-					title={t("containerContent.shareInfo")}
-					onclick={() => void toggleSharing()}
+					onclick={() => void convertStorage()}
 				>
-					{manifest.shared_with_others
-						? t("containerContent.shareDisable")
-						: t("containerContent.shareEnable")}
+					{converting
+						? t("containerContent.storageConverting")
+						: manifest.content_storage === "exclusive"
+							? t("containerContent.storageToGlobal")
+							: t("containerContent.storageToExclusive")}
 				</button>
-				<span
-					class="storage-info"
-					role="img"
-					title={t("containerContent.shareInfo")}
-					aria-label={t("containerContent.shareInfo")}
+				{#if manifest.content_storage === "exclusive"}
+					<button
+						type="button"
+						class="storage-btn"
+						disabled={running || busy}
+						onclick={() => void toggleSharing()}
+					>
+						{manifest.shared_with_others
+							? t("containerContent.shareDisable")
+							: t("containerContent.shareEnable")}
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="storage-help-btn"
+					aria-label={t("containerContent.storageHelp.label")}
+					title={t("containerContent.storageHelp.label")}
+					onclick={() => (storageHelpOpen = true)}
 				>
-					<Icon name="ui:status-info" size={16} />
-				</span>
-			{/if}
+					?
+				</button>
+			</div>
 			{#if hasCopyFallback}
 				<span
 					class="storage-warning"
@@ -585,6 +580,8 @@
 		{/each}
 	{/if}
 </section>
+
+<StorageHelpModal bind:open={storageHelpOpen} />
 
 <svelte:boundary
 	onerror={(e) => {
@@ -805,12 +802,38 @@
 		white-space: nowrap;
 		flex-shrink: 0;
 	}
-	.storage-info {
-		display: inline-flex;
+	.storage-actions {
+		display: flex;
 		align-items: center;
-		align-self: center;
+		gap: 8px;
+		flex-wrap: nowrap;
+		min-width: 0;
+		max-width: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.storage-actions::-webkit-scrollbar {
+		display: none;
+	}
+	.storage-actions button {
+		height: 36px;
+	}
+	.storage-btn {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
+	.storage-help-btn {
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		width: 36px;
+		padding: 0;
+		font-weight: 700;
 		color: var(--text-secondary);
-		cursor: help;
+		cursor: pointer;
+	}
+	.storage-help-btn:hover:not(:disabled) {
+		color: var(--text-primary);
 	}
 	.storage-warning {
 		display: grid;
