@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { invalidateAvailableContent } from "./containerContent";
 
 export interface WorldDto {
 	folder: string;
@@ -35,16 +36,18 @@ export function getInstanceWorlds(instanceId: string): Promise<WorldDto[]> {
 	return invoke("get_instance_worlds", { instanceId });
 }
 
-export function worldAction(
+export async function worldAction(
 	instanceId: string,
 	action: WorldAction,
 	onProgress: (progress: WorldProgress) => void,
 ): Promise<WorldResult> {
 	const channel = new Channel<WorldProgress>();
 	channel.onmessage = onProgress;
-	return invoke("instance_world_action", {
+	const result = await invoke<WorldResult>("instance_world_action", {
 		instanceId,
 		action,
 		onProgress: channel,
 	});
+	invalidateAvailableContent();
+	return result;
 }

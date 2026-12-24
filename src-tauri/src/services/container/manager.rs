@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use tracing::{info, warn};
 
-use crate::core::{AppEvent, emit};
+use crate::core::{AppEvent, PathManager, emit};
 use crate::services::{InstanceHandle, InstanceManager, SettingsManager, compute_file_sha1};
 use std::collections::{BTreeSet, HashMap};
 
@@ -989,7 +989,14 @@ impl ContainerManager {
             });
         }
         let root = store::content_root();
-        match tokio::task::spawn_blocking(move || store::scan_available(&root, scans)).await {
+        let cache_path = PathManager::get()
+            .cache_subdir("container-sha1")
+            .join("sha1.crep");
+        match tokio::task::spawn_blocking(move || {
+            store::scan_available_cached(&root, scans, &cache_path)
+        })
+        .await
+        {
             Ok(content) => content,
             Err(e) => {
                 warn!("No se pudo escanear el contenido disponible: {e}");

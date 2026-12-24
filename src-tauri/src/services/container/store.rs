@@ -1244,6 +1244,7 @@ static SHA1_CACHE_LOCK: Mutex<()> = Mutex::new(());
 pub(super) struct Sha1DiskCache {
     repo: ablage::Repo,
     path: PathBuf,
+    dirty: bool,
 }
 
 impl Sha1DiskCache {
@@ -1259,22 +1260,23 @@ impl Sha1DiskCache {
         Self {
             repo: ablage::Repo::open(path),
             path: path.to_path_buf(),
+            dirty: false,
         }
     }
 
-    pub(super) fn is_valid(&self, target: &Path, meta: &fs::Metadata, expected: &str) -> bool {
-        let Some(entry) = self.repo.get(&cache_key(target)) else {
-            return false;
-        };
+    fn lookup(&self, target: &Path, meta: &fs::Metadata) -> Option<String> {
+        let entry = self.repo.get(&cache_key(target))?;
         if entry.version != SHA1_CACHE_VERSION {
-            return false;
+            return None;
         }
-        let Ok(cached) = postcard::from_bytes::<Sha1CacheEntry>(&entry.data) else {
-            return false;
-        };
-        cached.size == meta.len()
-            && Some((cached.mtime_secs, cached.mtime_nanos)) == mtime_parts(meta)
-            && cached.sha1 == expected
+        let cached = postcard::from_bytes::<Sha1CacheEntry>(&entry.data).ok()?;
+        (cached.size == meta.len()
+            && Some((cached.mtime_secs, cached.mtime_nanos)) == mtime_parts(meta))
+        .then_some(cached.sha1)
+    }
+
+    pub(super) fn is_valid(&self, target: &Path, meta: &fs::Metadata, expected: &str) -> bool {
+        self.lookup(target, meta).as_deref() == Some(expected)
     }
 
     pub(super) fn record(&mut self, target: &Path, meta: &fs::Metadata, sha1: &str) {
@@ -1297,13 +1299,18 @@ impl Sha1DiskCache {
                 data,
             },
         );
+        self.dirty = true;
     }
 
     fn invalidate(&mut self, target: &Path) {
         self.repo.remove(&cache_key(target));
+        self.dirty = true;
     }
 
     pub(super) fn save(mut self) {
+        if !self.dirty {
+            return;
+        }
         if let Err(e) = self.repo.flush() {
             warn!("No se pudo guardar la caché SHA1 en {:?}: {e}", self.path);
         }
@@ -1786,7 +1793,45 @@ fn mod_name_from_metadata(path: &Path, ext: &str) -> Option<String> {
     Some(format!("{clean}.{ext}"))
 }
 
+fn scan_sha1(path: &Path, cache: &mut Option<Sha1DiskCache>) -> Result<String, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("No se pudo leer {:?}: {e}", path))?;
+    if let Some(cache) = cache.as_mut()
+        && let Some(sha1) = cache.lookup(path, &meta)
+    {
+        return Ok(sha1);
+    }
+    let sha1 = compute_file_sha1_cached(path)?;
+    if let Some(cache) = cache.as_mut() {
+        cache.record(path, &meta, &sha1);
+    }
+    Ok(sha1)
+}
+
+#[cfg(test)]
 pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<AvailableContent> {
+    let mut cache = None;
+    scan_available_inner(root, instances, &mut cache)
+}
+
+pub(super) fn scan_available_cached(
+    root: &Path,
+    instances: Vec<InstanceScan>,
+    cache_path: &Path,
+) -> Vec<AvailableContent> {
+    let _guard = SHA1_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = Some(Sha1DiskCache::load(cache_path));
+    let out = scan_available_inner(root, instances, &mut cache);
+    if let Some(cache) = cache {
+        cache.save();
+    }
+    out
+}
+
+fn scan_available_inner(
+    root: &Path,
+    instances: Vec<InstanceScan>,
+    cache: &mut Option<Sha1DiskCache>,
+) -> Vec<AvailableContent> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     let mut seen_exclusive = HashSet::new();
@@ -1808,12 +1853,12 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
             continue;
         };
         for entry in entries.flatten() {
-            let Ok(meta) = entry.metadata() else { continue };
-            if !meta.is_file() {
-                continue;
-            }
             let name = entry.file_name().to_string_lossy().to_string();
             if name.ends_with(".name") {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_file() {
                 continue;
             }
             let Some(id) = store_id(&name) else { continue };
@@ -1925,9 +1970,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
             } else {
                 continue;
             };
-            let Ok(id) = compute_file_sha1_cached(path) else {
-                continue;
-            };
+            let id = entry.id.clone();
             // El store no puede ocultar la copia exclusiva de este contenedor:
             // el mismo sha1 en ambos lados se resuelve en el frontend.
             if !seen_exclusive.insert(id.clone()) {
@@ -2000,7 +2043,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
                         continue;
                     }
                 }
-                let Ok(id) = compute_file_sha1_cached(&entry.path()) else {
+                let Ok(id) = scan_sha1(&entry.path(), cache) else {
                     continue;
                 };
                 if !seen.insert(id.clone()) {
@@ -2047,7 +2090,7 @@ pub fn scan_available(root: &Path, instances: Vec<InstanceScan>) -> Vec<Availabl
             let Some(level) = level_dat_in(&entry.path()) else {
                 continue;
             };
-            let Ok(id) = compute_file_sha1_cached(&level) else {
+            let Ok(id) = scan_sha1(&level, cache) else {
                 continue;
             };
             if !seen.insert(id.clone()) {

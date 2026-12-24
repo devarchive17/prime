@@ -29,7 +29,10 @@ import {
 } from "../types/types";
 
 import { invoke } from "@tauri-apps/api/core";
-import type { ContentStorage } from "./containerContent";
+import {
+	invalidateAvailableContent,
+	type ContentStorage,
+} from "./containerContent";
 import { invokeMarket } from "./marketRequest";
 import { showErrorParsed, showJreInstallPrompt } from "../state/state.svelte";
 import { beginLaunch, endLaunch } from "../state/launchProgress.svelte";
@@ -175,12 +178,22 @@ export async function createInstance(
 	}
 }
 
+const invalidateAfter = (callback?: () => void) => () => {
+	invalidateAvailableContent();
+	callback?.();
+};
+
 export async function deleteInstance(
 	id: string,
 	callback?: () => void,
 	onError?: (err: unknown) => void,
 ): Promise<void> {
-	return invokeWithCallback("delete_instance", { id }, callback, onError);
+	return invokeWithCallback(
+		"delete_instance",
+		{ id },
+		invalidateAfter(callback),
+		onError,
+	);
 }
 
 export async function renameInstance(
@@ -192,7 +205,7 @@ export async function renameInstance(
 	return invokeWithCallback(
 		"rename_instance",
 		{ id, newName },
-		callback,
+		invalidateAfter(callback),
 		onError,
 	);
 }
@@ -208,7 +221,7 @@ export async function updateInstance(
 	return invokeWithCallback(
 		"update_instance",
 		{ id, newName, newVersion, newIcon },
-		callback,
+		invalidateAfter(callback),
 		onError,
 	);
 }
@@ -550,8 +563,13 @@ export async function toggleInstanceMod(
 	enable: boolean,
 	strict = false,
 ): Promise<void> {
-	if (strict) return invoke("toggle_instance_mod", { id, filename, enable });
-	return invokeVoid("toggle_instance_mod", { id, filename, enable });
+	if (strict) {
+		await invoke("toggle_instance_mod", { id, filename, enable });
+		invalidateAvailableContent();
+		return;
+	}
+	await invokeVoid("toggle_instance_mod", { id, filename, enable });
+	invalidateAvailableContent();
 }
 
 export async function getInstanceResourcePacks(id: string): Promise<ModDto[]> {
@@ -578,8 +596,13 @@ export async function deleteInstanceFile(
 	filename: string,
 	strict = false,
 ): Promise<void> {
-	if (strict) return invoke("delete_instance_file", { id, subDir, filename });
-	return invokeVoid("delete_instance_file", { id, subDir, filename });
+	if (strict) {
+		await invoke("delete_instance_file", { id, subDir, filename });
+		invalidateAvailableContent();
+		return;
+	}
+	await invokeVoid("delete_instance_file", { id, subDir, filename });
+	invalidateAvailableContent();
 }
 
 export async function addInstanceFile(
@@ -588,14 +611,18 @@ export async function addInstanceFile(
 	sourcePath: string,
 	overwrite = true,
 ): Promise<void> {
-	if (!overwrite)
-		return invoke("add_instance_file", {
+	if (!overwrite) {
+		await invoke("add_instance_file", {
 			id,
 			subDir,
 			sourcePath,
 			overwrite,
 		});
-	return invokeThrowing("add_instance_file", { id, subDir, sourcePath });
+		invalidateAvailableContent();
+		return;
+	}
+	await invokeThrowing("add_instance_file", { id, subDir, sourcePath });
+	invalidateAvailableContent();
 }
 
 export interface ModDownloadInfo {
@@ -614,21 +641,24 @@ export async function downloadMods(
 	instanceId: string,
 	mods: ModDownloadInfo[],
 ): Promise<void> {
-	return invokeThrowing("download_mods", { instanceId, mods });
+	await invokeThrowing("download_mods", { instanceId, mods });
+	invalidateAvailableContent();
 }
 
 export async function downloadResourcePacks(
 	instanceId: string,
 	packs: ModDownloadInfo[],
 ): Promise<void> {
-	return invokeThrowing("download_resourcepacks", { instanceId, packs });
+	await invokeThrowing("download_resourcepacks", { instanceId, packs });
+	invalidateAvailableContent();
 }
 
 export async function downloadShaderPacks(
 	instanceId: string,
 	packs: ModDownloadInfo[],
 ): Promise<void> {
-	return invokeThrowing("download_shaderpacks", { instanceId, packs });
+	await invokeThrowing("download_shaderpacks", { instanceId, packs });
+	invalidateAvailableContent();
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -665,6 +695,7 @@ export async function installMrpack(
 			iconUrl: iconUrl ?? null,
 		});
 		callback?.();
+		invalidateAvailableContent();
 		return result;
 	} catch (err) {
 		showErrorParsed(err);
@@ -691,6 +722,7 @@ export async function installMrpackWithUpstream(
 			iconUrl: iconUrl ?? null,
 		});
 		callback?.();
+		invalidateAvailableContent();
 		return result;
 	} catch (err) {
 		showErrorParsed(err);
@@ -1307,6 +1339,7 @@ export async function importInstanceZip(
 			name,
 		});
 		callback?.();
+		invalidateAvailableContent();
 		return result;
 	} catch (err) {
 		showErrorParsed(err);

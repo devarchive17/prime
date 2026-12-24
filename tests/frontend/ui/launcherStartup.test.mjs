@@ -26,6 +26,7 @@ export const initDownloadQueueState=()=>calls.queue++;
 export const destroyDownloadState=()=>{};
 export const destroyDownloadQueueState=()=>{};
 export const showErrorParsed=()=>{};
+export const invalidateAvailableContent=()=>{};
 export const clearPendingJreLaunch=()=>{launcherStore.pendingJreLaunch=null};
 export const updateSettings=async()=>{};
 export const killInstance=()=>{};

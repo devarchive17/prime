@@ -1544,6 +1544,71 @@ fn scan_available_lists_exclusive_files_with_their_container_origin() {
 }
 
 #[test]
+fn scan_available_cached_reuses_sha1_until_the_file_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("content");
+    let game_dir = temp.path().join("game");
+    let mods = game_dir.join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    let file = mods.join("legacy.jar");
+    std::fs::write(&file, b"first").unwrap();
+    let instances = vec![InstanceScan {
+        id: "legacy-id".into(),
+        name: "Legacy".into(),
+        game_dir,
+        version: "1.21".into(),
+        manifest: ContainerManifest::default(),
+    }];
+    let cache = temp.path().join("cache/sha1.crep");
+
+    let first = store::scan_available_cached(&root, instances.clone(), &cache);
+    assert_eq!(first.len(), 1);
+    let id = first[0].id.clone();
+    assert_eq!(id, compute_file_sha1(&file).unwrap());
+
+    let cached = store::scan_available_cached(&root, instances.clone(), &cache);
+    assert_eq!(cached[0].id, id);
+
+    std::fs::write(&file, b"changed content").unwrap();
+    let changed = store::scan_available_cached(&root, instances, &cache);
+    assert_eq!(changed[0].id, compute_file_sha1(&file).unwrap());
+    assert_ne!(changed[0].id, id);
+}
+
+#[test]
+fn scan_available_uses_manifest_id_for_exclusive_copies() {
+    let temp = tempfile::tempdir().unwrap();
+    let game_dir = temp.path().join("source");
+    let file = game_dir.join("mods/local.jar");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"original").unwrap();
+    let mut entry = entry();
+    entry.file_name = "local.jar".into();
+    entry.id = compute_file_sha1(&file).unwrap();
+    entry.link_kind = Some(LinkKind::Copy);
+    std::fs::write(&file, b"changed later").unwrap();
+    let manifest = ContainerManifest {
+        schema_version: SCHEMA_VERSION,
+        content_storage: ContentStorage::Exclusive,
+        shared_with_others: false,
+        entries: vec![entry.clone()],
+    };
+
+    let found = store::scan_available(
+        &temp.path().join("content"),
+        vec![InstanceScan {
+            id: "source-id".into(),
+            name: "Source container".into(),
+            game_dir,
+            version: "1.21".into(),
+            manifest,
+        }],
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].id, entry.id);
+}
+
+#[test]
 fn scan_available_keeps_exclusive_entry_when_store_has_same_sha1() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("content");

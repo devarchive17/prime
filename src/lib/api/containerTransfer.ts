@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { invalidateAvailableContent } from "./containerContent";
 
 export type TransferFormat = "legacy" | "mrpack" | "curseforge";
 
@@ -22,8 +23,14 @@ export interface TransferResult {
 export const previewContainerTransfer = (id: string, path: string) =>
 	invoke<TransferPreview>("preview_container_transfer", { id, path });
 
-export const importContainerTransfer = (id: string, path: string) =>
-	invoke<TransferResult>("import_container_transfer", { id, path });
+export async function importContainerTransfer(id: string, path: string) {
+	const result = await invoke<TransferResult>("import_container_transfer", {
+		id,
+		path,
+	});
+	invalidateAvailableContent();
+	return result;
+}
 
 export const exportContainerLegacyZip = (id: string, dest: string) =>
 	invoke<string>("export_container_legacy_zip", { id, dest });

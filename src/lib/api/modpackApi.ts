@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { invalidateAvailableContent } from "./containerContent";
 
 export interface PackSummary {
 	schema_version: 1;
@@ -36,8 +37,13 @@ export const getInstanceModpack = (id: string) =>
 export const setModpackLocked = (id: string, locked: boolean) =>
 	invoke<PackSummary>("set_modpack_locked", { id, locked });
 
-export const restoreModpackInventory = (id: string) =>
-	invoke<PackSummary>("restore_modpack_inventory", { id });
+export async function restoreModpackInventory(id: string) {
+	const summary = await invoke<PackSummary>("restore_modpack_inventory", {
+		id,
+	});
+	invalidateAvailableContent();
+	return summary;
+}
 
 export const listModpackVersions = (id: string) =>
 	invoke<PackVersion[]>("list_modpack_versions", { id });
@@ -53,11 +59,14 @@ export const previewModpackUpdate = (
 		path,
 	});
 
-export const applyModpackUpdate = (
+export async function applyModpackUpdate(
 	id: string,
 	token: string,
 	resolutions: PackResolutions,
-) => invoke<void>("apply_modpack_update", { id, token, resolutions });
+) {
+	await invoke<void>("apply_modpack_update", { id, token, resolutions });
+	invalidateAvailableContent();
+}
 
 export const cancelModpackUpdate = (id: string, token: string) =>
 	invoke<void>("cancel_modpack_update", { id, token });

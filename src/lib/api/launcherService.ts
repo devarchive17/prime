@@ -4,6 +4,7 @@ import {
 	clearPendingJreLaunch,
 } from "../state/state.svelte";
 import { endLaunch, setLaunchStage } from "../state/launchProgress.svelte";
+import { invalidateAvailableContent } from "./containerContent";
 
 export type RefreshLocalCallback = () => void;
 const _refreshCallbacks = new Map<string, Set<RefreshLocalCallback>>();
@@ -127,6 +128,7 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 
 		switch (payload.type) {
 			case "InstanceCreated":
+				invalidateAvailableContent();
 				_instancesRevision++;
 				if (_deletedInstances.has(payload.data.id)) break;
 				if (
@@ -141,6 +143,7 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 				sortInstances(launcherStore.loadedInstances);
 				break;
 			case "InstanceEdited": {
+				invalidateAvailableContent();
 				_instancesRevision++;
 				if (_deletedInstances.has(payload.data.id)) break;
 				const dto = payload.data.dto;
@@ -154,6 +157,7 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 				break;
 			}
 			case "InstanceDeleted":
+				invalidateAvailableContent();
 				removeDeletedInstance(payload.data.id);
 				break;
 			case "InstanceStatusChanged": {
@@ -168,8 +172,10 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 				if (
 					payload.data.status !== "started" &&
 					payload.data.status !== "starting"
-				)
+				) {
 					endLaunch(payload.data.id);
+					invalidateAvailableContent();
+				}
 				break;
 			}
 			case "LaunchProgress": {
@@ -337,6 +343,7 @@ export async function killInst(uuid: string): Promise<void> {
 export async function deleteInst(uuid: string): Promise<boolean> {
 	try {
 		await invoke("delete_instance", { id: uuid });
+		invalidateAvailableContent();
 
 		removeDeletedInstance(uuid);
 		return true;
@@ -364,6 +371,7 @@ export async function renameInst(uuid: string, newName: string): Promise<void> {
 			id: uuid,
 			newName,
 		});
+		invalidateAvailableContent();
 
 		await getVersions();
 	} catch (err) {
@@ -386,6 +394,7 @@ export async function updateInst(
 			newIcon,
 			newOverrides,
 		});
+		invalidateAvailableContent();
 
 		await getVersions();
 	} catch (err) {

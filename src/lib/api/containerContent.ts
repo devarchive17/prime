@@ -59,6 +59,24 @@ export interface AvailableContent {
 	path: string;
 }
 
+let availableCache: AvailableContent[] | null = null;
+let availableRequest: Promise<AvailableContent[]> | null = null;
+let availableGeneration = 0;
+
+export function invalidateAvailableContent(): void {
+	availableGeneration++;
+	availableCache = null;
+	availableRequest = null;
+}
+
+function mutated<T>(request: Promise<T>): Promise<T> {
+	invalidateAvailableContent();
+	return request.then((result) => {
+		invalidateAvailableContent();
+		return result;
+	});
+}
+
 export function getContainerManifest(id: string): Promise<ContainerManifest> {
 	return invoke("get_container_manifest", { id });
 }
@@ -67,22 +85,34 @@ export function setContainerManifest(
 	id: string,
 	manifest: ContainerManifest,
 ): Promise<void> {
-	return invoke("set_container_manifest", { id, manifest });
+	return mutated(invoke("set_container_manifest", { id, manifest }));
 }
 
 export function convertContainerStorage(
 	id: string,
 	target: ContentStorage,
 ): Promise<number> {
-	return invoke("convert_container_storage", { id, target });
+	return mutated(invoke("convert_container_storage", { id, target }));
 }
 
 export function syncContainerContent(instanceId: string): Promise<string[]> {
-	return invoke("sync_container_content", { instanceId });
+	return mutated(invoke("sync_container_content", { instanceId }));
 }
 
 export function listAvailableContent(): Promise<AvailableContent[]> {
-	return invoke("list_available_content");
+	if (availableCache) return Promise.resolve(availableCache);
+	if (availableRequest) return availableRequest;
+	const generation = availableGeneration;
+	const request = invoke<AvailableContent[]>("list_available_content")
+		.then((items) => {
+			if (generation === availableGeneration) availableCache = items;
+			return items;
+		})
+		.finally(() => {
+			if (availableRequest === request) availableRequest = null;
+		});
+	availableRequest = request;
+	return request;
 }
 
 export function addContainerContent(
@@ -92,13 +122,15 @@ export function addContainerContent(
 	fileName: string,
 	sourceContainerId: string | null = null,
 ): Promise<ContainerContentEntry> {
-	return invoke("add_container_content", {
-		instanceId,
-		sourcePath,
-		kind,
-		fileName,
-		sourceContainerId,
-	});
+	return mutated(
+		invoke("add_container_content", {
+			instanceId,
+			sourcePath,
+			kind,
+			fileName,
+			sourceContainerId,
+		}),
+	);
 }
 
 export function removeContainerContent(
@@ -106,11 +138,13 @@ export function removeContainerContent(
 	contentId: string,
 	fileName: string,
 ): Promise<void> {
-	return invoke("remove_container_content", {
-		instanceId,
-		contentId,
-		fileName,
-	});
+	return mutated(
+		invoke("remove_container_content", {
+			instanceId,
+			contentId,
+			fileName,
+		}),
+	);
 }
 
 export function listContainerDependents(
@@ -131,10 +165,12 @@ export function redownloadContainerContent(
 	kind: ContentKind,
 	fileName: string,
 ): Promise<void> {
-	return invoke("redownload_container_content", {
-		instanceId,
-		contentId,
-		kind,
-		fileName,
-	});
+	return mutated(
+		invoke("redownload_container_content", {
+			instanceId,
+			contentId,
+			kind,
+			fileName,
+		}),
+	);
 }

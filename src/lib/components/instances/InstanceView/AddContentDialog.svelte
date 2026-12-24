@@ -44,6 +44,7 @@
 
 	let available = $state<AvailableContent[]>([]);
 	let loading = $state(false);
+	let loadRequest = 0;
 	let adding = $state(false);
 	let search = $state("");
 	let kind = $state<ContentKind>("mod");
@@ -68,15 +69,26 @@
 	);
 
 	$effect(() => {
-		if (!open) return;
+		if (!open) {
+			loadRequest++;
+			return;
+		}
+		const request = ++loadRequest;
 		loading = true;
 		selected.clear();
 		search = "";
 		scope = "all";
 		void listAvailableContent()
-			.then((items) => (available = items))
-			.catch((e) => showError(t("errors.title"), String(e)))
-			.finally(() => (loading = false));
+			.then((items) => {
+				if (request === loadRequest) available = items;
+			})
+			.catch((e) => {
+				if (request === loadRequest)
+					showError(t("errors.title"), String(e));
+			})
+			.finally(() => {
+				if (request === loadRequest) loading = false;
+			});
 	});
 
 	function toggle(item: AvailableContent, checked: boolean) {

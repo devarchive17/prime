@@ -12,6 +12,7 @@ export const hooks={read:async()=>null,write:async()=>{}};
 export const getSettings=()=>hooks.read();
 export const updateSettings=settings=>hooks.write(structuredClone(settings));
 export const showErrorParsed=()=>{};
+export const invalidateAvailableContent=()=>{};
 export const clearPendingJreLaunch=()=>{};
 export const listen=()=>{};
 export const killInstance=()=>{};
