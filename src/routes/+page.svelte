@@ -790,7 +790,11 @@
 
 			{#if showProfileView}
 				{#if ProfileView}
-					<ProfileView onclose={() => (showProfileView = false)} />
+					<div class="profile-clip">
+						<ProfileView
+							onclose={() => (showProfileView = false)}
+						/>
+					</div>
 				{:else}
 					<ProfileViewSkeleton />
 				{/if}
@@ -1024,6 +1028,19 @@
 	.back-btn:hover {
 		background: var(--bg-item-active);
 		border-color: var(--accent-primary);
+	}
+	/* Recorta el panel mientras se desliza: sin esto genera scroll en
+	   .main-content. Va por encima de .back-btn y del menú rápido (6), que se
+	   montan durante la salida. */
+	.profile-clip {
+		position: absolute;
+		inset: 0;
+		z-index: 7;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.profile-clip > :global(*) {
+		pointer-events: auto;
 	}
 	.drag-overlay {
 		position: fixed;

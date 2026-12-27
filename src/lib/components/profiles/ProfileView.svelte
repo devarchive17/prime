@@ -6,7 +6,8 @@
 		fetchAvatarSrc,
 		EMPTY_AVATAR,
 	} from "#lib/state/avatarCache.svelte.js";
-	import { SvelteMap } from "svelte/reactivity";
+	import { MediaQuery, SvelteMap } from "svelte/reactivity";
+	import { cubicOut } from "svelte/easing";
 	import { fly } from "svelte/transition";
 	import { animDuration } from "#lib/utils/animations.js";
 	import {
@@ -237,14 +238,33 @@
 	const activeUserIdx = $derived(launcherStore.settings.active_user_idx ?? 0);
 	const totalAccounts = $derived(launcherStore.settings.user.length);
 	const flyDuration = $derived(animDuration(200));
+	const reducedMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
+	const panelDuration = $derived(
+		reducedMotion.current ? 0 : animDuration(280),
+	);
+
+	function slidePanel(
+		_node: HTMLElement,
+		{ duration }: { duration: number },
+	) {
+		return {
+			duration,
+			easing: cubicOut,
+			css: (_t: number, u: number) =>
+				`transform: translateY(${u * 100}%)`,
+		};
+	}
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
+<!-- Reabrir durante la salida reutiliza esta instancia: sin reiniciar
+     `closing`, los controles de cierre quedarían bloqueados. -->
 <div
 	class="profile-view"
 	inert={accountProvider !== null}
-	transition:fly={{ y: 16, duration: flyDuration }}
+	transition:slidePanel|global={{ duration: panelDuration }}
+	onintrostart={() => (closing = false)}
 >
 	<header class="profile-header">
 		<h2 class="profile-title">{t("userMenu.title")}</h2>

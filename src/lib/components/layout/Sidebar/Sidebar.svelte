@@ -76,13 +76,24 @@
 				: t("userMenu.offline"),
 	);
 
-	let avatarUrl = $state(EMPTY_AVATAR);
+	let avatarUrl = $state<string | null>(null);
+	let avatarUuid = "";
 
 	$effect(() => {
 		const user = activeUser;
-		if (!user) return;
+		if (!user) {
+			avatarUrl = EMPTY_AVATAR;
+			avatarUuid = "";
+			return;
+		}
 
 		let cancelled = false;
+		// El efecto también corre al sincronizar ajustes; el skeleton solo
+		// corresponde cuando cambia la cuenta.
+		if (user.uuid !== avatarUuid) {
+			avatarUuid = user.uuid;
+			avatarUrl = null;
+		}
 		fetchAvatarSrc(user.uuid, user.user_type).then((url) => {
 			if (!cancelled) avatarUrl = url;
 		});
