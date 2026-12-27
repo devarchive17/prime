@@ -30,7 +30,10 @@
 	import { getAccountProvider } from "#lib/utils/accountProviders.js";
 	import { updaterState } from "#lib/state/updaterState.svelte.js";
 	import Icon from "#lib/icons/Icon.svelte";
-	import { initDiscordPresence } from "#lib/api/cubicApi.js";
+	import {
+		initDiscordPresence,
+		setDiscordPresenceStrings,
+	} from "#lib/api/cubicApi.js";
 	import { t } from "#lib/i18n/index.js";
 	import {
 		applyTheme,
@@ -437,6 +440,15 @@
 		if (key === wallpaperPaletteKey) return;
 		wallpaperPaletteKey = key;
 		void applyWallpaperPalette(settings.theme, palettePath);
+	});
+
+	$effect(() => {
+		if (logParams) return;
+		const idle = t("discord.presence.idle");
+		const playing = t("discord.presence.playing", {
+			name: "{name}",
+		});
+		void setDiscordPresenceStrings(playing, idle);
 	});
 
 	$effect(() => {

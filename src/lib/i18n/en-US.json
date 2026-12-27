@@ -854,6 +854,12 @@
 			"restart": "The update is installed, but the launcher could not restart. You can retry restarting."
 		}
 	},
+	"discord": {
+		"presence": {
+			"idle": "Browsing the launcher",
+			"playing": "Playing {name}"
+		}
+	},
 	"main": {
 		"noInstanceTitle": "No container selected",
 		"noInstanceDesc": "Choose a container from the sidebar to begin"
