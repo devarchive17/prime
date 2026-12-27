@@ -179,7 +179,7 @@
 				/>
 			</CollapsibleSection>
 			<CollapsibleSection
-				title="Installation"
+				title={t("market.detail.installation")}
 				iconName="ui:download"
 				storageKey="instance_installation"
 			>

@@ -6,6 +6,10 @@
 		"name": "Modpack name",
 		"version": "Modpack version",
 		"summary": "Summary (optional)",
+		"description": "Description",
+		"format": "Format",
+		"filesLabel": "Files",
+		"fileCount": "{count} mods/files",
 		"files": "Files to export",
 		"hint": "Select files to include. Exact published downloads are referenced when available; configurations and other files are included as overrides. Sizes are uncompressed.",
 		"defaults": "Restore defaults",
@@ -71,7 +75,8 @@
 		"noVersions": "No other published versions are available.",
 		"retry": "Reload",
 		"close": "Close",
-		"readError": "Could not read the modpack file."
+		"readError": "Could not read the modpack file.",
+		"previewUnavailable": "The modpack preview is no longer available."
 	},
 	"id": "en-US",
 	"migration": {
@@ -255,6 +260,7 @@
 		"save": "Save",
 		"edit": "Edit",
 		"retry": "Retry",
+		"select": "Select...",
 		"resizePanel": "Resize panel",
 		"close": "Close"
 	},
@@ -759,6 +765,7 @@
 			"java17Path": "Java 17 Path",
 			"java21Path": "Java 21 Path",
 			"java25Path": "Java 25 Path",
+			"javaPathPlaceholder": "Path to Java",
 			"managed": "Managed",
 			"external": "External",
 			"install": "Install",
@@ -773,6 +780,8 @@
 			"jvmArgs": "JVM Arguments",
 			"envVars": "Environment Variables",
 			"envVarsAdd": "Add",
+			"envVarKeyPlaceholder": "KEY",
+			"envVarValuePlaceholder": "VALUE",
 			"saveBtn": "Save Settings",
 			"saving": "Saving...",
 			"provider": "Java provider",
@@ -862,7 +871,9 @@
 	},
 	"main": {
 		"noInstanceTitle": "No container selected",
-		"noInstanceDesc": "Choose a container from the sidebar to begin"
+		"noInstanceDesc": "Choose a container from the sidebar to begin",
+		"dropOverlayTitle": "Drop your modpack or theme here",
+		"dropOverlayDesc": "The .mrpack and .zip files will be imported automatically"
 	},
 	"sidebar": {
 		"yourInstances": "Your Containers",
@@ -977,6 +988,7 @@
 			"title": "Skin & Cape",
 			"loading": "Loading Minecraft profile...",
 			"currentSkin": "Current skin",
+			"noActiveSkin": "No active skin",
 			"uploadSkin": "Upload skin (.png)",
 			"uploadHint": "Drag your skin or click to upload",
 			"dropSkinHere": "Drop skin here",
@@ -1081,6 +1093,7 @@
 			"loading": "Connecting to Microsoft...",
 			"waiting": "Waiting for authentication...",
 			"success": "Logged in successfully!",
+			"errorTitle": "Authentication error",
 			"error": "Failed to login: {error}"
 		},
 		"elySkin": {
@@ -1234,7 +1247,10 @@
 		},
 		"screenshots": {
 			"title": "Screenshots",
-			"empty": "No screenshots found"
+			"empty": "No screenshots found",
+			"deleteConfirm": "Are you sure you want to delete this screenshot?",
+			"delete": "Delete",
+			"fullSize": "Full size"
 		},
 		"console": {
 			"placeholder": "Launch the container to see console output",
@@ -1572,6 +1588,7 @@
 		"importInstanceSuccessMessage": "The container has been imported successfully.",
 		"importInstanceError": "Could not import the container. The file may not be supported.",
 		"importInstanceDetectErr": "Could not detect a valid container in the selected file.",
+		"importedName": "Imported",
 		"nextBtn": "Next",
 		"backBtn": "Back",
 		"stepInfo": "Info",
@@ -1583,6 +1600,12 @@
 		"importError": "Error importing theme",
 		"deleteConfirm": "Are you sure you want to delete {name}?",
 		"byAuthor": "by {author}",
+		"builtin": {
+			"papi-launcher-look": "Papi launcher look",
+			"dark": "Dark",
+			"lima": "Lima",
+			"light": "Light"
+		},
 		"diagnostics": {
 			"title": "Theme resource advisory",
 			"advisory": "These resource counts and estimates are not measured performance. All theme resources and visuals are preserved.",
@@ -1605,6 +1628,7 @@
 	"tutorial": {
 		"skip": "Skip",
 		"skipTutorial": "Skip tutorial",
+		"stepLabel": "Step {step}",
 		"skipConfirmTitle": "Skip the tutorial?",
 		"skipConfirmDesc": "You won't see the rest of the tutorial.",
 		"skipLicenseNotice": "Before you start, you need to accept the license — it's in the last step.",
@@ -1709,7 +1733,8 @@
 		"exportTitle": "Export container",
 		"exportSuccess": "Container exported to {path}",
 		"exportingTitle": "Exporting container",
-		"exportingMessage": "Compressing {name}..."
+		"exportingMessage": "Compressing {name}...",
+		"copyMessage": "Copy message"
 	},
 	"errors": {
 		"INST_MOD_ICONS": "Could not load mod icons: {error}",
@@ -1894,7 +1919,9 @@
 			"loadMore": "Load more",
 			"loadingMore": "Loading more results…",
 			"endResults": "You've seen all the results",
-			"searchError": "The search could not be completed. Please try again."
+			"searchError": "The search could not be completed. Please try again.",
+			"localError": "Could not load local items.",
+			"detailsError": "Could not load project details."
 		},
 		"categories": {
 			"adventure": "Adventure",

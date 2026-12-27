@@ -163,6 +163,7 @@
 			const names = suggestMigrationNames(
 				result.candidates.map((c) => c.suggested_name),
 				existing,
+				t("createInstance.importedName"),
 			);
 			rows = result.candidates.map((candidate, index) => ({
 				...candidate,
