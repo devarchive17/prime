@@ -3,6 +3,7 @@ use crate::core::{AppEvent, FsError, InstanceError, emit};
 use crate::services::container::ContentStorage;
 use crate::services::launcher::remove_log_ring;
 use compact_str::ToCompactString;
+use futures::{StreamExt, stream};
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use super::data::{InstOverrides, InstanceData, validate_instance_name};
 use super::handle::InstanceHandle;
 
 pub(crate) const SYNC_INTERVAL_SECS: u64 = 30;
+const INSTANCE_LOAD_WORKERS: usize = 4;
 // Longer than a valid instance name, and inside the root to stay on its filesystem.
 pub(crate) const DELETION_DIR: &str = ".cubic-pending-instance-deletions";
 
@@ -85,7 +87,6 @@ impl InstanceManager {
         });
 
         let base_dir = PathManager::get().get_instance_dir().to_path_buf();
-        cleanup_deleted_instances(&trash_dir(&base_dir)).await;
         let names = if let Ok(mut dir) = tokio::fs::read_dir(&base_dir).await {
             let mut names = Vec::new();
             while let Ok(Some(entry)) = dir.next_entry().await {
@@ -98,11 +99,17 @@ impl InstanceManager {
             Vec::new()
         };
 
-        let handles: Vec<Option<InstanceHandle>> =
-            futures::future::join_all(names.iter().map(|name| InstanceHandle::load(name))).await;
+        let handles: Vec<(String, Option<InstanceHandle>)> = stream::iter(names)
+            .map(|name| async move {
+                let handle = InstanceHandle::load(&name).await;
+                (name, handle)
+            })
+            .buffer_unordered(INSTANCE_LOAD_WORKERS)
+            .collect()
+            .await;
 
         let mut guard = manager.instances.write().await;
-        for (name, handle) in names.into_iter().zip(handles) {
+        for (name, handle) in handles {
             match handle {
                 Some(handle) => {
                     guard.insert(handle.uuid.to_string(), handle);
@@ -118,6 +125,9 @@ impl InstanceManager {
         let migration_manager = manager.clone();
         tokio::spawn(async move {
             migrate_instance_icons(migration_manager).await;
+        });
+        tokio::spawn(async move {
+            cleanup_deleted_instances(&trash_dir(&base_dir)).await;
         });
         manager
     }

@@ -149,20 +149,20 @@ async fn manifest_and_game_dir_persist_atomically() {
     std::fs::create_dir(&folder).unwrap();
     std::fs::write(folder.join("instance.cub"), legacy_json()).unwrap();
 
-    let mut data = InstanceData::load_from(root.path(), "Pack").await.unwrap();
+    let mut data = InstanceData::load_from(root.path(), "Pack").unwrap();
     let game_dir = root.path().join("game");
     data.game_dir = Some(game_dir.clone());
     data.content_manifest.entries.push(entry());
     data.dirty = true;
     data.save().await.unwrap();
 
-    let loaded = InstanceData::load_from(root.path(), "Pack").await.unwrap();
+    let loaded = InstanceData::load_from(root.path(), "Pack").unwrap();
     assert_eq!(loaded.game_dir.as_deref(), Some(game_dir.as_path()));
     assert_eq!(loaded.content_manifest, data.content_manifest);
 }
 
-#[tokio::test]
-async fn invalid_game_dir_on_disk_is_dropped() {
+#[test]
+fn invalid_game_dir_on_disk_is_dropped() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("Pack");
     std::fs::create_dir(&folder).unwrap();
@@ -171,7 +171,7 @@ async fn invalid_game_dir_on_disk_is_dropped() {
     );
     std::fs::write(folder.join("instance.cub"), poisoned).unwrap();
 
-    let data = InstanceData::load_from(root.path(), "Pack").await.unwrap();
+    let data = InstanceData::load_from(root.path(), "Pack").unwrap();
     assert!(data.game_dir.is_none());
     assert_eq!(data.get_game_dir(), folder);
 }
@@ -183,7 +183,7 @@ async fn save_refuses_an_invalid_game_dir() {
     std::fs::create_dir(&folder).unwrap();
     std::fs::write(folder.join("instance.cub"), legacy_json()).unwrap();
 
-    let mut data = InstanceData::load_from(root.path(), "Pack").await.unwrap();
+    let mut data = InstanceData::load_from(root.path(), "Pack").unwrap();
     data.game_dir = Some(PathBuf::from("relative/game"));
     data.dirty = true;
     assert!(data.save().await.is_err());
