@@ -876,6 +876,7 @@
 		"dropOverlayDesc": "Los archivos .mrpack y .zip se importarán automáticamente"
 	},
 	"sidebar": {
+		"resize": "Cambiar el ancho de la barra lateral",
 		"yourInstances": "Tus Contenedores",
 		"rename": "Renombrar",
 		"delete": "Eliminar",

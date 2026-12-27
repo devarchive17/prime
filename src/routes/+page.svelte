@@ -14,6 +14,7 @@
 	import type { InstanceDto } from "#lib/types/types.js";
 	import Sidebar from "#lib/components/layout/Sidebar/Sidebar.svelte";
 	import SidebarCompact from "#lib/components/layout/Sidebar/SidebarCompact.svelte";
+	import SidebarResizeHandle from "#lib/components/layout/Sidebar/SidebarResizeHandle.svelte";
 	import InstanceView from "#lib/components/instances/InstanceView/InstanceView.svelte";
 	import Drawer from "#lib/components/layout/Drawer.svelte";
 	import ModalBase from "#lib/components/layout/ModalBase.svelte";
@@ -53,6 +54,7 @@
 	import { showSuccess, showError } from "#lib/state/state.svelte.js";
 	import { addContainerContent } from "#lib/api/containerContent.js";
 	import { animDuration } from "#lib/utils/animations.js";
+	import { readSidebarWidth } from "#lib/utils/sidebarResize.js";
 	import {
 		resolveDownloadTarget,
 		type DownloadContentKind,
@@ -86,6 +88,9 @@
 	const lastSelectedInstanceKey = "lastSelectedInstanceId";
 	const lastMainViewKey = "lastMainView";
 	let sidebarMode = $state<"normal" | "compact">("normal");
+	let sidebarWidth = $state(readSidebarWidth());
+	let sidebarCurrentWidth = $state(0);
+	let sidebarResizing = $state(false);
 	let transitioning = $state(false);
 	let quickMenuOpen = $state(false);
 	let optionsProfileCreateNonce = $state(0);
@@ -717,7 +722,11 @@
 			class="sidebar-container"
 			data-part="sidebar"
 			class:compact={sidebarMode === "compact"}
+			class:custom-width={sidebarWidth !== null}
+			class:resizing={sidebarResizing}
 			style="transition-duration: {sidebarTransitionDuration}s"
+			style:--sidebar-custom-width={`${sidebarWidth}px`}
+			bind:offsetWidth={sidebarCurrentWidth}
 		>
 			{#if sidebarMode === "normal"}
 				<Sidebar
@@ -780,6 +789,12 @@
 					refreshing={papiRefreshing}
 				/>
 			{/if}
+			<SidebarResizeHandle
+				bind:mode={sidebarMode}
+				bind:width={sidebarWidth}
+				bind:resizing={sidebarResizing}
+				currentWidth={sidebarCurrentWidth}
+			/>
 		</div>
 
 		<main class="main-content" data-part="content">
@@ -1076,6 +1091,7 @@
 	}
 
 	.sidebar-container {
+		position: relative;
 		flex-shrink: 0;
 		overflow: visible;
 		display: flex;
@@ -1086,6 +1102,16 @@
 
 	.sidebar-container.compact {
 		width: 70px;
+	}
+
+	.sidebar-container.resizing {
+		transition: none;
+	}
+
+	@media (min-width: 651px) {
+		.sidebar-container.custom-width {
+			--sidebar-width: min(var(--sidebar-custom-width), 50vw);
+		}
 	}
 
 	.empty-state {
