@@ -34,8 +34,8 @@ const builtinThemes: ThemeEntry[] = [
 	{
 		id: "navidad",
 		name: "Navidad",
-		author: "Papi launcher prime",
-		version: "1.0",
+		author: "CubicLauncher",
+		version: "1.1",
 		type: "builtin",
 		preview: { bg: "#1c2422", accent: "#698fc8", text: "#e6e8e5" },
 	},

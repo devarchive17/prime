@@ -1,7 +1,7 @@
 {
 	"name": "Navidad",
-	"author": "Papi launcher prime",
-	"version": "1.0",
+	"author": "CubicLauncher",
+	"version": "1.1",
 	"type": "builtin",
 	"bg_image": "/themes/navidad/navidad.webp",
 	"bg_image_blur": 0,

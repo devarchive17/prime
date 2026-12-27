@@ -960,18 +960,28 @@ test("every built-in theme ships its manifest, background and translated name", 
 	const pending = listThemes();
 	respond(reads.at(-1), []);
 	const builtins = (await pending).filter((t) => t.type === "builtin");
-	expect(builtins.map((t) => t.id)).toContain("navidad");
+	const byAuthor = Object.groupBy(builtins, (t) => t.author);
+	expect(byAuthor["CubicLauncher"].map((t) => [t.id, t.version])).toEqual([
+		["dark", "1.1"],
+		["lima", "1.1"],
+		["navidad", "1.1"],
+		["light", "1.1"],
+	]);
+	expect(byAuthor["Papi launcher prime"].map((t) => t.id)).toEqual([
+		"papi-launcher-look",
+	]);
 
 	const locales = await Promise.all(
 		["es-ES", "en-US"].map((locale) =>
 			Bun.file(new URL(`src/lib/i18n/${locale}.json`, root)).json(),
 		),
 	);
-	for (const { id, author } of builtins) {
+	for (const { id, author, version } of builtins) {
 		const manifest = await Bun.file(
 			new URL(`static/themes/${id}/${id}.json`, root),
 		).json();
 		expect(manifest.author).toBe(author);
+		expect(manifest.version).toBe(version);
 		expect(
 			await Bun.file(
 				new URL(`static${manifest.bg_image}`, root),
