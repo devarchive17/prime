@@ -448,7 +448,7 @@ async fn mark_curseforge_redistribution(handle: &InstanceHandle, dir: &Path) {
         };
     let restricted: HashSet<String> = projects
         .into_iter()
-        .filter(|project| !project.allow_mod_distribution)
+        .filter(|project| project.allow_mod_distribution == Some(false))
         .map(|project| project.id.to_string())
         .collect();
     if restricted.is_empty() {

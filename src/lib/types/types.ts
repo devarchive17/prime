@@ -627,7 +627,7 @@ export interface CurseForgeProject {
 	dateCreated: string;
 	dateModified: string;
 	isAvailable: boolean;
-	allowModDistribution?: boolean;
+	allowModDistribution?: boolean | null;
 	latestFiles: CurseForgeFile[];
 	latestFilesIndexes: {
 		gameVersion: string;

@@ -225,8 +225,9 @@ pub struct CurseForgeProject {
     pub date_created: String,
     pub date_modified: String,
     pub date_released: String,
+    /// CurseForge devuelve `null` si el autor no lo configuró; solo `false` bloquea.
     #[serde(default)]
-    pub allow_mod_distribution: bool,
+    pub allow_mod_distribution: Option<bool>,
     #[serde(default)]
     pub game_popularity_rank: Option<u64>,
     pub is_available: bool,
@@ -737,3 +738,7 @@ pub fn curseforge_cdn_url(file_id: u32, file_name: &str) -> String {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/services/curseforge_api.rs"]
+mod tests;
