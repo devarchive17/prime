@@ -13,7 +13,7 @@ pub use downloaders::{
     DownloadBatch, DownloadHandle, DownloadItemSpec, DownloadManager, FML_DIR, FabricBatch,
     ForgeBatch, ForgeVersionInfo, GenericBatch, JAR_MOD_DIR, JreBatch, LegacyForgeBatch,
     LegacyForgeJarInput, MinecraftBatch, NeoForgeBatch, NeoForgeVersionInfo, OptiFineBatch,
-    QuiltBatch, SIDECAR, apply_jar_mods,
+    QuiltBatch, SIDECAR, apply_jar_mods, is_jar_signature,
 };
 pub use errors::AquaError;
 pub use jre::{ArchiveFormat, JrePackage, JreProviderChain, JreStatus, JreVendor};

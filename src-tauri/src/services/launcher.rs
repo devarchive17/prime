@@ -712,10 +712,10 @@ impl Launcher {
         finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "deploy");
 
         let fml_shared = shared_dir.clone();
-        let fml_instance = instance_dir.clone();
+        let fml_game_dir = game_dir.clone();
         let fml_version = version.clone();
         if let Err(message) = tokio::task::spawn_blocking(move || {
-            super::legacyforge::prepare_instance(&fml_shared, &fml_instance, &fml_version)
+            super::legacyforge::prepare_instance(&fml_shared, &fml_game_dir, &fml_version)
         })
         .await
         .map_err(|error| error.to_string())

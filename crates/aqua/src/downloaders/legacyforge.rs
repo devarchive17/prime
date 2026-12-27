@@ -248,6 +248,20 @@ struct Entry {
     data: Vec<u8>,
 }
 
+/// Signature metadata stops being valid once the JAR contents change.
+pub fn is_jar_signature(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    let Some(tail) = upper.strip_prefix("META-INF/") else {
+        return false;
+    };
+    !tail.contains('/')
+        && (tail == "MANIFEST.MF"
+            || tail.starts_with("SIG-")
+            || [".SF", ".RSA", ".DSA", ".EC"]
+                .iter()
+                .any(|ext| tail.ends_with(ext)))
+}
+
 /// Merge Forge jar mods into a derived client JAR.
 ///
 /// The archive is validated as untrusted input: absolute paths, parent
@@ -269,6 +283,8 @@ pub fn apply_jar_mods(
         &mut order,
         &mut total,
     )?;
+    entries.retain(|name, _| !is_jar_signature(name));
+    order.retain(|name| !is_jar_signature(name));
     for jar_mod in mods {
         read_archive(
             &jar_mod.path,

@@ -71,7 +71,7 @@ fn jar_mods_merge_in_order_preserving_resources_and_shared_original() {
             .unwrap()
             .file_names()
             .filter_map(|name| name.ok())
-            .any(|name| is_signature(&name))
+            .any(|name| aqua::is_jar_signature(&name))
     );
     config.mods.swap(0, 1);
     prepare(root.path(), &original, &config).unwrap();

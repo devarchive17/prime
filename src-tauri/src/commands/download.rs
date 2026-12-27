@@ -525,6 +525,31 @@ async fn write_forge_cache(versions: &[ForgeGameVersion]) {
     .ok();
 }
 
+async fn fetch_all_forge_versions(refresh: bool) -> Result<Vec<ForgeGameVersion>, String> {
+    let (modern, legacy) = tokio::join!(
+        fetch_forge_versions_from_maven(),
+        fetch_legacy_forge_versions(refresh)
+    );
+    // Una lista parcial se muestra, pero no se guarda: ocultaría la otra
+    // fuente hasta que venza la caché.
+    match (modern, legacy) {
+        (Ok(mut versions), Ok(legacy)) => {
+            versions.extend(legacy);
+            write_forge_cache(&versions).await;
+            Ok(versions)
+        }
+        (Ok(versions), Err(error)) => {
+            warn!("No se pudo consultar LegacyForge: {error}");
+            Ok(versions)
+        }
+        (Err(error), Ok(legacy)) => {
+            warn!("No se pudo consultar Forge moderno: {error}");
+            Ok(legacy)
+        }
+        (Err(error), Err(_)) => Err(error),
+    }
+}
+
 #[tauri::command]
 pub async fn get_forge_versions() -> Result<Vec<ForgeGameVersion>, String> {
     if let Some(versions) = read_forge_cache().await {
@@ -536,24 +561,7 @@ pub async fn get_forge_versions() -> Result<Vec<ForgeGameVersion>, String> {
     }
 
     info!("Cache de Forge ausente, descargando metadatos de Forge");
-    let (modern, legacy) = tokio::join!(
-        fetch_forge_versions_from_maven(),
-        fetch_legacy_forge_versions(false)
-    );
-    let mut versions = match modern {
-        Ok(versions) => versions,
-        Err(error) if legacy.is_err() => return Err(error),
-        Err(error) => {
-            warn!("No se pudo consultar Forge moderno: {error}");
-            Vec::new()
-        }
-    };
-    match legacy {
-        Ok(legacy) => versions.extend(legacy),
-        Err(error) => warn!("No se pudo consultar LegacyForge: {error}"),
-    }
-    write_forge_cache(&versions).await;
-    Ok(versions)
+    fetch_all_forge_versions(false).await
 }
 
 #[tauri::command]
@@ -568,24 +576,7 @@ pub async fn refresh_forge_versions() -> Result<Vec<ForgeGameVersion>, String> {
     .await
     .ok();
 
-    let (modern, legacy) = tokio::join!(
-        fetch_forge_versions_from_maven(),
-        fetch_legacy_forge_versions(true)
-    );
-    let mut versions = match modern {
-        Ok(versions) => versions,
-        Err(error) if legacy.is_err() => return Err(error),
-        Err(error) => {
-            warn!("No se pudo consultar Forge moderno: {error}");
-            Vec::new()
-        }
-    };
-    match legacy {
-        Ok(legacy) => versions.extend(legacy),
-        Err(error) => warn!("No se pudo consultar LegacyForge: {error}"),
-    }
-    write_forge_cache(&versions).await;
-    Ok(versions)
+    fetch_all_forge_versions(true).await
 }
 
 // ─── NeoForge ─────────────────────────────────────────────────────────────────

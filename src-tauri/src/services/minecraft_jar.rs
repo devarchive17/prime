@@ -132,19 +132,6 @@ pub fn import_file(
     })
 }
 
-fn is_signature(name: &str) -> bool {
-    let upper = name.to_ascii_uppercase();
-    let Some(tail) = upper.strip_prefix("META-INF/") else {
-        return false;
-    };
-    !tail.contains('/')
-        && (tail == "MANIFEST.MF"
-            || tail.starts_with("SIG-")
-            || [".SF", ".RSA", ".DSA", ".EC"]
-                .iter()
-                .any(|ext| tail.ends_with(ext)))
-}
-
 /// Later enabled mods win. Rebuild on every launch, so repairs/version changes
 /// cannot leave a stale patched JAR. The shared source is always read-only.
 pub fn prepare(
@@ -184,7 +171,7 @@ pub fn prepare(
         for index in 0..archive.len() {
             let entry = archive.by_index(index).map_err(|e| e.to_string())?;
             let name = entry_name(&entry)?;
-            if !entry.is_dir() && !is_signature(&name) {
+            if !entry.is_dir() && !aqua::is_jar_signature(&name) {
                 entries.insert(name, (source, index));
             }
         }

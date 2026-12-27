@@ -49,11 +49,8 @@ fn maven_version_identifies_early_131_builds() {
     assert_eq!(entry.version_id(), "1.3.1-forge-1.3.2-4.0.0.187");
 }
 
-#[test]
-fn branch_builds_keep_the_maven_suffix() {
-    let manifest = fixture("1.7.2");
-    assert_eq!(manifest.branch.as_deref(), Some("mc172"));
-    let entry = LegacyForgeVersionEntry {
+fn index_entry(manifest: &LegacyForgeManifest) -> LegacyForgeVersionEntry {
+    LegacyForgeVersionEntry {
         maven_version: manifest.maven_version.clone(),
         version: manifest.version.clone(),
         minecraft: manifest.minecraft.clone(),
@@ -66,7 +63,14 @@ fn branch_builds_keep_the_maven_suffix() {
         recommended: true,
         latest: true,
         compatibility: manifest.compatibility.clone(),
-    };
+    }
+}
+
+#[test]
+fn branch_builds_keep_the_maven_suffix() {
+    let manifest = fixture("1.7.2");
+    assert_eq!(manifest.branch.as_deref(), Some("mc172"));
+    let entry = index_entry(&manifest);
     assert_eq!(entry.version_id(), "1.7.2-forge-10.12.2.1161-mc172");
 }
 
@@ -232,4 +236,23 @@ fn component_index_rejects_duplicate_builds() {
         discovered: vec![],
     };
     assert!(index.validate().is_err());
+}
+
+#[test]
+fn short_ids_without_the_branch_resolve_to_the_same_build() {
+    let manifest = fixture("1.7.10");
+    let index = LegacyForgeComponentIndex {
+        format_version: 1,
+        name: "Forge".into(),
+        uid: "net.minecraftforge".into(),
+        versions: vec![index_entry(&manifest)],
+        discovered: vec![],
+    };
+    for id in [
+        "1.7.10-forge-10.13.4.1614-1.7.10",
+        "1.7.10-forge-10.13.4.1614",
+    ] {
+        assert!(index.version(id).is_some(), "{id}");
+    }
+    assert!(index.version("1.7.10-forge-10.13.4").is_none());
 }

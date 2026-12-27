@@ -366,15 +366,11 @@ fn file_hash(path: &Path, sha256: bool) -> Option<String> {
 
 /// Materialize historical FML libraries where the legacy relauncher expects
 /// them: `<gameDir>/lib`. The shared cache stays immutable during launch.
-pub fn prepare_instance(
-    shared: &Path,
-    instance_dir: &Path,
-    version_id: &str,
-) -> Result<(), String> {
+pub fn prepare_instance(shared: &Path, game_dir: &Path, version_id: &str) -> Result<(), String> {
     let Some(manifest) = installed_manifest(shared, version_id) else {
         return Ok(());
     };
-    let lib_dir = instance_dir.join("lib");
+    let lib_dir = game_dir.join("lib");
     let mut filenames = HashSet::new();
     for library in &manifest.fml_libraries {
         filenames.insert(

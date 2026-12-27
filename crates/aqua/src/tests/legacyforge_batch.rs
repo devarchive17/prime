@@ -191,3 +191,35 @@ fn batch_rejects_unsafe_version_ids() {
     .unwrap();
     assert!(LegacyForgeBatch::new(temp.path(), "../escape", manifest).is_err());
 }
+
+#[test]
+fn derived_jar_drops_the_vanilla_signature() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("base.jar");
+    let jar_mod = temp.path().join("mod.zip");
+    let output = temp.path().join("out.jar");
+    write_zip(
+        &base,
+        &[
+            ("a.class", b"base"),
+            ("META-INF/MANIFEST.MF", b"digests"),
+            ("META-INF/MOJANG_C.SF", b"sig"),
+            ("META-INF/MOJANG_C.DSA", b"sig"),
+        ],
+    );
+    write_zip(&jar_mod, &[("a.class", b"mod")]);
+    apply_jar_mods(
+        &base,
+        &[input(
+            &jar_mod,
+            0,
+            LegacyForgeMetaInf::Exclude,
+            LegacyForgeDuplicates::Replace,
+        )],
+        &output,
+    )
+    .unwrap();
+    let entries = read_zip(&output);
+    assert_eq!(entries["a.class"], b"mod");
+    assert_eq!(entries.len(), 1);
+}

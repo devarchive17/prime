@@ -293,10 +293,20 @@ impl LegacyForgeComponentIndex {
         Ok(())
     }
 
+    /// Accepts ids without the trailing `-{minecraft}` branch: CurseForge packs and
+    /// instances created before LegacyForge support use that short form.
     pub fn version(&self, version_id: &str) -> Option<&LegacyForgeVersionEntry> {
         self.versions
             .iter()
             .find(|entry| entry.version_id() == version_id)
+            .or_else(|| {
+                self.versions.iter().find(|entry| {
+                    entry
+                        .version_id()
+                        .strip_suffix(&format!("-{}", entry.minecraft))
+                        == Some(version_id)
+                })
+            })
     }
 }
 

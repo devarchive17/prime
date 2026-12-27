@@ -20,6 +20,7 @@ use futures::stream::{self, StreamExt};
 pub use jre::JreBatch;
 pub use legacyforge::{
     FML_DIR, JAR_MOD_DIR, LegacyForgeBatch, LegacyForgeJarInput, SIDECAR, apply_jar_mods,
+    is_jar_signature,
 };
 use log::warn;
 pub use minecraft::MinecraftBatch;
