@@ -189,6 +189,7 @@
 			await onInstall(force);
 		} catch (e) {
 			if (disposed || generation !== installGeneration) return;
+			if (e instanceof DOMException && e.name === "AbortError") return;
 			actionError = String(e ?? "Install failed");
 		} finally {
 			if (!disposed && generation === installGeneration) {

@@ -2103,6 +2103,35 @@ test("optional dependencies are opt-in and bring their required children", async
 	).toEqual(["quick", "lib", "extra", "nested"]);
 });
 
+test("leaving the detail cancels an install that is still being prepared", async () => {
+	const project = await quickFixture();
+	const versions = deferred();
+	getModrinthProjectVersions.mockImplementation((projectId) =>
+		projectId === "library" ? versions.promise : Promise.resolve([]),
+	);
+	const install = state.installVersion(project, {
+		id: "v2",
+		primaryFileUrl: "https://example.test/v2.jar",
+		primaryFileName: "v2.jar",
+		redistributionAllowed: true,
+		dependencies: [
+			{
+				projectId: "library",
+				versionId: null,
+				dependencyType: "required",
+			},
+		],
+	});
+	// Bun's `rejects` blocks until the promise settles, so capture the error.
+	const cancelled = install.catch((error) => error);
+	await settle();
+	state.selectProject(null);
+	versions.resolve([modVersion("library-v1", "c".repeat(40))]);
+	expect((await cancelled).name).toBe("AbortError");
+	expect(state.dependencyPrompt).toBeNull();
+	expect(api.downloadMods).not.toHaveBeenCalled();
+});
+
 test("quick installs prefer stable versions over newer betas", async () => {
 	const project = await quickFixture();
 	getModrinthProjectVersions.mockResolvedValue([

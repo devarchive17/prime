@@ -1000,6 +1000,8 @@ export function createMarketState(
 		if (disposed) return;
 		detailController?.abort();
 		detailController = undefined;
+		dependencyController?.abort();
+		dependencyController = undefined;
 		detailGen++;
 		pendingLocalRename = null;
 		selectedId = id;
@@ -1287,6 +1289,9 @@ export function createMarketState(
 				false,
 				force,
 			);
+			if (controller.signal.aborted) {
+				throw new DOMException("Install cancelled", "AbortError");
+			}
 			if (force) {
 				await confirmInstall(
 					project,
@@ -1303,7 +1308,9 @@ export function createMarketState(
 				prepared.mods,
 				controller.signal,
 			);
-			if (disposed) throw new DOMException("Market closed", "AbortError");
+			if (disposed || controller.signal.aborted) {
+				throw new DOMException("Install cancelled", "AbortError");
+			}
 			if (
 				openDependencyPrompt(project, version, dependencies, "detail")
 			) {
