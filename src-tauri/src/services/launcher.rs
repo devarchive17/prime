@@ -711,6 +711,25 @@ impl Launcher {
         }
         finish_launch_stage(&handle.uuid, &mut stages, &mut stage_started, "deploy");
 
+        let fml_shared = shared_dir.clone();
+        let fml_instance = instance_dir.clone();
+        let fml_version = version.clone();
+        if let Err(message) = tokio::task::spawn_blocking(move || {
+            super::legacyforge::prepare_instance(&fml_shared, &fml_instance, &fml_version)
+        })
+        .await
+        .map_err(|error| error.to_string())
+        .and_then(|result| result)
+        {
+            push_launcher_message(
+                &handle.uuid,
+                format!("Error preparando las librerías de Forge Legacy: {message}"),
+            )
+            .await;
+            handle.set_status(InstanceStatus::Error(launch_error(&handle, &message)));
+            return Err(AppError::Instance(InstanceError::LegacyForge(message)));
+        }
+
         let version_json = shared_dir.join(format!("versions/{}/{}.json", version, version));
 
         let manifest = VersionManifest::from_file(version_json)
@@ -1016,6 +1035,14 @@ impl Launcher {
                     .filter(|s| !s.is_empty())
                     .map(String::from),
             );
+        }
+
+        if super::legacyforge::needs_certificate_override(&version)
+            && !extra_jvm_args
+                .iter()
+                .any(|arg| arg.starts_with("-Dfml.ignoreInvalidMinecraftCertificates="))
+        {
+            extra_jvm_args.push(super::legacyforge::LEGACY_CERTIFICATE_FLAG.into());
         }
 
         builder = builder.extra_jvm_args(extra_jvm_args);
