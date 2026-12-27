@@ -383,7 +383,7 @@ pub struct YggdrasilServerInfo {
 #[command]
 pub async fn get_yggdrasil_server_info(url: String) -> Result<YggdrasilServerInfo, String> {
     info!("Obteniendo info del servidor Yggdrasil: {}", url);
-    let auth = YggdrasilAuth::new();
+    let auth = YggdrasilAuth::new()?;
 
     let api_root = auth
         .resolve_api_url(&url)
@@ -409,7 +409,7 @@ pub async fn yggdrasil_authenticate(
     password: String,
 ) -> Result<MinecraftUser, String> {
     info!("Autenticando con servidor Yggdrasil: {}", server_url);
-    let auth = YggdrasilAuth::new();
+    let auth = YggdrasilAuth::new()?;
 
     let api_root = auth
         .resolve_api_url(&server_url)
@@ -467,7 +467,7 @@ pub async fn yggdrasil_refresh_token(idx: usize) -> Result<(), String> {
         .clone()
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-    let auth = YggdrasilAuth::new();
+    let auth = YggdrasilAuth::new()?;
     let refreshed = auth
         .refresh(
             &server_url,

@@ -30,21 +30,25 @@ pub enum AppError {
     Fs(#[from] FsError),
 }
 
-fn json_error(code: &str, params: &[(&str, String)]) -> String {
-    if params.is_empty() {
-        return format!(r#"{{"code":"{}"}}"#, code);
-    }
-    let inner: Vec<String> = params
-        .iter()
-        .map(|(k, v)| {
-            format!(
-                r#""{}":"{}""#,
-                k,
-                v.replace('\\', "\\\\").replace('"', "\\\"")
-            )
-        })
-        .collect();
-    format!(r#"{{"code":"{}","params":{{{}}}}}"#, code, inner.join(","))
+/// Envoltorio tipado de la respuesta de error que se manda al frontend.
+/// `serde_json` se encarga del escape, así ningún parámetro puede romper el JSON.
+#[derive(serde::Serialize)]
+struct JsonError<'a> {
+    code: &'a str,
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    params: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Serializa el envelope `{"code","params"}` que consume el frontend.
+pub fn json_error(code: &str, params: &[(&str, String)]) -> String {
+    serde_json::to_string(&JsonError {
+        code,
+        params: params
+            .iter()
+            .map(|(key, value)| (key.to_string(), serde_json::Value::String(value.clone())))
+            .collect(),
+    })
+    .unwrap_or_else(|_| format!("{{\"code\":\"{code}\"}}"))
 }
 
 impl AppError {

@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn test_json_error_envelope() {
+    assert_eq!(
+        json_error("CODE", &[("detail", "bad \"value\"".into())]),
+        r#"{"code":"CODE","params":{"detail":"bad \"value\""}}"#
+    );
+    assert_eq!(json_error("CODE", &[]), r#"{"code":"CODE"}"#);
+}
+
+#[test]
 fn test_app_error_not_found() {
     let s: String = AppError::Instance(InstanceError::NotFound).into();
     assert_eq!(s, r#"{"code":"INST_NOT_FOUND"}"#);
@@ -67,4 +76,23 @@ fn test_fs_nested_in_instance() {
 fn test_json_escaping() {
     let s: String = InstanceError::InstNameParse(r#"bad"name"#.into()).into();
     assert!(s.contains(r#"bad\"name"#));
+}
+
+#[test]
+fn test_json_escaping_control_chars() {
+    let s: String = InstanceError::InstNameParse("a\nb\tc\\d\"e\u{e9}".into()).into();
+    let parsed: serde_json::Value = serde_json::from_str(&s).unwrap();
+    assert_eq!(
+        parsed["params"]["error"],
+        serde_json::Value::String("a\nb\tc\\d\"e\u{e9}".into())
+    );
+}
+
+#[test]
+fn test_json_preserves_params_as_object() {
+    let s: String = AppError::Download(DownloadError::NoFabricLoader).into();
+    assert_eq!(s, r#"{"code":"DL_NO_FABRIC"}"#);
+
+    let s: String = FsError::NotFound("/x y".into()).into();
+    assert_eq!(s, r#"{"code":"FS_NOT_FOUND","params":{"path":"/x y"}}"#);
 }
