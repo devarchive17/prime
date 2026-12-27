@@ -24,8 +24,6 @@ export const setLaunchStage=()=>{};
 export const applyTheme=()=>{};
 export const paletteWallpaperPath=()=>null;
 export const applyWallpaperPalette=async()=>{};
-export const initDownloadState=()=>{};
-export const destroyDownloadState=()=>{};
 export const initDownloadQueueState=()=>{};
 export const destroyDownloadQueueState=()=>{};
 export const loadInstalledVersions=()=>{};

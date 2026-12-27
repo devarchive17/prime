@@ -1,4 +1,4 @@
-import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { SvelteMap } from "svelte/reactivity";
 import { getDownloadQueue } from "#lib/api/cubicApi.js";
 import { onAppEvent } from "#lib/api/launcherService.js";
 import { t } from "#lib/i18n/index.js";
@@ -69,7 +69,7 @@ function normalizeStage(stage: string): SegKey {
 }
 
 const downloads = new SvelteMap<string, DownloadQueueItem>();
-const removalTimers = new SvelteSet<ReturnType<typeof setTimeout>>();
+const removalTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
 
 let initialized = false;
 let destroyed = false;
@@ -89,6 +89,11 @@ export function hasDownloads(): boolean {
 	return downloads.size > 0;
 }
 
+export function isVersionDownloading(versionId: string): boolean {
+	const item = downloads.get(versionId);
+	return !!item && !item.done && !item.error;
+}
+
 export function getDownloadQueueItems(): DownloadQueueItem[] {
 	return [...downloads.values()];
 }
@@ -104,12 +109,20 @@ export function downloadDisplayName(version: string): string {
 	return version === "mods" ? t("sidebar.downloadingMods") : version;
 }
 
+function cancelRemoval(version: string): void {
+	clearTimeout(removalTimers.get(version));
+	removalTimers.delete(version);
+}
+
 function removeDownload(version: string, delay: number): void {
-	const t = setTimeout(() => {
-		removalTimers.delete(t);
-		downloads.delete(version);
-	}, delay);
-	removalTimers.add(t);
+	cancelRemoval(version);
+	removalTimers.set(
+		version,
+		setTimeout(() => {
+			removalTimers.delete(version);
+			downloads.delete(version);
+		}, delay),
+	);
 }
 
 export function initDownloadQueueState(): void {
@@ -117,25 +130,32 @@ export function initDownloadQueueState(): void {
 	initialized = true;
 	destroyed = false;
 
-	getDownloadQueue().then((queue) => {
-		if (destroyed) return;
-		for (const item of queue) {
-			if (!downloads.has(item.version)) {
+	getDownloadQueue()
+		.then((queue) => {
+			if (destroyed) return;
+			for (const item of queue) {
+				if (downloads.has(item.version)) continue;
+				const failed =
+					typeof item.status === "object" ? item.status.error : null;
 				downloads.set(item.version, {
 					version: item.version,
 					activeType: null,
 					segs: emptySegs(),
-					done: item.status === "done",
-					error: null,
+					done: item.status === "done" || failed !== null,
+					error: failed,
 				});
 			}
-		}
-	});
+		})
+		.catch((error) => {
+			console.warn("Could not load download queue:", error);
+		});
 
 	unsubs.push(
 		onAppEvent("DEnqueue", (payload) => {
 			const { version } = payload.data as { version: string };
-			if (!downloads.has(version)) {
+			// Un reintento llega mientras la entrada terminada sigue visible.
+			cancelRemoval(version);
+			if (downloads.get(version)?.done !== false) {
 				downloads.set(version, {
 					version,
 					activeType: null,
@@ -248,7 +268,7 @@ export function destroyDownloadQueueState(): void {
 	destroyed = true;
 	for (const unsub of unsubs) unsub();
 	unsubs = [];
-	for (const t of removalTimers) clearTimeout(t);
+	for (const t of removalTimers.values()) clearTimeout(t);
 	removalTimers.clear();
 	downloads.clear();
 	initialized = false;

@@ -11,7 +11,7 @@ async function fixture() {
 	const root = resolve(import.meta.dir, "../../..");
 	const service = resolve(root, "src/lib/api/launcherService.ts");
 	const stub = `
-export const calls={downloads:0,queue:0,settings:0,themes:[],scans:0,unlistens:0};
+export const calls={queue:0,settings:0,themes:[],scans:0,unlistens:0};
 export const launcherStore={settings:{theme:'test'},loadedInstances:[],pendingJreLaunch:null};
 export const hooks={listener:null,scan:async()=>['1.20.1'],invoke:async()=>[]};
 export const listen=async(_,handler)=>{hooks.listener=handler;return ()=>{calls.unlistens++;hooks.listener=null}};
@@ -21,9 +21,7 @@ export const getSettings=async()=>{calls.settings++;return {theme:'test',languag
 export const applyTheme=(...args)=>{calls.themes.push(args);return Promise.resolve()};
 export const paletteWallpaperPath=()=>null;
 export const applyWallpaperPalette=async()=>{};
-export const initDownloadState=()=>calls.downloads++;
 export const initDownloadQueueState=()=>calls.queue++;
-export const destroyDownloadState=()=>{};
 export const destroyDownloadQueueState=()=>{};
 export const showErrorParsed=()=>{};
 export const invalidateAvailableContent=()=>{};
@@ -279,7 +277,6 @@ test("log consoles keep live settings and themes without download or instance wo
 		f.emit({ type: "ThemeChanged", data: { id: "other" } });
 		f.emit({ type: "ThemeChanged", data: { id: "test" } });
 		await settle();
-		expect(f.calls.downloads).toBe(0);
 		expect(f.calls.queue).toBe(0);
 		expect(f.calls.scans).toBe(0);
 		expect(f.launcherStore.loadedInstances).toEqual([]);
@@ -301,7 +298,6 @@ test("completed downloads refresh installed versions without mounting a download
 		f.initEventListeners();
 		f.initEventListeners();
 		await f.loadInstalledVersions();
-		expect(f.calls.downloads).toBe(1);
 		expect(f.calls.queue).toBe(1);
 		f.hooks.scan = async () => ["1.20.1", "1.21"];
 		f.emit({ type: "DFinish", data: { version: "1.21" } });

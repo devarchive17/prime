@@ -26,7 +26,6 @@ mock.module(resolve(lib, "api/themeManager.ts"), () => ({
 	applyThemeVariables: () => {},
 	getCachedTheme: () => undefined,
 }));
-mock.module(resolve(lib, "state/downloadState.svelte.ts"), () => ({ initDownloadState() {}, destroyDownloadState() {} }));
 mock.module(resolve(lib, "state/downloadQueueState.svelte.ts"), () => ({ initDownloadQueueState() {}, destroyDownloadQueueState() {} }));
 let onEvent;
 mock.module("@tauri-apps/api/event", () => ({ listen: async (_name, callback) => { onEvent = callback; return () => {}; } }));

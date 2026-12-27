@@ -23,7 +23,7 @@
 		type SkinModel,
 	} from "#lib/utils/skinModel.js";
 	import SkinPreview from "./SkinPreview.svelte";
-	import SkinCatalogModal from "./SkinCatalogModal.svelte";
+	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
 	import SkinCloset from "./SkinCloset.svelte";
 
 	interface Props {
@@ -66,6 +66,20 @@
 	} | null>(null);
 	let processing = $state(false);
 	let catalogOpen = $state(false);
+	const catalogPanel = lazyComponent(
+		() => import("./SkinCatalogModal.svelte"),
+		() => catalogOpen,
+		(error) => {
+			catalogOpen = false;
+			showError(t("errors.title"), String(error));
+		},
+	);
+	const SkinCatalogModal = $derived(catalogPanel.component);
+
+	function preloadCatalog() {
+		void import("./SkinCatalogModal.svelte").catch(() => {});
+	}
+
 	let draggingPng = $state(false);
 	let dropTargetActive = $state(false);
 	let closetRefresh = $state(0);
@@ -441,6 +455,8 @@
 					<button
 						type="button"
 						class="upload-cta catalog-cta"
+						onpointerenter={preloadCatalog}
+						onfocus={preloadCatalog}
 						onclick={() => (catalogOpen = true)}
 						disabled={processing}
 						title={t("userMenu.skinCape.catalog.open")}
@@ -537,7 +553,12 @@
 				discardChanges();
 			}}
 		/>
-		<SkinCatalogModal bind:open={catalogOpen} onPick={handleCatalogPick} />
+		{#if SkinCatalogModal}
+			<SkinCatalogModal
+				bind:open={catalogOpen}
+				onPick={handleCatalogPick}
+			/>
+		{/if}
 	{/if}
 </div>
 

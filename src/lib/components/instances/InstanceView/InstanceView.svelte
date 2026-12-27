@@ -9,7 +9,7 @@
 	import { fade } from "svelte/transition";
 	import { killInst } from "#lib/api/launcherService.js";
 	import ContentWarningsModal from "./ContentWarningsModal.svelte";
-	import { isVersionDownloading } from "#lib/state/downloadState.svelte.js";
+	import { isVersionDownloading } from "#lib/state/downloadQueueState.svelte.js";
 	import {
 		downloads,
 		getOverallPct,

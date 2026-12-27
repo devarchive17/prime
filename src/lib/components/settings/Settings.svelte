@@ -198,9 +198,6 @@
 	}
 
 	onMount(() => {
-		loadThemes();
-		refreshJreStatus();
-
 		const unsubEnqueue = onAppEvent("DEnqueue", (payload) => {
 			const v = (payload.data as { version: string }).version;
 			const match = v.match(/^jre-(\d+)$/);
@@ -213,11 +210,11 @@
 			const match = v.match(/^jre-(\d+)$/);
 			if (match) {
 				jreActionStates[Number(match[1])] = undefined;
-				refreshJreStatus();
+				if (javaOpened) void refreshJreStatus();
 			}
 		});
 		const unsubJRE = onAppEvent("JREChanged", () => {
-			refreshJreStatus();
+			if (javaOpened) void refreshJreStatus();
 		});
 
 		return () => {
@@ -235,6 +232,14 @@
 		if (currentTab === "java" && !javaOpened) {
 			javaOpened = true;
 			void refreshJreStatus();
+		}
+	});
+
+	let themesLoaded = false;
+	$effect(() => {
+		if (currentTab === "launcher" && !themesLoaded) {
+			themesLoaded = true;
+			void loadThemes();
 		}
 	});
 

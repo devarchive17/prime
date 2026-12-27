@@ -27,7 +27,6 @@
 	import InstanceDrawerSkeleton from "#lib/components/instances/InstanceDrawer/InstanceDrawerSkeleton.svelte";
 	import VersionDownloaderSkeleton from "#lib/components/layout/VersionDownloader/VersionDownloaderSkeleton.svelte";
 	import UpdateModalSkeleton from "#lib/components/ui/UpdateModalSkeleton.svelte";
-	import AccountSetup from "#lib/components/layout/auth/AccountSetup.svelte";
 	import { getAccountProvider } from "#lib/utils/accountProviders.js";
 	import { updaterState } from "#lib/state/updaterState.svelte.js";
 	import Icon from "#lib/icons/Icon.svelte";
@@ -265,6 +264,16 @@
 		},
 	);
 	const UpdateModal = $derived(updatePanel.component);
+
+	const accountSetupPanel = lazyComponent(
+		() => import("#lib/components/layout/auth/AccountSetup.svelte"),
+		() => !logParams && launcherStore.reauthPrompt !== null,
+		(error) => {
+			launcherStore.reauthPrompt = null;
+			showError(t("errors.title"), String(error));
+		},
+	);
+	const AccountSetup = $derived(accountSetupPanel.component);
 
 	const sidebarTransitionDuration = $derived(animDuration(0.35, 0.05));
 	const interfaceScale = $derived(
@@ -1002,7 +1011,7 @@
 
 	<NotificationContainer />
 	<JreInstallPrompt />
-	{#if launcherStore.reauthPrompt && !logParams}
+	{#if launcherStore.reauthPrompt && !logParams && AccountSetup}
 		<AccountSetup
 			provider={getAccountProvider(launcherStore.reauthPrompt)}
 			initialServerUrl={launcherStore.reauthPrompt.yggdrasil_server_url ??

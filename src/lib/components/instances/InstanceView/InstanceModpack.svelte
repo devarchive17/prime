@@ -20,7 +20,7 @@
 		type PackLockState,
 	} from "#lib/utils/packLock.js";
 	import { LOADER_LABELS, parseVersionId } from "#lib/utils/versionUtils.js";
-	import ModpackUpdateModal from "./ModpackUpdateModal.svelte";
+	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
 
 	let {
 		id,
@@ -43,6 +43,20 @@
 	let reloadPending = $state(false);
 	let generation = 0;
 	let disposed = false;
+
+	const updatePanel = lazyComponent(
+		() => import("./ModpackUpdateModal.svelte"),
+		() => updateOpen && pack !== null,
+		(error) => {
+			updateOpen = false;
+			showErrorParsed(error);
+		},
+	);
+	const ModpackUpdateModal = $derived(updatePanel.component);
+
+	function preloadUpdateModal() {
+		void import("./ModpackUpdateModal.svelte").catch(() => {});
+	}
 	onDestroy(() => {
 		disposed = true;
 		generation++;
@@ -288,6 +302,8 @@
 					title={t("modpack.update")}
 					aria-label={t("modpack.update")}
 					disabled={busy || changing || restoring || loading}
+					onpointerenter={preloadUpdateModal}
+					onfocus={preloadUpdateModal}
 					onclick={() => (updateOpen = true)}
 				>
 					<Icon name="ui:refresh" size={14} />
@@ -312,7 +328,7 @@
 		{/if}
 	</section>
 {/if}
-{#if updateOpen && pack}
+{#if updateOpen && pack && ModpackUpdateModal}
 	<div use:portal>
 		<ModpackUpdateModal
 			bind:open={updateOpen}

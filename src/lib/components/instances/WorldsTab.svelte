@@ -26,8 +26,8 @@
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
 
 	let { instance }: { instance: InstanceDto } = $props();
-	let worlds = $state<WorldDto[]>([]);
-	let manifestEntries = $state<ContainerContentEntry[]>([]);
+	let worlds = $state.raw<WorldDto[]>([]);
+	let manifestEntries = $state.raw<ContainerContentEntry[]>([]);
 	let loading = $state(true);
 	let operation = $state<string | null>(null);
 	let error = $state("");

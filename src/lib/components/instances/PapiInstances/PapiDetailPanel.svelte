@@ -27,7 +27,7 @@
 	import LaunchProgress from "#lib/components/ui/LaunchProgress.svelte";
 	import ChangeVersionDialog from "./ChangeVersionDialog.svelte";
 	import ContainerTransferDialog from "./ContainerTransferDialog.svelte";
-	import MrpackExportModal from "#lib/components/layout/Sidebar/MrpackExportModal.svelte";
+	import { lazyComponent } from "#lib/utils/lazyComponent.svelte.js";
 	import {
 		formatDate,
 		minecraftVersion,
@@ -61,6 +61,16 @@
 	let transferOpen = $state(false);
 	let transferMode = $state<"import" | "export">("import");
 	let mrpackOpen = $state(false);
+	// Al montarse recorre los archivos del contenedor: solo si se va a exportar.
+	const mrpackPanel = lazyComponent(
+		() => import("#lib/components/layout/Sidebar/MrpackExportModal.svelte"),
+		() => mrpackOpen,
+		(error) => {
+			mrpackOpen = false;
+			showError(t("errors.title"), String(error));
+		},
+	);
+	const MrpackExportModal = $derived(mrpackPanel.component);
 	let contentRefresh = $state(0);
 	let packLocked = $state(false);
 	let draftName = $state(untrack(() => instance.name));
@@ -455,7 +465,9 @@
 	onexportmrpack={() => (mrpackOpen = true)}
 />
 
-<MrpackExportModal bind:open={mrpackOpen} id={instance.uuid} />
+{#if MrpackExportModal}
+	<MrpackExportModal bind:open={mrpackOpen} id={instance.uuid} />
+{/if}
 
 <DeleteInstanceModal
 	bind:open={deleteOpen}
