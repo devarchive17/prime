@@ -1,5 +1,6 @@
 mod commands;
 mod core;
+pub mod crash;
 mod services;
 pub(crate) mod theme_watcher;
 
@@ -36,8 +37,9 @@ fn spawn_shortcut_launch(app: tauri::AppHandle, uuid: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    crash::mark_phase(crash::StartupPhase::TauriBuild);
     let startup_launch = core::cli::launch_instance_id(std::env::args_os());
-    let mut context = tauri::generate_context!();
+    let mut context = core::webview::generate_context();
 
     {
         let plugins = &mut context.config_mut().plugins.0;
@@ -302,10 +304,14 @@ pub fn run() {
             commands::log_window::get_log_history_cmd,
             commands::log_window::set_log_preview,
             commands::log_window::upload_log_to_mclogs,
+            // Crash diagnostics
+            crash::mark_launcher_intentional_exit,
+            crash::ui::report_frontend_error,
         ])
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_window_state::Builder::new().build())
         .setup(move |app| {
+            crash::mark_phase(crash::StartupPhase::Setup);
             if let Err(errors) = core::PathManager::ensure_dirs() {
                 use tauri_plugin_dialog::DialogExt;
                 let handle = app.handle().clone();
@@ -324,6 +330,7 @@ pub fn run() {
             }
 
             commands::storage::allow_current_instances_asset_scope(app.handle())?;
+            crash::mark_phase(crash::StartupPhase::Services);
 
             let _window = services::launch_window::create_main_window(
                 app.handle(),
@@ -334,6 +341,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 // Orden de dependencias: el event bus y los managers se
                 // inicializan antes que cualquier código que los consulte.
+                crash::mark_phase(crash::StartupPhase::Services);
                 core::init(handle.clone());
                 InstanceManager::init().await;
                 services::DownloadQueue::init(Some(handle.clone())).await;
@@ -358,6 +366,7 @@ pub fn run() {
                 if let Some(uuid) = pending {
                     spawn_shortcut_launch(handle, uuid);
                 }
+                crash::mark_phase(crash::StartupPhase::Running);
             });
             Ok(())
         })
@@ -367,6 +376,10 @@ pub fn run() {
             tauri::RunEvent::ExitRequested {
                 api, code: None, ..
             } if services::launch_window::should_keep_alive() => api.prevent_exit(),
+            tauri::RunEvent::ExitRequested {
+                code: Some(tauri::RESTART_EXIT_CODE),
+                ..
+            } => crash::mark_restart_exit(),
             tauri::RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::Destroyed,

@@ -135,6 +135,8 @@ export interface Settings {
 	favorite_instances: string[];
 	/** Modo de inicio: último contenedor, limpio, última pestaña o menú rápido. */
 	startup_mode: "lastContainer" | "clean" | "lastTab" | "quickMenu";
+	crash_report_limit: number;
+	crash_report_max_bytes: number;
 }
 
 export interface PendingContainerInstall {

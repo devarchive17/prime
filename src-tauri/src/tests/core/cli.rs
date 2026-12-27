@@ -30,3 +30,11 @@ fn ignores_empty_values() {
     assert_eq!(launch_instance_id(["cubiclauncher", "--launch"]), None);
     assert_eq!(launch_instance_id(["cubiclauncher", "--launch="]), None);
 }
+
+#[test]
+fn restart_arguments_drop_the_shortcut_launch() {
+    assert_eq!(
+        without_launch(["--launch", "uuid", "--verbose", "--launch=uuid"]),
+        ["--verbose"]
+    );
+}

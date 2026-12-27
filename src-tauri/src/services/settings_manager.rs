@@ -81,6 +81,12 @@ fn default_download_provider() -> CompactString {
 fn default_startup_mode() -> CompactString {
     CompactString::from("quickMenu")
 }
+fn default_crash_report_limit() -> u32 {
+    crate::crash::DEFAULT_REPORT_LIMIT
+}
+fn default_crash_report_max_bytes() -> u64 {
+    crate::crash::DEFAULT_REPORT_MAX_BYTES
+}
 fn default_user() -> Vec<MinecraftUser> {
     let vec = vec![MinecraftUser::cracked("Steve")];
     vec
@@ -217,6 +223,10 @@ pub struct SettingsManager {
     /// Modo de inicio: lastContainer | clean | lastTab | quickMenu.
     #[serde(default = "default_startup_mode")]
     pub startup_mode: CompactString,
+    #[serde(default = "default_crash_report_limit")]
+    pub crash_report_limit: u32,
+    #[serde(default = "default_crash_report_max_bytes")]
+    pub crash_report_max_bytes: u64,
     #[serde(skip)]
     pub dirty: bool,
     #[serde(skip)]
@@ -320,6 +330,8 @@ impl Default for SettingsManager {
             instance_order: Vec::new(),
             favorite_instances: Vec::new(),
             startup_mode: default_startup_mode(),
+            crash_report_limit: default_crash_report_limit(),
+            crash_report_max_bytes: default_crash_report_max_bytes(),
             dirty: true,
             revision: 0,
         }

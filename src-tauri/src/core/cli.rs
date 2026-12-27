@@ -24,6 +24,24 @@ where
     None
 }
 
+/// Drops the shortcut launch request so a restart only opens the launcher.
+pub fn without_launch<I, S>(args: I) -> Vec<S>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut args = args.into_iter();
+    let mut kept = Vec::new();
+    while let Some(arg) = args.next() {
+        if arg.as_ref() == "--launch" {
+            args.next();
+        } else if !arg.as_ref().to_string_lossy().starts_with("--launch=") {
+            kept.push(arg);
+        }
+    }
+    kept
+}
+
 #[cfg(test)]
 #[path = "../tests/core/cli.rs"]
 mod tests;

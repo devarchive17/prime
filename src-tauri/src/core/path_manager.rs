@@ -21,6 +21,9 @@ pub struct PathManager {
     skin_closet_dir: Box<Path>,
     /// Datos descartables (iconos del market); se puede borrar sin perder nada.
     cache_dir: Box<Path>,
+    /// Logs y reportes propios del launcher, nunca de las instancias.
+    logs_dir: Box<Path>,
+    crash_reports_dir: Box<Path>,
 }
 
 impl PathManager {
@@ -50,6 +53,12 @@ impl PathManager {
     }
     pub fn get_cache_dir(&self) -> &Path {
         &self.cache_dir
+    }
+    pub fn get_logs_dir(&self) -> &Path {
+        &self.logs_dir
+    }
+    pub fn get_crash_reports_dir(&self) -> &Path {
+        &self.crash_reports_dir
     }
 
     /// Subdirectorio de caché por tipo, creado si falta. Mantiene los archivos
@@ -104,6 +113,8 @@ impl PathManager {
             Self::get().get_wallpapers_dir().to_path_buf(),
             Self::get().get_skin_closet_dir().to_path_buf(),
             Self::get().get_cache_dir().to_path_buf(),
+            Self::get().get_logs_dir().to_path_buf(),
+            Self::get().get_crash_reports_dir().to_path_buf(),
         ];
 
         let mut errors = SmallVec::<[String; 4]>::new();
@@ -136,6 +147,11 @@ impl PathManager {
             wallpapers_dir: base_dir.join(".cubic").join("wallpapers").into_boxed_path(),
             skin_closet_dir: base_dir.join(".cubic").join("skins").into_boxed_path(),
             cache_dir: base_dir.join(".cubic").join("cache").into_boxed_path(),
+            logs_dir: base_dir.join(".cubic").join("logs").into_boxed_path(),
+            crash_reports_dir: base_dir
+                .join(".cubic")
+                .join("crash-reports")
+                .into_boxed_path(),
         }
     }
 }

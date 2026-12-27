@@ -100,6 +100,8 @@ export const launcherStore = $state<LauncherState>({
 		instance_order: [],
 		favorite_instances: [],
 		startup_mode: "quickMenu",
+		crash_report_limit: 30,
+		crash_report_max_bytes: 100 * 1024 * 1024,
 	},
 });
 
