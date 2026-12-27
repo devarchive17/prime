@@ -11,13 +11,13 @@ pub async fn replace_instance_mod(
             .get_handle(&id)
             .await
             .ok_or("Instancia no encontrada")?;
-        let _guard = handle.try_lock_files()?;
+        let guard = handle.try_lock_files()?;
         if handle.is_busy() {
             return Err(
                 "No se puede cambiar un mod mientras la instancia está en ejecución".into(),
             );
         }
-        let filename = mod_versions::replace(&handle, request).await?;
+        let filename = mod_versions::replace(&handle, &guard, request).await?;
         crate::core::emit(crate::core::AppEvent::ModsEnriched { id: id.into() });
         Ok(filename)
     })

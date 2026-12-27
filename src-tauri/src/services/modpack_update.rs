@@ -648,10 +648,26 @@ pub fn cancel(id: &str, token: &str) -> Result<()> {
     Ok(())
 }
 
+/// Where the files of a mod swap live. The journal keeps it because startup
+/// recovery runs before instance.cub, which holds the custom game dir, is read.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct ModPaths {
+    pub(crate) game_dir: PathBuf,
+    pub(crate) content_root: PathBuf,
+}
+
+impl ModPaths {
+    pub(crate) fn resolve(&self, relative: &str) -> Result<PathBuf> {
+        modpack::checked_content_path(&self.game_dir, relative, &self.content_root)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Journal {
     paths: BTreeMap<String, bool>,
     committed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mods: Option<ModPaths>,
 }
 
 fn persist_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -701,9 +717,11 @@ fn atomic_copy(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-fn journal_path(root: &Path, path: &str) -> Result<PathBuf> {
+fn journal_path(root: &Path, mods: Option<&ModPaths>, path: &str) -> Result<PathBuf> {
     if matches!(path, modpack::STATE_FILE | "instance.cub") {
         Ok(root.join(path))
+    } else if let Some(mods) = mods {
+        mods.resolve(path)
     } else {
         checked_path(root, path)
     }
@@ -715,18 +733,18 @@ pub fn recover(root: &Path) -> Result<()> {
     if !transaction.exists() {
         return Ok(());
     }
-    let journal_path = transaction.join("journal.json");
-    if !journal_path.exists() {
+    let journal_file = transaction.join("journal.json");
+    if !journal_file.exists() {
         // No mutations occur before the complete backup journal is durable.
         return zellkern::path_security::retry_on_blocked(|| fs::remove_dir_all(&transaction))
             .map_err(|e| e.to_string());
     }
     let journal: Journal =
-        serde_json::from_reader(File::open(&journal_path).map_err(|e| e.to_string())?)
+        serde_json::from_reader(File::open(&journal_file).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
     if !journal.committed {
         for (relative, existed) in journal.paths {
-            let target = journal_path_for_recovery(root, &relative)?;
+            let target = journal_path(root, journal.mods.as_ref(), &relative)?;
             if existed {
                 atomic_copy(&transaction.join("backup").join(&relative), &target)?;
             } else if target.exists() {
@@ -738,10 +756,6 @@ pub fn recover(root: &Path) -> Result<()> {
     }
     zellkern::path_security::retry_on_blocked(|| fs::remove_dir_all(&transaction))
         .map_err(|e| e.to_string())
-}
-
-fn journal_path_for_recovery(root: &Path, path: &str) -> Result<PathBuf> {
-    journal_path(root, path)
 }
 
 fn apply_files(prepared: &Prepared, resolutions: &BTreeMap<String, String>) -> Result<()> {
@@ -810,7 +824,7 @@ fn apply_files(prepared: &Prepared, resolutions: &BTreeMap<String, String>) -> R
             }
         }
     }
-    stage_file_changes(&prepared.root, &operations)?;
+    stage_file_changes(&prepared.root, None, &operations)?;
     modpack::save(&prepared.root, &next)?;
     Ok(())
 }
@@ -819,6 +833,7 @@ fn apply_files(prepared: &Prepared, resolutions: &BTreeMap<String, String>) -> R
 /// version replacements on startup, before any instance can be launched.
 pub(crate) fn stage_file_changes(
     root: &Path,
+    mods: Option<&ModPaths>,
     operations: &BTreeMap<String, Option<PathBuf>>,
 ) -> Result<()> {
     let transaction = root.join(JOURNAL_DIR);
@@ -826,13 +841,14 @@ pub(crate) fn stage_file_changes(
     let mut journal = Journal {
         paths: BTreeMap::new(),
         committed: false,
+        mods: mods.cloned(),
     };
     for path in operations
         .keys()
         .map(String::as_str)
         .chain([modpack::STATE_FILE, "instance.cub"])
     {
-        let source = journal_path(root, path)?;
+        let source = journal_path(root, mods, path)?;
         let exists = source.exists();
         if exists {
             atomic_copy(&source, &transaction.join("backup").join(path))?;
@@ -843,7 +859,7 @@ pub(crate) fn stage_file_changes(
     persist_json(&transaction.join("journal.json"), &journal)?;
     sync_directory(root)?;
     for (relative, source) in operations {
-        let target = checked_path(root, relative)?;
+        let target = journal_path(root, mods, relative)?;
         if let Some(source) = source {
             atomic_copy(source, &target)?;
         } else if target.exists() {

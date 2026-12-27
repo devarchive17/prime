@@ -1,7 +1,8 @@
 # Notas
 
-- `replaceInstanceMod` sigue legacy: descarga a `instance_dir/mods`, no
-  publica en el almacén global ni toca el manifiesto. Las descargas nuevas
+- `replaceInstanceMod` reemplaza en `<gameDir>/mods`. Si el contenedor
+  gestiona el mod, publica la versión nueva y actualiza el manifiesto en la
+  misma transacción; nunca toca el blob anterior. Las descargas nuevas
   (mods, paquetes de recursos y shaders, con sus dependencias) publican
   siempre en el almacén global y no se enlazan a ningún contenedor; el
   usuario los agrega a mano desde "Agregar contenido".

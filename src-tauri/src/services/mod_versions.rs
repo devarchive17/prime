@@ -1,10 +1,12 @@
 //! Verified, transactional version changes for user-installed mods.
+use super::container::{ContainerManifest, ContentKind, content_root, publish_download};
+use super::instance_manager::InstanceFilesGuard;
 use super::modpack::{self, Result};
-use super::modpack_update;
+use super::modpack_update::{self, ModPaths};
 use super::{AddonManager, InstanceHandle, ModSource, compute_file_sha1, file_fingerprint};
 use crate::commands::instance::mods::{PerFileCacheEntry, repo_path};
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::path::{Path, PathBuf};
 
 const MODRINTH_API_BASE: &str = "https://api.modrinth.com/v2";
@@ -152,8 +154,8 @@ async fn remote_file(version: &VersionRef, game: &zellkern::GameVersion) -> Resu
     })
 }
 
-fn scan(root: &Path) -> Result<Vec<InstalledFile>> {
-    let dir = modpack::checked_path(root, "mods")?;
+fn scan(paths: &ModPaths) -> Result<Vec<InstalledFile>> {
+    let dir = modpack::checked_path(&paths.game_dir, "mods")?;
     let repo = ablage::Repo::open(repo_path(&dir));
     let mut files = Vec::new();
     for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
@@ -167,7 +169,7 @@ fn scan(root: &Path) -> Result<Vec<InstalledFile>> {
         {
             continue;
         }
-        let path = modpack::checked_path(root, &format!("mods/{filename}"))?;
+        let path = paths.resolve(&format!("mods/{filename}"))?;
         let sha1 = compute_file_sha1(&path)?;
         let source = repo
             .get(&filename)
@@ -211,6 +213,7 @@ fn ensure_own(root: &Path, filename: &str) -> Result<()> {
 
 fn plan_change(
     root: &Path,
+    paths: &ModPaths,
     stage: &Path,
     request: &ReplaceRequest,
     file: &RemoteFile,
@@ -253,7 +256,7 @@ fn plan_change(
         file.filename.clone()
     };
     let destination = format!("mods/{filename}");
-    modpack::checked_path(root, &destination)?;
+    paths.resolve(&destination)?;
     let matched = |name: &str| matches.iter().any(|old| old.filename == name);
     if filename != original.filename
         && installed
@@ -276,8 +279,8 @@ fn plan_change(
     Ok((filename, operations))
 }
 
-fn cache_version(root: &Path, file: &RemoteFile, installed_name: &str) -> Result<()> {
-    let dir = root.join("mods");
+fn cache_version(game_dir: &Path, file: &RemoteFile, installed_name: &str) -> Result<()> {
+    let dir = game_dir.join("mods");
     let mut repo = ablage::Repo::open(repo_path(&dir));
     let path = dir.join(installed_name);
     if !path.is_file() || compute_file_sha1(&path)? != file.sha1 {
@@ -326,18 +329,138 @@ fn cache_version(root: &Path, file: &RemoteFile, installed_name: &str) -> Result
     repo.flush().map_err(|e| e.to_string())
 }
 
-pub async fn replace(handle: &InstanceHandle, request: ReplaceRequest) -> Result<String> {
+fn base_name(filename: &str) -> &str {
+    filename.strip_suffix(".disabled").unwrap_or(filename)
+}
+
+/// Swaps the staged files and, if the container manages any of those mods,
+/// publishes the new one. Returns the manifest to save in that case.
+fn swap_files(
+    root: &Path,
+    paths: &ModPaths,
+    version: &str,
+    mut manifest: ContainerManifest,
+    name: &str,
+    operations: &BTreeMap<String, Option<PathBuf>>,
+) -> Result<Option<ContainerManifest>> {
+    modpack_update::stage_file_changes(root, Some(paths), operations)?;
+    let tracked = manifest.entries.len();
+    manifest.entries.retain(|entry| {
+        entry.kind != ContentKind::Mod
+            || !operations.keys().any(|path| {
+                path.strip_prefix("mods/").map(base_name) == Some(entry.file_name.as_str())
+            })
+    });
+    if manifest.entries.len() == tracked {
+        return Ok(None);
+    }
+    // Blobs and manifest entries use the base name, so a disabled mod is
+    // published under it and then renamed back.
+    let base = base_name(name);
+    let mods = paths.game_dir.join("mods");
+    let rename = |from: &str, to: &str| {
+        zellkern::path_security::retry_on_blocked(|| {
+            std::fs::rename(mods.join(from), mods.join(to))
+        })
+        .map_err(|e| e.to_string())
+    };
+    if base != name {
+        rename(name, base)?;
+    }
+    let mut entry = publish_download(
+        &paths.game_dir,
+        version,
+        &paths.content_root,
+        ContentKind::Mod,
+        base,
+        manifest.content_storage,
+    )?;
+    if base != name {
+        rename(base, name)?;
+        entry.enabled = false;
+    }
+    manifest.entries.push(entry);
+    Ok(Some(manifest))
+}
+
+/// Files and manifest change in the same journal: otherwise the next deploy
+/// would link the old version again.
+async fn apply_change(
+    handle: &InstanceHandle,
+    guard: &InstanceFilesGuard,
+    paths: &ModPaths,
+    name: &str,
+    mut operations: BTreeMap<String, Option<PathBuf>>,
+) -> Result<()> {
+    let root = handle.get_instance_dir().await;
+    if root.join(modpack_update::JOURNAL_DIR).exists() {
+        return Err("Hay una operación pendiente de recuperación".into());
+    }
+    // Journaled so that recovery cleans up a half-published disabled mod.
+    if let Entry::Vacant(base) = operations.entry(format!("mods/{}", base_name(name))) {
+        if std::fs::symlink_metadata(paths.game_dir.join(base.key())).is_ok() {
+            return Err(format!(
+                "Ya existe otro archivo llamado {}",
+                base_name(name)
+            ));
+        }
+        base.insert(None);
+    }
+    let version = handle.get_version().await;
+    let previous = handle.get_content_manifest().await;
+    let result = async {
+        let (root, paths, name) = (root.clone(), paths.clone(), name.to_owned());
+        let (manifest, journal_root) = (previous.clone(), root.clone());
+        let updated = tokio::task::spawn_blocking(move || {
+            swap_files(&root, &paths, &version, manifest, &name, &operations)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        if let Some(manifest) = updated {
+            handle.set_content_manifest(manifest).await;
+            guard
+                .save_if_dirty()
+                .await
+                .map_err(|e| format!("No se pudo guardar el manifiesto: {e}"))?;
+        }
+        tokio::task::spawn_blocking(move || modpack_update::commit_file_changes(&journal_root))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    .await;
+    let Err(error) = result else {
+        return Ok(());
+    };
+    handle.set_content_manifest(previous).await;
+    let recovery = tokio::task::spawn_blocking(move || modpack_update::recover(&root))
+        .await
+        .map_err(|e| e.to_string())?;
+    Err(match recovery {
+        Ok(()) => error,
+        Err(recovery) => format!("{error}. No se pudo restaurar el respaldo: {recovery}"),
+    })
+}
+
+pub async fn replace(
+    handle: &InstanceHandle,
+    guard: &InstanceFilesGuard,
+    request: ReplaceRequest,
+) -> Result<String> {
     crate::core::validate_filename(&request.filename)?;
     if request.expected_sha1.len() != 40 {
         return Err("Esperá a que se identifique el archivo instalado y actualizá la lista".into());
     }
     let root = handle.get_instance_dir().await;
     let game = zellkern::GameVersion::from_version_id(&handle.get_version().await);
-    let snapshot_root = root.clone();
+    let paths = ModPaths {
+        game_dir: handle.get_game_dir().await,
+        content_root: content_root(),
+    };
+    let (snapshot_root, snapshot_paths) = (root.clone(), paths.clone());
     let original_name = request.filename.clone();
     let installed = tokio::task::spawn_blocking(move || {
         ensure_own(&snapshot_root, &original_name)?;
-        scan(&snapshot_root)
+        scan(&snapshot_paths)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -363,7 +486,8 @@ pub async fn replace(handle: &InstanceHandle, request: ReplaceRequest) -> Result
     .download_all(None)
     .await
     .map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(move || {
+    let plan_paths = paths.clone();
+    let (stage, file, name, operations) = tokio::task::spawn_blocking(move || {
         let path = stage.path().join(&file.filename);
         if compute_file_sha1(&path)? != file.sha1
             || std::fs::metadata(&path).map_err(|e| e.to_string())?.len() != file.size
@@ -373,7 +497,7 @@ pub async fn replace(handle: &InstanceHandle, request: ReplaceRequest) -> Result
                 file.filename
             ));
         }
-        let fresh = scan(&root)?;
+        let fresh = scan(&plan_paths)?;
         if fresh.len() != installed.len()
             || fresh.iter().any(|file| {
                 !installed
@@ -386,29 +510,24 @@ pub async fn replace(handle: &InstanceHandle, request: ReplaceRequest) -> Result
                     .into(),
             );
         }
-        let (name, operations) = plan_change(&root, stage.path(), &request, &file, &fresh)?;
-        if !operations.is_empty() {
-            if root.join(modpack_update::JOURNAL_DIR).exists() {
-                return Err("Hay una operación pendiente de recuperación".into());
-            }
-            if let Err(error) = modpack_update::stage_file_changes(&root, &operations)
-                .and_then(|_| modpack_update::commit_file_changes(&root))
-            {
-                return Err(match modpack_update::recover(&root) {
-                    Ok(()) => error,
-                    Err(recovery) => {
-                        format!("{error}. No se pudo restaurar el respaldo: {recovery}")
-                    }
-                });
-            }
-        }
-        if let Err(error) = cache_version(&root, &file, &name) {
-            tracing::warn!(%error, "Mod installed; metadata will be rebuilt");
-        }
-        Ok(name)
+        let (name, operations) =
+            plan_change(&root, &plan_paths, stage.path(), &request, &file, &fresh)?;
+        Ok((stage, file, name, operations))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    if !operations.is_empty() {
+        apply_change(handle, guard, &paths, &name, operations).await?;
+    }
+    drop(stage);
+    tokio::task::spawn_blocking(move || {
+        if let Err(error) = cache_version(&paths.game_dir, &file, &name) {
+            tracing::warn!(%error, "Mod installed; metadata will be rebuilt");
+        }
+        name
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

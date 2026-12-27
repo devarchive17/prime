@@ -1031,6 +1031,7 @@ fn recovery_rejects_reserved_and_traversing_journal_paths() {
         let journal = Journal {
             paths: BTreeMap::from([(path.into(), false)]),
             committed: false,
+            mods: None,
         };
         persist_json(&root.join(JOURNAL_DIR).join("journal.json"), &journal).unwrap();
         assert!(recover(&root).is_err(), "{path}");

@@ -137,6 +137,23 @@ pub fn checked_path(root: &Path, relative: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Like `checked_path`, but the file itself may be a link into the shared
+/// content store. Callers must replace or remove the link, never write through it.
+pub fn checked_content_path(root: &Path, relative: &str, content_root: &Path) -> Result<PathBuf> {
+    checked_path(root, relative).or_else(|error| {
+        valid_path(relative)?;
+        if let Some((parent, _)) = relative.rsplit_once('/') {
+            checked_path(root, parent)?;
+        }
+        let path = root.join(relative);
+        let in_store = fs::canonicalize(&path)
+            .ok()
+            .zip(fs::canonicalize(content_root).ok())
+            .is_some_and(|(target, store)| target.starts_with(store));
+        if in_store { Ok(path) } else { Err(error) }
+    })
+}
+
 pub fn load(root: &Path) -> Result<Option<PackState>> {
     let path = root.join(STATE_FILE);
     match fs::read(&path) {
