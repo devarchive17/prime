@@ -17,13 +17,13 @@ use std::time::SystemTime;
 use tokio::sync::Semaphore;
 use tracing::warn;
 
-static DISK_WORKERS: Semaphore = Semaphore::const_new(4);
+pub(super) static DISK_WORKERS: Semaphore = Semaphore::const_new(4);
 static ICON_WORKERS: Semaphore = Semaphore::const_new(2);
 static ENRICHING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
-struct EnrichmentGuard(PathBuf);
+pub(super) struct EnrichmentGuard(PathBuf);
 impl EnrichmentGuard {
-    fn acquire(path: &Path) -> Option<Self> {
+    pub(super) fn acquire(path: &Path) -> Option<Self> {
         ENRICHING
             .lock()
             .unwrap_or_else(|e| e.into_inner())

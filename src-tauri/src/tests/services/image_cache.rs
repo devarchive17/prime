@@ -45,3 +45,30 @@ fn concurrent_writes_are_stored_whole() {
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 }
+
+#[test]
+fn truncated_images_are_written_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = store_in(dir.path(), b"png bytes", "png").unwrap();
+    std::fs::write(&path, b"").unwrap();
+
+    assert_eq!(store_in(dir.path(), b"png bytes", "png").unwrap(), path);
+    assert_eq!(std::fs::read(&path).unwrap(), b"png bytes");
+}
+
+#[test]
+fn pruning_waits_for_the_interval() {
+    let dir = tempfile::tempdir().unwrap();
+    let count = || std::fs::read_dir(dir.path()).unwrap().count();
+    store_in(dir.path(), b"first", "png").unwrap();
+    for i in 0..MAX_CACHE_ENTRIES {
+        std::fs::write(dir.path().join(format!("{i}.png")), b"x").unwrap();
+    }
+
+    store_in(dir.path(), b"second", "png").unwrap();
+    assert_eq!(count(), MAX_CACHE_ENTRIES + 2);
+
+    CACHE_STATE.lock().remove(dir.path());
+    store_in(dir.path(), b"third", "png").unwrap();
+    assert_eq!(count(), MAX_CACHE_ENTRIES);
+}
