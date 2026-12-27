@@ -1179,15 +1179,6 @@ export function createMarketState(
 		};
 	}
 
-	async function prepareInstall(
-		project: MarketProject,
-		version: MarketVersion,
-		fromQuickInstall = false,
-	): Promise<ModDownloadInfo[]> {
-		return (await prepareInstallData(project, version, fromQuickInstall))
-			.queue;
-	}
-
 	async function resolveDependencies(
 		project: MarketProject,
 		version: MarketVersion,
@@ -2667,7 +2658,6 @@ export function createMarketState(
 		selectProject,
 		openRemoteProject,
 		loadMore,
-		prepareInstall,
 		confirmInstall,
 		uninstall,
 		toggleEnabled,

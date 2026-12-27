@@ -376,7 +376,7 @@ test("corrupt mod metadata surfaces scan errors and blocks install preparation",
 	expect(state.error).toContain("Corrupt pack metadata");
 	expect(state.items).toHaveLength(0);
 	await expect(
-		state.prepareInstall(
+		state.installVersion(
 			{ id: "project", source: "modrinth" },
 			{ id: "v2", redistributionAllowed: true },
 		),
@@ -1794,7 +1794,7 @@ test("quick install coalesces double clicks and blocks competing mutations while
 			modrinthProjectId: "another",
 		}),
 	).rejects.toThrow("market.modVersions.busy");
-	await expect(state.prepareInstall(project, { id: "v2" })).rejects.toThrow(
+	await expect(state.installVersion(project, { id: "v2" })).rejects.toThrow(
 		"market.modVersions.busy",
 	);
 	versions.resolve([modVersion("v2", "b")]);
