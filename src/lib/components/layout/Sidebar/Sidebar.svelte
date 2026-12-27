@@ -11,8 +11,8 @@
 	import { pinInstance } from "#lib/api/cubicApi.js";
 	import { launcherStore } from "#lib/state/state.svelte.js";
 	import {
-		fetchAvatarSvg,
-		DEFAULT_AVATAR_SVG,
+		fetchAvatarSrc,
+		EMPTY_AVATAR,
 	} from "#lib/state/avatarCache.svelte.js";
 	import type { DownloadContentKind } from "#lib/utils/downloadTarget.js";
 	import type { InstanceDto } from "#lib/types/types.js";
@@ -76,20 +76,15 @@
 				: t("userMenu.offline"),
 	);
 
-	let avatarSvg = $state(DEFAULT_AVATAR_SVG);
+	let avatarUrl = $state(EMPTY_AVATAR);
 
 	$effect(() => {
 		const user = activeUser;
 		if (!user) return;
 
 		let cancelled = false;
-		fetchAvatarSvg(
-			user.uuid,
-			user.user_type,
-			user.yggdrasil_server_url,
-			user.username,
-		).then((svg) => {
-			if (!cancelled) avatarSvg = svg;
+		fetchAvatarSrc(user.uuid, user.user_type).then((url) => {
+			if (!cancelled) avatarUrl = url;
 		});
 
 		return () => {
@@ -478,7 +473,7 @@
 		<div data-tutorial="user-profile">
 			<UserProfile
 				{username}
-				{avatarSvg}
+				{avatarUrl}
 				{isPremium}
 				{userTypeLabel}
 				onclick={() => onopenprofileview?.()}
