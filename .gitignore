@@ -12,3 +12,7 @@ target/
 /docs/
 graphify-out/
 /graph.html
+.env
+.env.*
+/api-key-forge
+/clave api key forge.txt

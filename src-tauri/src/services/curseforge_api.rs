@@ -284,6 +284,8 @@ pub struct CurseForgeFilesResponse {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CurseForgeError {
+    #[error("CurseForge API key is not configured in this build")]
+    MissingApiKey,
     #[error("HTTP request failed: {0}")]
     Request(#[from] reqwest::Error),
     #[error("API error {status}: {body}")]
@@ -311,34 +313,30 @@ pub(crate) fn clear_memory_cache() {
     CACHE.clear();
 }
 
+const API_KEY: Option<&str> = option_env!("CURSEFORGE_API_KEY");
+
 #[derive(Clone)]
-pub struct CurseForgeClient {
-    api_key: String,
-}
+pub struct CurseForgeClient;
 
 impl CurseForgeClient {
-    /// Creates a client using the built-in default API key.
+    /// Creates a client using the API key embedded at build time.
     pub fn from_settings_or_default() -> Self {
-        Self::default()
+        Self
     }
 
-    /// Creates a client with an explicit API key.
-    pub fn new(api_key: String) -> Self {
-        Self { api_key }
-    }
-
-    pub fn default_api_key() -> &'static str {
-        "$2a$10$v4G8m2LV2QhjUu5l.G24Ieqdp4JTEEQ6bRsZjvpa0YncCVaDaqBP6"
-    }
-
-    fn api_key(&self) -> &str {
-        &self.api_key
-    }
-
-    fn build_request(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
-        HTTP.request(method, url)
-            .header("x-api-key", self.api_key())
-            .header("Accept", "application/json")
+    fn build_request(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+    ) -> Result<reqwest::RequestBuilder, CurseForgeError> {
+        // Un secreto de CI sin definir llega como cadena vacía, no como ausente.
+        let api_key = API_KEY
+            .filter(|key| !key.is_empty())
+            .ok_or(CurseForgeError::MissingApiKey)?;
+        Ok(HTTP
+            .request(method, url)
+            .header("x-api-key", api_key)
+            .header("Accept", "application/json"))
     }
 
     async fn get_json<T: serde::de::DeserializeOwned>(
@@ -349,7 +347,10 @@ impl CurseForgeClient {
             return serde_json::from_slice(&cached).map_err(CurseForgeError::from);
         }
 
-        let resp = self.build_request(reqwest::Method::GET, url).send().await?;
+        let resp = self
+            .build_request(reqwest::Method::GET, url)?
+            .send()
+            .await?;
         let status = resp.status();
 
         if !status.is_success() {
@@ -390,12 +391,6 @@ impl CurseForgeClient {
 
     fn encode_param(value: &str) -> String {
         urlencoding::encode(value).into_owned()
-    }
-}
-
-impl Default for CurseForgeClient {
-    fn default() -> Self {
-        Self::new(Self::default_api_key().to_string())
     }
 }
 
@@ -562,7 +557,7 @@ impl CurseForgeClient {
         let url = format!("{}/mods", CURSEFORGE_API_BASE);
         let body = serde_json::json!({ "modIds": mod_ids });
         let resp = self
-            .build_request(reqwest::Method::POST, &url)
+            .build_request(reqwest::Method::POST, &url)?
             .json(&body)
             .send()
             .await?;
@@ -698,7 +693,7 @@ impl CurseForgeClient {
         let url = format!("{}/mods/files", CURSEFORGE_API_BASE);
         let body = serde_json::json!({ "fileIds": file_ids });
         let resp = self
-            .build_request(reqwest::Method::POST, &url)
+            .build_request(reqwest::Method::POST, &url)?
             .json(&body)
             .send()
             .await?;
