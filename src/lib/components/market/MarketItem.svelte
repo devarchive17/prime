@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from "#lib/i18n/index.js";
-	import type { MarketProject } from "#lib/types/market.js";
+	import { openUrl } from "#lib/api/cubicApi.js";
+	import type { ContentType, MarketProject } from "#lib/types/market.js";
 	import Loading from "#lib/icons/Loading.svelte";
 	import Icon from "#lib/icons/Icon.svelte";
 	import CubicLogo from "./CubicLogo.svelte";
@@ -8,22 +9,26 @@
 
 	interface Props {
 		project: MarketProject;
+		contentType: ContentType;
 		selected?: boolean;
 		incompatible?: boolean;
 		installing?: boolean;
 		installDisabled?: boolean;
 		installError?: string | null;
+		redistributionBlocked?: boolean;
 		onSelect: () => void;
 		onInstall?: () => void | Promise<void>;
 	}
 
 	let {
 		project,
+		contentType,
 		selected = false,
 		incompatible = false,
 		installing = false,
 		installDisabled = false,
 		installError = null,
+		redistributionBlocked = false,
 		onSelect,
 		onInstall,
 	}: Props = $props();
@@ -37,6 +42,19 @@
 		if (num >= 1_000_000) return (num / 1_000_000).toFixed(1) + "M";
 		if (num >= 1_000) return (num / 1_000).toFixed(1) + "K";
 		return num.toString();
+	}
+
+	const CURSEFORGE_PATHS: Record<ContentType, string> = {
+		mods: "mc-mods",
+		resourcepacks: "texture-packs",
+		shaderpacks: "shaders",
+	};
+
+	function openCurseForgeFiles(e: Event) {
+		e.stopPropagation();
+		void openUrl(
+			`https://www.curseforge.com/minecraft/${CURSEFORGE_PATHS[contentType]}/${project.slug ?? project.id}/files`,
+		);
 	}
 
 	const canInstall = $derived(!project.installed && !!onInstall);
@@ -169,22 +187,21 @@
 			{/if}
 		</div>
 
-		{#if installError && project.source === "curseforge"}
-			<a
-				class="market-item-install-btn"
-				href={`https://www.curseforge.com/minecraft/mc-mods/${project.slug ?? project.id}/files`}
-				target="_blank"
-				rel="noopener noreferrer"
-				title={installError}
-			>
-				{t("market.manage.addFiles")}
-			</a>
-		{:else if project.installed}
+		{#if project.installed}
 			<span class="market-item-installed-badge"
 				><Icon name="ui:check" size={12} />{t(
 					"market.item.installed",
 				)}</span
 			>
+		{:else if redistributionBlocked}
+			<button
+				type="button"
+				class="market-item-install-btn"
+				title={installError}
+				onclick={openCurseForgeFiles}
+			>
+				{t("market.detail.openOnCurseForge")}
+			</button>
 		{:else if onInstall}
 			<button
 				type="button"
@@ -419,7 +436,6 @@
 
 	.market-item-install-btn {
 		display: inline-flex;
-		text-decoration: none;
 		align-items: center;
 		justify-content: center;
 		gap: 6px;

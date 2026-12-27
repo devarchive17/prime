@@ -397,10 +397,14 @@
 			{:else}
 				<MarketItem
 					{project}
+					{contentType}
 					installing={market.quickInstallStatus(project) ===
 						"preparing" ||
 						market.quickInstallStatus(project) === "installing"}
 					installError={market.quickInstallError(project)}
+					redistributionBlocked={market.quickInstallRedistributionBlocked(
+						project,
+					)}
 					installDisabled={localBusy}
 					selected={project.id === market.selectedId}
 					onSelect={() => market.selectProject(project.id)}

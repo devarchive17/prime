@@ -291,6 +291,7 @@ export function createMarketState(
 		key: string;
 		status: "preparing" | "installing" | "error";
 		error: string | null;
+		redistributionBlocked?: boolean;
 	} | null>(null);
 	const quickInstallBusy = $derived(
 		quickInstallState !== null && quickInstallState.status !== "error",
@@ -1359,6 +1360,7 @@ export function createMarketState(
 				throw new Error(t("market.quickInstall.instanceChanged"));
 			}
 		};
+		let redistributionBlocked = false;
 		quickInstallPromise = (async () => {
 			try {
 				assertAvailable();
@@ -1401,6 +1403,7 @@ export function createMarketState(
 						t("market.quickInstall.noCompatibleVersion"),
 					);
 				}
+				redistributionBlocked = !version.redistributionAllowed;
 				assertAvailable();
 				const prepared = await prepareInstallData(
 					project,
@@ -1483,6 +1486,7 @@ export function createMarketState(
 					status: "error",
 					error:
 						cause instanceof Error ? cause.message : String(cause),
+					redistributionBlocked,
 				};
 				throw cause;
 			} finally {
@@ -2568,6 +2572,9 @@ export function createMarketState(
 			quickInstallState?.key === installKey(project)
 				? quickInstallState.error
 				: null,
+		quickInstallRedistributionBlocked: (project: MarketProject) =>
+			quickInstallState?.key === installKey(project) &&
+			!!quickInstallState.redistributionBlocked,
 		getLocalIcon: localIcons.get,
 		checkedFiles,
 		toggleChecked,

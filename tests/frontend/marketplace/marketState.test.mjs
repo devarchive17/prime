@@ -1986,6 +1986,13 @@ test("CurseForge installs refuse projects that forbid redistribution", async () 
 	await expect(state.installQuick(project)).rejects.toThrow(
 		"market.quickInstall.noRedistribution",
 	);
+	await expect(state.installQuick(state.items[0])).rejects.toThrow(
+		"market.quickInstall.noRedistribution",
+	);
+	expect(state.quickInstallRedistributionBlocked(state.items[0])).toBe(true);
+	getCurseForgeProjectFiles.mockRejectedValueOnce(new Error("offline"));
+	await expect(state.installQuick(state.items[0])).rejects.toThrow("offline");
+	expect(state.quickInstallRedistributionBlocked(state.items[0])).toBe(false);
 	state.selectProject(project.id);
 	await settle();
 	await settle();
