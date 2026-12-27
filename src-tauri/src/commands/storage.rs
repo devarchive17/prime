@@ -8,7 +8,7 @@ use tauri::ipc::Channel;
 use tracing::{error, info};
 
 /// El asset protocol necesita permitir la carpeta activa, que puede estar
-/// fuera de `$HOME/.cubic` tras una migración o al reiniciar el launcher.
+/// fuera de `$HOME/.papilauncherprime` tras una migración o al reiniciar el launcher.
 pub(crate) fn allow_current_instances_asset_scope(app: &tauri::AppHandle) -> Result<(), String> {
     let dir = PathManager::get().get_instance_dir();
     let dir = dir

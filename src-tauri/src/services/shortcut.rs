@@ -559,7 +559,7 @@ fn info_plist(name: &str, uuid: &str) -> String {
          <key>CFBundleDisplayName</key><string>{}</string>\n\
          <key>CFBundleName</key><string>{}</string>\n\
          <key>CFBundleExecutable</key><string>Run.command</string>\n\
-         <key>CFBundleIdentifier</key><string>com.cubiclauncher.instance.{}</string>\n\
+         <key>CFBundleIdentifier</key><string>io.github.endersan17.papilauncherprime.instance.{}</string>\n\
          <key>CFBundleIconFile</key><string>Icon</string>\n\
          <key>CFBundlePackageType</key><string>APPL</string>\n\
          <key>CFBundleShortVersionString</key><string>1.0</string>\n\

@@ -6,6 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use tracing::{info, warn};
 
+/// Carpeta propia de Prime dentro del home del usuario.
+pub(crate) const DATA_DIR: &str = ".papilauncherprime";
+/// Carpeta de CubicLauncher. Solo se lee, para importar sus datos.
+const CUBICLAUNCHER_DIR: &str = ".cubic";
+
 static PATH_MANAGER: LazyLock<PathManager> = LazyLock::new(PathManager::initialize);
 
 pub struct PathManager {
@@ -142,14 +147,14 @@ impl PathManager {
         PathManager {
             instances_dir: RwLock::new(resolve_instances_dir(&base_dir).into_boxed_path()),
             shared_dir: RwLock::new(resolve_shared_dir(&base_dir).into_boxed_path()),
-            settings_dir: base_dir.join(".cubic").join("settings").into_boxed_path(),
-            themes_dir: base_dir.join(".cubic").join("themes").into_boxed_path(),
-            wallpapers_dir: base_dir.join(".cubic").join("wallpapers").into_boxed_path(),
-            skin_closet_dir: base_dir.join(".cubic").join("skins").into_boxed_path(),
-            cache_dir: base_dir.join(".cubic").join("cache").into_boxed_path(),
-            logs_dir: base_dir.join(".cubic").join("logs").into_boxed_path(),
+            settings_dir: base_dir.join(DATA_DIR).join("settings").into_boxed_path(),
+            themes_dir: base_dir.join(DATA_DIR).join("themes").into_boxed_path(),
+            wallpapers_dir: base_dir.join(DATA_DIR).join("wallpapers").into_boxed_path(),
+            skin_closet_dir: base_dir.join(DATA_DIR).join("skins").into_boxed_path(),
+            cache_dir: base_dir.join(DATA_DIR).join("cache").into_boxed_path(),
+            logs_dir: base_dir.join(DATA_DIR).join("logs").into_boxed_path(),
             crash_reports_dir: base_dir
-                .join(".cubic")
+                .join(DATA_DIR)
                 .join("crash-reports")
                 .into_boxed_path(),
         }
@@ -160,20 +165,26 @@ impl PathManager {
 
 /// Directorio de instancias por defecto (para mensajes de UI).
 pub fn default_instances_dir() -> PathBuf {
-    resolve_base_dir().join(".cubic").join("instances")
+    resolve_base_dir().join(DATA_DIR).join("instances")
 }
 
 /// Directorio shared por defecto (para mensajes de UI).
 pub fn default_shared_dir() -> PathBuf {
-    resolve_base_dir().join(".cubic").join("shared")
+    resolve_base_dir().join(DATA_DIR).join("shared")
+}
+
+/// Carpeta donde CubicLauncher (y las versiones de Prime anteriores a la carpeta
+/// propia) guarda sus datos.
+pub(crate) fn cubiclauncher_dir() -> PathBuf {
+    resolve_base_dir().join(CUBICLAUNCHER_DIR)
 }
 
 /// Lee `custom_shared_dir` de settings.cub, si existe y es válido.
 /// Debe tolerar un archivo corrupto: en ese caso se usa el directorio por defecto.
 fn resolve_shared_dir(base_dir: &Path) -> PathBuf {
-    let default = base_dir.join(".cubic").join("shared");
+    let default = base_dir.join(DATA_DIR).join("shared");
     let path = base_dir
-        .join(".cubic")
+        .join(DATA_DIR)
         .join("settings")
         .join("settings.cub");
     let Ok(content) = std::fs::read_to_string(&path) else {
@@ -200,9 +211,9 @@ fn resolve_shared_dir(base_dir: &Path) -> PathBuf {
 /// Lee `custom_instances_dir` de settings.cub, si existe y es válido.
 /// Debe tolerar un archivo corrupto: en ese caso se usa el directorio por defecto.
 fn resolve_instances_dir(base_dir: &Path) -> PathBuf {
-    let default = base_dir.join(".cubic").join("instances");
+    let default = base_dir.join(DATA_DIR).join("instances");
     let path = base_dir
-        .join(".cubic")
+        .join(DATA_DIR)
         .join("settings")
         .join("settings.cub");
     let Ok(content) = std::fs::read_to_string(&path) else {

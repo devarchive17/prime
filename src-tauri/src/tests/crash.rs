@@ -269,7 +269,7 @@ fn launcher_reports_are_separate_from_instance_crashes() {
         dir.parent()
             .and_then(|parent| parent.file_name())
             .and_then(|n| n.to_str()),
-        Some(".cubic")
+        Some(crate::core::path_manager::DATA_DIR)
     );
 }
 

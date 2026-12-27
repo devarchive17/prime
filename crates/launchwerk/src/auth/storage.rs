@@ -27,6 +27,12 @@ const KEY_VERSION: u8 = 1;
 const MASTER_KEY_LEN: usize = 32;
 const KEY_FILE_LEN: usize = KEY_MAGIC.len() + 1 + MASTER_KEY_LEN;
 
+const SECRET_NAMES: [&str; 3] = ["access", "refresh", "client"];
+
+const APP_DIR: &str = "papilauncherprime";
+/// Almacén que usan CubicLauncher y las versiones de Prime sin carpeta propia.
+const CUBICLAUNCHER_APP_DIR: &str = "claunch-rs";
+
 const LEGACY_SALT: &[u8] = b"claunch-rs-secure-salt-v1";
 
 static KEY_LOCK: Mutex<()> = Mutex::new(());
@@ -77,12 +83,33 @@ impl SecureStorage {
         Self::from_default_paths()?.delete_secret(uuid, key_name)
     }
 
+    /// Copia los tokens de una cuenta desde el almacén de CubicLauncher, que no
+    /// se modifica. Devuelve `false` si allí no había ninguna sesión guardada.
+    pub fn import_from_cubiclauncher(uuid: &str) -> crate::Result<bool> {
+        Self::in_app_dir(CUBICLAUNCHER_APP_DIR)?.copy_secrets_to(&Self::from_default_paths()?, uuid)
+    }
+
+    fn copy_secrets_to(&self, target: &Self, uuid: &str) -> crate::Result<bool> {
+        let mut found = false;
+        for key_name in SECRET_NAMES {
+            if let Some((secret, _)) = self.read_secret(uuid, key_name)? {
+                target.save_secret(uuid, key_name, &secret)?;
+                found = true;
+            }
+        }
+        Ok(found)
+    }
+
     fn from_default_paths() -> crate::Result<Self> {
         #[cfg(test)]
         if let Some(root) = TEST_ROOT.with(|slot| slot.borrow().clone()) {
             return Ok(Self::with_root(&root));
         }
 
+        Self::in_app_dir(APP_DIR)
+    }
+
+    fn in_app_dir(app: &str) -> crate::Result<Self> {
         let data_root = dirs::data_dir().or_else(dirs::home_dir).ok_or_else(|| {
             crate::Error::AuthError("Could not determine storage directory".into())
         })?;
@@ -96,8 +123,8 @@ impl SecureStorage {
             })?;
 
         Ok(Self {
-            secrets_dir: data_root.join("claunch-rs").join("secrets"),
-            key_path: config_root.join("claunch-rs").join("vault.key"),
+            secrets_dir: data_root.join(app).join("secrets"),
+            key_path: config_root.join(app).join("vault.key"),
         })
     }
 
@@ -160,37 +187,35 @@ impl SecureStorage {
     }
 
     fn load_secret(&self, uuid: &str, key_name: &str) -> crate::Result<String> {
-        Self::validate(uuid, key_name)?;
-        let secrets = match self.open_secrets_io(false) {
-            Ok(dir) => dir,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(Self::not_found(uuid, key_name));
-            }
-            Err(e) => return Err(e.into()),
-        };
-        let file_name = Self::secret_file_name(uuid, key_name);
-        let data = match secrets.read(Path::new(&file_name)) {
-            Ok(data) => data,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(Self::not_found(uuid, key_name));
-            }
-            Err(e) => return Err(e.into()),
-        };
-
-        if data.starts_with(SECRET_MAGIC) {
-            return self.decrypt_v2(&data, uuid, key_name);
-        }
-
-        let plaintext = Self::decrypt_legacy(&data, uuid)?;
+        let (plaintext, legacy) = self
+            .read_secret(uuid, key_name)?
+            .ok_or_else(|| Self::not_found(uuid, key_name))?;
 
         // Migración transparente: si el token antiguo se pudo leer, se
         // reescribe con el formato nuevo. Un fallo de escritura no impide
         // usar el token en esta sesión.
-        if let Err(e) = self.save_secret(uuid, key_name, &plaintext) {
+        if legacy && let Err(e) = self.save_secret(uuid, key_name, &plaintext) {
             warn!("No se pudo migrar el token a formato v2: {}", e);
         }
 
         Ok(plaintext)
+    }
+
+    /// Lee un secreto sin escribir nada; el `bool` indica el formato antiguo.
+    fn read_secret(&self, uuid: &str, key_name: &str) -> crate::Result<Option<(String, bool)>> {
+        Self::validate(uuid, key_name)?;
+        let data = match self
+            .open_secrets_io(false)
+            .and_then(|dir| dir.read(Path::new(&Self::secret_file_name(uuid, key_name))))
+        {
+            Ok(data) => data,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        if data.starts_with(SECRET_MAGIC) {
+            return Ok(Some((self.decrypt_v2(&data, uuid, key_name)?, false)));
+        }
+        Ok(Some((Self::decrypt_legacy(&data, uuid)?, true)))
     }
 
     fn delete_secret(&self, uuid: &str, key_name: &str) -> crate::Result<()> {
@@ -401,7 +426,7 @@ impl SecureStorage {
     fn open_secrets_io(&self, create: bool) -> io::Result<ConfinedDir> {
         // Use the application directory as the capability root and open the
         // final "secrets" component relative to it. This rejects a link at
-        // either level instead of trusting the "claunch-rs" ancestor.
+        // either level instead of trusting the application ancestor.
         let parent = self.secrets_dir.parent().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -454,7 +479,7 @@ impl SecureStorage {
     }
 
     fn validate(uuid: &str, key_name: &str) -> crate::Result<()> {
-        if !matches!(key_name, "access" | "refresh" | "client") {
+        if !SECRET_NAMES.contains(&key_name) {
             return Err(crate::Error::AuthError(format!(
                 "Invalid secret name: {}",
                 key_name
