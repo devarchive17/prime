@@ -105,9 +105,11 @@ test("a stale settings read cannot overwrite a pending personalization edit", as
 	let reads = 0;
 	hooks.read = () => {
 		reads++;
-		return new Promise((resolve) => {
-			resolveRead = resolve;
-		});
+		if (reads === 1)
+			return new Promise((resolve) => {
+				resolveRead = resolve;
+			});
+		return Promise.resolve(structuredClone(launcherStore.settings));
 	};
 	const writes = [];
 	hooks.write = async (settings) => {
@@ -130,8 +132,9 @@ test("a stale settings read cannot overwrite a pending personalization edit", as
 	await Promise.all(requests);
 	expect(writes).toHaveLength(1);
 	expect(writes[0].notification_preferences.title_size).toBe(20);
+	expect(reads).toBe(2);
 	await syncSettings(); // Acknowledge the local STChanged without reloading.
-	expect(reads).toBe(1);
+	expect(reads).toBe(2);
 
 	let release;
 	hooks.write = async (settings) => {
@@ -146,9 +149,10 @@ test("a stale settings read cannot overwrite a pending personalization edit", as
 	launcherStore.settings.interface_preferences.density = "compact";
 	const trailing = scheduleSettingsSave();
 	await syncSettings();
-	expect(reads).toBe(1);
+	expect(reads).toBe(2);
 	release();
 	await Promise.all([first, trailing]);
 	expect(writes).toHaveLength(3);
+	expect(reads).toBe(3);
 	expect(writes[2].interface_preferences.density).toBe("compact");
 });
