@@ -450,6 +450,9 @@
 								endersan17
 							</button>
 						</p>
+						<p class="about-fork">
+							{t("settings.about.forkNotice")}
+						</p>
 						<hr class="about-separator" />
 						<div class="about-original">
 							<p class="about-original-label">
@@ -1156,6 +1159,14 @@
 	.about-link:hover {
 		opacity: 0.8;
 		text-decoration: underline;
+	}
+
+	.about-fork {
+		font-size: 0.65rem;
+		color: var(--text-muted);
+		line-height: 1.4;
+		max-width: 280px;
+		margin: 0;
 	}
 
 	.qm-console-limit-row {

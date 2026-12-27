@@ -222,7 +222,7 @@ pero el release se marca como prerelease.
 
 ## Licencia de las contribuciones
 
-Al enviar un cambio aceptás que se distribuya bajo la licencia [GPL-3.0-only](LICENSE), la misma que usa todo el proyecto. No se aceptan contribuciones bajo licencias incompatibles.
+Al enviar un cambio aceptás que se distribuya bajo la licencia [GPL-3.0-only](LICENSE), la misma que usa todo el proyecto, junto con los términos adicionales de [NOTICE](NOTICE). No se aceptan contribuciones bajo licencias incompatibles.
 
 ## Flujo de trabajo
 

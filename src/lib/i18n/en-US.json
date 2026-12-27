@@ -748,7 +748,8 @@
 			"originalDiscord": "CubicLauncher Discord",
 			"originalGithub": "CubicLauncher GitHub",
 			"originalReportIssue": "Report an issue in CubicLauncher",
-			"backendOwnership": "Account, skin and authentication services (CubicAuth, Microsoft) belong to the original project."
+			"backendOwnership": "Account, skin and authentication services (CubicAuth, Microsoft) belong to the original project.",
+			"forkNotice": "If you distribute a modified version, link back to this repository and credit CubicLauncher."
 		},
 		"java": {
 			"configTitle": "Java Configuration",
@@ -1673,6 +1674,8 @@
 		"licenseBullet1": "You can use it, look inside it, share it and modify it for free.",
 		"licenseBullet2": "If you share your modified version, it must stay free too.",
 		"licenseBullet3": "It comes with no warranty: it's provided as it is.",
+		"licenseBullet4": "Keep this notice and the CubicLauncher credit in any modified version.",
+		"licenseCopyright": "© CubicLauncher, by the CubicLauncherDevs organization.",
 		"viewLicense": "View full license",
 		"acceptLicense": "I accept the license terms",
 		"acceptLicenseNote": "Check this box to continue."
