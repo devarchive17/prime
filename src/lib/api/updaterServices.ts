@@ -1,47 +1,17 @@
-import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { launcherStore } from "#lib/state/state.svelte.js";
 import { updaterState } from "#lib/state/updaterState.svelte.js";
 import { createUpdateController } from "./updateController";
-import { createAutoUpdateScheduler } from "./autoUpdateScheduler";
 
-let automaticPromptAllowed = false;
-
+// Updates stay disabled until Papi Launcher Prime has its own signed updater.
+// No build may query or install CubicLauncher releases in the meantime.
 export const updater = createUpdateController(updaterState, {
-	check: () => check({ timeout: 30_000 }),
+	check: async () => null,
 	relaunch,
-	canAutoPrompt: () =>
-		automaticPromptAllowed &&
-		launcherStore.settings.auto_updates &&
-		!document.hidden,
+	canAutoPrompt: () => false,
 });
 
-// Automatic updates now notify through the shared modal. Downloading and
-// restarting are explicit actions, so startup never interrupts ongoing work.
-export async function autoUpdate() {
-	if (launcherStore.settings.auto_updates) {
-		await updater.checkForUpdates(true);
-	}
-}
+export async function autoUpdate() {}
 
 export function startAutoUpdates() {
-	automaticPromptAllowed = true;
-	const scheduler = createAutoUpdateScheduler({
-		check: autoUpdate,
-		state: () => updaterState,
-		canCheck: () => launcherStore.settings.auto_updates && !document.hidden,
-		notifyAvailable: updater.notifyAvailable,
-	});
-	const focus = () => scheduler.wake();
-	const online = () => scheduler.wake(true);
-	window.addEventListener("focus", focus);
-	window.addEventListener("online", online);
-	document.addEventListener("visibilitychange", focus);
-	return () => {
-		automaticPromptAllowed = false;
-		scheduler.stop();
-		window.removeEventListener("focus", focus);
-		window.removeEventListener("online", online);
-		document.removeEventListener("visibilitychange", focus);
-	};
+	return () => {};
 }
