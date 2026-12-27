@@ -84,7 +84,7 @@ fn cached_entry(
     if entry.fingerprint != fingerprint {
         return None;
     }
-    postcard::from_bytes(&entry.data).ok()
+    PerFileCacheEntry::from_cache(&entry.data)
 }
 
 struct Work {
@@ -220,7 +220,7 @@ async fn enrich_local(dir: PathBuf, missing: Vec<Work>) -> Vec<(ModFile, PerFile
             // Market downloads may have saved their source while parsing ran.
             if let Some(previous) = repo
                 .get(&file.filename)
-                .and_then(|entry| postcard::from_bytes::<PerFileCacheEntry>(&entry.data).ok())
+                .and_then(|entry| PerFileCacheEntry::from_cache(&entry.data))
                 && (previous.sha1.is_empty() || previous.sha1 == value.sha1)
                 && !matches!(previous.source, ModSource::Local)
             {

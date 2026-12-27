@@ -18,7 +18,7 @@ fn cached_mod_entry(dir: &Path, file_name: &str, sha1: &str) -> Option<PerFileCa
         let Some(entry) = repo.get(&key) else {
             continue;
         };
-        let Ok(cached) = postcard::from_bytes::<PerFileCacheEntry>(&entry.data) else {
+        let Some(cached) = PerFileCacheEntry::from_cache(&entry.data) else {
             continue;
         };
         if cached.sha1.is_empty() || cached.sha1.eq_ignore_ascii_case(sha1) {

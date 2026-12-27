@@ -87,12 +87,31 @@ pub struct PerFileCacheEntry {
     pub sha1: String,
     pub metadata: Option<AddonMetaNoIcon>,
     pub source: ModSource,
-    #[serde(default = "distribution_allowed")]
     pub redistribution_allowed: bool,
 }
 
-fn distribution_allowed() -> bool {
-    true
+impl PerFileCacheEntry {
+    /// postcard no tolera campos ausentes (`serde(default)` no aplica): las
+    /// entradas anteriores a `redistribution_allowed` se leen con su forma
+    /// original para no perder el proyecto de los mods de CurseForge.
+    pub fn from_cache(data: &[u8]) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct Legacy {
+            sha1: String,
+            metadata: Option<AddonMetaNoIcon>,
+            source: ModSource,
+        }
+
+        postcard::from_bytes(data).ok().or_else(|| {
+            let old: Legacy = postcard::from_bytes(data).ok()?;
+            Some(Self {
+                sha1: old.sha1,
+                metadata: old.metadata,
+                source: old.source,
+                redistribution_allowed: true,
+            })
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]

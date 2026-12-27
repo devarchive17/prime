@@ -1,4 +1,7 @@
-use super::{ModDto, apply_storage, rename_mod_file, set_manifest_mod_enabled};
+use super::{
+    AddonMetaNoIcon, ModDto, ModSource, PerFileCacheEntry, apply_storage, rename_mod_file,
+    set_manifest_mod_enabled,
+};
 use crate::services::container::{
     ContainerContentEntry, ContainerManifest, ContentKind, ContentStorage, LinkKind,
 };
@@ -154,4 +157,89 @@ fn listing_reports_storage_from_the_container_manifest() {
         serde_json::to_value(&mods[0]).unwrap()["storage"],
         "exclusive"
     );
+}
+
+#[derive(serde::Serialize)]
+struct CacheEntryWithoutRedistribution {
+    sha1: String,
+    metadata: Option<AddonMetaNoIcon>,
+    source: ModSource,
+}
+
+#[test]
+fn cache_entries_written_before_the_redistribution_flag_keep_their_source() {
+    let source = ModSource::CurseForge {
+        project_id: "238222".into(),
+        file_id: "5101366".into(),
+    };
+    for metadata in [
+        None,
+        Some(AddonMetaNoIcon {
+            name: "JEI".into(),
+            version: Some("1.0".into()),
+            description: None,
+            authors: Some(vec!["mezz".into()]),
+        }),
+    ] {
+        let data = postcard::to_stdvec(&CacheEntryWithoutRedistribution {
+            sha1: "a".repeat(40),
+            metadata: metadata.clone(),
+            source: source.clone(),
+        })
+        .unwrap();
+
+        let entry = PerFileCacheEntry::from_cache(&data).unwrap();
+        assert_eq!(entry.sha1, "a".repeat(40));
+        assert_eq!(entry.source, source);
+        assert_eq!(
+            entry.metadata.map(|meta| meta.name),
+            metadata.map(|meta| meta.name)
+        );
+        assert!(entry.redistribution_allowed);
+    }
+}
+
+#[test]
+fn current_cache_entries_keep_the_redistribution_flag() {
+    let data = postcard::to_stdvec(&PerFileCacheEntry {
+        sha1: "b".repeat(40),
+        metadata: None,
+        source: ModSource::Local,
+        redistribution_allowed: false,
+    })
+    .unwrap();
+    assert!(
+        !PerFileCacheEntry::from_cache(&data)
+            .unwrap()
+            .redistribution_allowed
+    );
+    assert!(PerFileCacheEntry::from_cache(&data[..10]).is_none());
+}
+
+#[test]
+fn cache_entries_stay_byte_compatible_with_cubiclauncher() {
+    // Bytes de CubicLauncher v39.0.0: los dos launchers comparten la caché.
+    let mut expected = vec![40u8];
+    expected.extend([b'c'; 40]);
+    expected.push(0); // metadata: None
+    expected.push(2); // ModSource::CurseForge
+    expected.extend(b"\x0242");
+    expected.extend(b"\x017");
+    expected.push(0); // redistribution_allowed: false
+
+    let entry = PerFileCacheEntry {
+        sha1: "c".repeat(40),
+        metadata: None,
+        source: ModSource::CurseForge {
+            project_id: "42".into(),
+            file_id: "7".into(),
+        },
+        redistribution_allowed: false,
+    };
+    assert_eq!(postcard::to_stdvec(&entry).unwrap(), expected);
+
+    expected.extend(b"campos de una version futura");
+    let read = PerFileCacheEntry::from_cache(&expected).unwrap();
+    assert_eq!(read.source, entry.source);
+    assert!(!read.redistribution_allowed);
 }

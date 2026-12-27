@@ -172,7 +172,7 @@ fn scan(root: &Path) -> Result<Vec<InstalledFile>> {
         let source = repo
             .get(&filename)
             .or_else(|| repo.get(&sha1))
-            .and_then(|entry| postcard::from_bytes::<PerFileCacheEntry>(&entry.data).ok())
+            .and_then(|entry| PerFileCacheEntry::from_cache(&entry.data))
             .filter(|entry| entry.sha1.eq_ignore_ascii_case(&sha1))
             .map(|entry| entry.source)
             .unwrap_or(ModSource::Local);
