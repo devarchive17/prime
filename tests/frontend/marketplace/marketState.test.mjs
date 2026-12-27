@@ -2092,7 +2092,7 @@ test("optional dependencies are opt-in and bring their required children", async
 	);
 	expect(extra.kind).toBe("optional");
 	expect(nested.kind).toBe("required");
-	expect(nested.optionalAncestor).toBe(extra.key);
+	expect(nested.optionalAncestors).toEqual([extra.key]);
 	expect(state.selectedOptionalKeys.has(extra.key)).toBe(false);
 
 	state.toggleOptionalDependency(extra.key);
@@ -2101,6 +2101,154 @@ test("optional dependencies are opt-in and bring their required children", async
 	expect(
 		api.downloadMods.mock.calls[0][1].map((entry) => entry.project_id),
 	).toEqual(["quick", "lib", "extra", "nested"]);
+});
+
+/** Mocks Modrinth with `{ project: { dependency: relation } }`. */
+function dependencyGraph(graph) {
+	getModrinthProjectVersions.mockImplementation(async (projectId) =>
+		graph[projectId]
+			? [
+					modVersion(`${projectId}-v1`, projectId, {
+						dependencies: Object.entries(graph[projectId]).map(
+							([project_id, dependency_type]) => ({
+								project_id,
+								version_id: null,
+								dependency_type,
+							}),
+						),
+					}),
+				]
+			: [],
+	);
+	getModrinthProject.mockImplementation(async (projectId) => ({
+		id: projectId,
+		title: projectId,
+		icon_url: null,
+	}));
+}
+
+function downloadedProjects() {
+	return api.downloadMods.mock.calls[0][1]
+		.map((entry) => entry.project_id)
+		.sort();
+}
+
+test("an optional dependency required by another dependency is installed", async () => {
+	const project = await quickFixture();
+	dependencyGraph({
+		quick: { addon: "required", library: "optional" },
+		addon: { library: "required" },
+		library: { nested: "required" },
+		nested: {},
+	});
+	await state.installQuick(project);
+	expect(
+		state.dependencyPrompt.dependencies.map(
+			({ projectId, kind, optionalAncestors }) => ({
+				projectId,
+				kind,
+				optionalAncestors: [...optionalAncestors],
+			}),
+		),
+	).toEqual(
+		["addon", "library", "nested"].map((projectId) => ({
+			projectId,
+			kind: "required",
+			optionalAncestors: [],
+		})),
+	);
+	await state.confirmDependencies();
+	expect(downloadedProjects()).toEqual([
+		"addon",
+		"library",
+		"nested",
+		"quick",
+	]);
+});
+
+test.each(["first", "second"])(
+	"a library shared by two optionals follows the selected one (%s)",
+	async (selected) => {
+		const project = await quickFixture();
+		dependencyGraph({
+			quick: { first: "optional", second: "optional" },
+			first: { library: "required" },
+			second: { library: "required" },
+			library: {},
+		});
+		await state.installQuick(project);
+		state.toggleOptionalDependency(`modrinth:${selected}`);
+		await state.confirmDependencies();
+		expect(downloadedProjects()).toEqual(
+			["library", "quick", selected].sort(),
+		);
+	},
+);
+
+test("an optional required by another optional is installed with it", async () => {
+	const project = await quickFixture();
+	dependencyGraph({
+		quick: { first: "optional", second: "optional" },
+		first: { second: "required" },
+		second: {},
+	});
+	await state.installQuick(project);
+	state.toggleOptionalDependency("modrinth:first");
+	await state.confirmDependencies();
+	expect(downloadedProjects()).toEqual(["first", "quick", "second"]);
+});
+
+test("dependency cycles resolve each project once", async () => {
+	const project = await quickFixture();
+	dependencyGraph({
+		quick: { addon: "required", extra: "optional" },
+		addon: { library: "required", quick: "required" },
+		library: { addon: "required" },
+		extra: { helper: "required" },
+		helper: { extra: "required" },
+	});
+	await state.installQuick(project);
+	expect(state.dependencyPrompt.dependencies).toHaveLength(4);
+	await state.confirmDependencies();
+	expect(downloadedProjects()).toEqual(["addon", "library", "quick"]);
+});
+
+test("incompatible enabled mods are reported before installing", async () => {
+	const project = await quickFixture();
+	disk = [
+		file("enabled.jar", { project_id: "rival" }),
+		file("off.jar.disabled", { project_id: "disabled", enabled: false }),
+		file("other.jar", { project_id: "library-rival" }),
+	];
+	dependencyGraph({
+		quick: {
+			rival: "incompatible",
+			disabled: "incompatible",
+			library: "required",
+		},
+		library: { "library-rival": "incompatible" },
+	});
+	await state.installQuick(project);
+	expect(
+		state.dependencyPrompt.incompatible.map(({ name, declaredBy }) => [
+			name,
+			declaredBy,
+		]),
+	).toEqual([
+		["enabled.jar", project.title],
+		["other.jar", "library"],
+	]);
+	await state.confirmDependencies();
+	expect(downloadedProjects()).toEqual(["library", "quick"]);
+});
+
+test("an incompatibility alone still opens the prompt", async () => {
+	const project = await quickFixture();
+	disk = [file("enabled.jar", { project_id: "rival" })];
+	dependencyGraph({ quick: { rival: "incompatible" } });
+	await state.installQuick(project);
+	expect(state.dependencyPrompt.incompatible).toHaveLength(1);
+	expect(api.downloadMods).not.toHaveBeenCalled();
 });
 
 test("leaving the detail cancels an install that is still being prepared", async () => {

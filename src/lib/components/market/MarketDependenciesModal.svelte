@@ -42,7 +42,7 @@
 			? prompt.dependencies.filter(
 					(dependency) =>
 						dependency.kind === "required" &&
-						!dependency.optionalAncestor,
+						dependency.optionalAncestors.length === 0,
 				)
 			: [],
 	);
@@ -58,7 +58,16 @@
 			? prompt.dependencies.filter(
 					(dependency) =>
 						dependency.kind === "required" &&
-						!!dependency.optionalAncestor,
+						dependency.optionalAncestors.length > 0,
+				)
+			: [],
+	);
+	const incompatible = $derived(
+		prompt
+			? prompt.incompatible.filter(
+					({ dependency }) =>
+						!dependency ||
+						isDependencySelected(dependency, selectedOptionalKeys),
 				)
 			: [],
 	);
@@ -90,8 +99,8 @@
 	}
 
 	function gatedBy(key: string) {
-		return gated.filter(
-			(dependency) => dependency.optionalAncestor === key,
+		return gated.filter((dependency) =>
+			dependency.optionalAncestors.includes(key),
 		);
 	}
 
@@ -141,6 +150,8 @@
 						checked={selected || dependency.installed}
 						disabled={prompt.busy ||
 							dependency.installed ||
+							(selected &&
+								!selectedOptionalKeys.has(dependency.key)) ||
 							(!selected &&
 								(!!dependency.disabledFile ||
 									!dependency.version ||
@@ -287,6 +298,14 @@
 				{t("market.dependencies.none")}
 			</p>
 		{/if}
+		{#each incompatible as mod (mod)}
+			<p class="dependency-warning" role="alert">
+				{t("market.dependencies.incompatible", {
+					name: mod.name,
+					by: mod.declaredBy,
+				})}
+			</p>
+		{/each}
 		{#if blocked}
 			<p class="dependency-error" role="alert">
 				{t("market.dependencies.blocked")}

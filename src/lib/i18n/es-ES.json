@@ -1851,6 +1851,7 @@
 			"release": "Release",
 			"beta": "Beta",
 			"alpha": "Alpha",
+			"incompatible": "{name} está habilitado y es incompatible con {by}. Desactívalo para evitar que el juego falle.",
 			"pinnedMismatch": "La versión fijada por el autor no es compatible; se usará {version}.",
 			"missingFile": "No se encontró el archivo instalado de esta dependencia.",
 			"unavailable": "No disponible",

@@ -32,8 +32,8 @@ export interface ResolvedDependency {
 	icon: string | null;
 	depth: number;
 	kind: DependencyKind;
-	/** Optional dependency whose selection gates this entry, if any. */
-	optionalAncestor: string | null;
+	/** Optional dependencies that bring this entry when selected. */
+	optionalAncestors: string[];
 	installed: boolean;
 	disabledFile: string | null;
 	version: MarketVersion | null;
@@ -55,7 +55,6 @@ interface QueuedDependency {
 	source: DependencySource;
 	depth: number;
 	kind: DependencyKind;
-	optionalAncestor: string | null;
 }
 
 const MAX_DEPENDENCY_DEPTH = 8;
@@ -348,7 +347,7 @@ async function resolveModrinthDependency(
 		icon: full?.icon_url ?? null,
 		depth: item.depth,
 		kind: item.kind,
-		optionalAncestor: item.optionalAncestor,
+		optionalAncestors: [],
 		installed: !!match.enabled,
 		disabledFile: match.disabledFile,
 		version,
@@ -384,7 +383,7 @@ async function resolveCurseForgeDependency(
 			icon: null,
 			depth: item.depth,
 			kind: item.kind,
-			optionalAncestor: item.optionalAncestor,
+			optionalAncestors: [],
 			installed: !!matched?.enabled,
 			disabledFile: matched && !matched.enabled ? matched.filename : null,
 			version: null,
@@ -460,7 +459,7 @@ async function resolveCurseForgeDependency(
 		icon: full?.logo?.url ?? null,
 		depth: item.depth,
 		kind: item.kind,
-		optionalAncestor: item.optionalAncestor,
+		optionalAncestors: [],
 		installed: !!match.enabled,
 		disabledFile: match.disabledFile,
 		version,
@@ -504,7 +503,7 @@ async function resolveDependency(
 			icon: null,
 			depth: item.depth,
 			kind: item.kind,
-			optionalAncestor: item.optionalAncestor,
+			optionalAncestors: [],
 			installed: !!matched?.enabled,
 			disabledFile: matched && !matched.enabled ? matched.filename : null,
 			version: null,
@@ -523,16 +522,18 @@ export async function resolveModDependencies(
 		ownerProjectId(options.project, rootSource),
 	);
 	const seen = new Set([rootKey]);
-	const seenAliases = new Set<string>();
-	const seenStems = new Set<string>();
+	const seenAliases = new Map<string, string>();
+	const seenStems = new Map<string, string>();
+	const canonicalKeys = new Map<string, string>();
+	const children = new Map<string, string[]>();
 	const rootAlias = projectAlias(
 		options.project.slug ?? options.project.title,
 	);
-	if (rootAlias) seenAliases.add(rootAlias);
+	if (rootAlias) seenAliases.set(rootAlias, rootKey);
 	const rootStem = modNameStem(options.version.primaryFileName);
-	if (rootStem.length >= 4) seenStems.add(rootStem);
+	if (rootStem.length >= 4) seenStems.set(rootStem, rootKey);
 	const result: ResolvedDependency[] = [];
-	let frontier: QueuedDependency[] = dependenciesOf(
+	const direct: QueuedDependency[] = dependenciesOf(
 		options.version,
 		true,
 	).map((dependency) => ({
@@ -541,8 +542,14 @@ export async function resolveModDependencies(
 		depth: 1,
 		kind:
 			dependency.dependencyType === "optional" ? "optional" : "required",
-		optionalAncestor: null,
 	}));
+	const directKeys = (kind: DependencyKind) =>
+		direct
+			.filter((item) => item.kind === kind)
+			.map((item) =>
+				dependencyKey(item.source, item.dependency.projectId),
+			);
+	let frontier = direct;
 
 	while (frontier.length > 0 && result.length < MAX_DEPENDENCIES) {
 		const batch: QueuedDependency[] = [];
@@ -564,13 +571,16 @@ export async function resolveModDependencies(
 			// CurseForge occasionally links the same mod under two project ids;
 			// keep one entry so the same jar is not downloaded twice.
 			const alias = projectAlias(dependency.slug ?? dependency.title);
-			if (alias && seenAliases.has(alias)) continue;
-			if (alias) seenAliases.add(alias);
 			const stem = dependency.version
 				? modNameStem(dependency.version.primaryFileName)
 				: "";
-			if (stem.length >= 4 && seenStems.has(stem)) continue;
-			if (stem.length >= 4) seenStems.add(stem);
+			const duplicateOf = seenAliases.get(alias) ?? seenStems.get(stem);
+			if (duplicateOf) {
+				canonicalKeys.set(dependency.key, duplicateOf);
+				continue;
+			}
+			if (alias) seenAliases.set(alias, dependency.key);
+			if (stem.length >= 4) seenStems.set(stem, dependency.key);
 			result.push(dependency);
 			if (
 				!dependency.version ||
@@ -578,17 +588,53 @@ export async function resolveModDependencies(
 			) {
 				continue;
 			}
-			const optionalAncestor =
-				dependency.optionalAncestor ??
-				(dependency.kind === "optional" ? dependency.key : null);
-			for (const nested of dependenciesOf(dependency.version, false)) {
+			const nested = dependenciesOf(dependency.version, false);
+			children.set(
+				dependency.key,
+				nested.map((child) =>
+					dependencyKey(dependency.source, child.projectId),
+				),
+			);
+			for (const child of nested) {
 				frontier.push({
-					dependency: nested,
+					dependency: child,
 					source: dependency.source,
 					depth: dependency.depth + 1,
 					kind: "required",
-					optionalAncestor,
 				});
+			}
+		}
+	}
+
+	// Each project is resolved once but can be reached by several paths, so
+	// what gates it is only known once the whole graph is available.
+	const reachableFrom = (keys: string[]) => {
+		const reached = new Set<string>();
+		const pending = [...keys];
+		for (let key = pending.pop(); key; key = pending.pop()) {
+			const canonical = canonicalKeys.get(key) ?? key;
+			if (reached.has(canonical)) continue;
+			reached.add(canonical);
+			pending.push(...(children.get(canonical) ?? []));
+		}
+		return reached;
+	};
+	const required = reachableFrom(directKeys("required"));
+	const optionals = directKeys("optional")
+		.map((key) => canonicalKeys.get(key) ?? key)
+		.filter((key) => !required.has(key));
+	for (const dependency of result) {
+		if (required.has(dependency.key)) dependency.kind = "required";
+	}
+	for (const optional of new Set(optionals)) {
+		const reached = reachableFrom([optional]);
+		for (const dependency of result) {
+			if (
+				dependency.key !== optional &&
+				reached.has(dependency.key) &&
+				!required.has(dependency.key)
+			) {
+				dependency.optionalAncestors.push(optional);
 			}
 		}
 	}
@@ -600,12 +646,11 @@ export function isDependencySelected(
 	dependency: ResolvedDependency,
 	selectedOptionals: ReadonlySet<string>,
 ): boolean {
-	if (dependency.kind === "optional") {
-		return selectedOptionals.has(dependency.key);
-	}
 	return (
-		!dependency.optionalAncestor ||
-		selectedOptionals.has(dependency.optionalAncestor)
+		(dependency.kind === "required" &&
+			dependency.optionalAncestors.length === 0) ||
+		selectedOptionals.has(dependency.key) ||
+		dependency.optionalAncestors.some((key) => selectedOptionals.has(key))
 	);
 }
 
@@ -635,6 +680,50 @@ export function hasBlockedDependency(
 				!!dependency.error ||
 				!!dependency.disabledFile),
 	);
+}
+
+export interface IncompatibleMod {
+	/** Dependency that declares the incompatibility; null for the mod itself. */
+	dependency: ResolvedDependency | null;
+	declaredBy: string;
+	name: string;
+}
+
+/** Enabled mods that the requested mod, or a dependency it adds, rejects. */
+export function findIncompatibleMods(
+	project: MarketProject,
+	version: MarketVersion,
+	dependencies: ResolvedDependency[],
+	installed: ModDto[],
+): IncompatibleMod[] {
+	const declared = (
+		source: DependencySource,
+		candidate: MarketVersion,
+		dependency: ResolvedDependency | null,
+	) =>
+		(candidate.dependencies ?? [])
+			.filter((entry) => entry.dependencyType === "incompatible")
+			.flatMap((entry) =>
+				installed.filter(
+					(mod) =>
+						mod.enabled &&
+						mod.source === source &&
+						mod.project_id === entry.projectId,
+				),
+			)
+			.map((mod) => ({
+				dependency,
+				declaredBy: dependency?.title ?? project.title,
+				name: mod.name,
+			}));
+	return [
+		...declared(ownerSource(project), version, null),
+		...dependencies.flatMap((dependency) =>
+			dependency.version && !dependency.installed
+				? declared(dependency.source, dependency.version, dependency)
+				: [],
+		),
+	];
 }
 
 export function needsDependencyPrompt(dependencies: ResolvedDependency[]) {

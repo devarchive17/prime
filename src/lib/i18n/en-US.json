@@ -1851,6 +1851,7 @@
 			"release": "Release",
 			"beta": "Beta",
 			"alpha": "Alpha",
+			"incompatible": "{name} is enabled and incompatible with {by}. Disable it to keep the game from crashing.",
 			"pinnedMismatch": "The version pinned by the author is incompatible; {version} will be used instead.",
 			"missingFile": "The installed file for this dependency was not found.",
 			"unavailable": "Unavailable",

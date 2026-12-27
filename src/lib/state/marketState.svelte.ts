@@ -66,7 +66,9 @@ import {
 } from "#lib/utils/marketQuickInstall.js";
 import {
 	type DependencySource,
+	findIncompatibleMods,
 	hasBlockedDependency,
+	type IncompatibleMod,
 	matchesInstalledDependency,
 	needsDependencyPrompt,
 	pickPreferredVersion,
@@ -202,6 +204,7 @@ export interface DependencyPrompt {
 	project: MarketProject;
 	version: MarketVersion;
 	dependencies: ResolvedDependency[];
+	incompatible: IncompatibleMod[];
 	origin: "quick" | "detail";
 	busy: boolean;
 	error: string | null;
@@ -1202,14 +1205,24 @@ export function createMarketState(
 		project: MarketProject,
 		version: MarketVersion,
 		dependencies: ResolvedDependency[],
+		mods: ModDto[],
 		origin: "quick" | "detail",
 	): boolean {
-		if (!needsDependencyPrompt(dependencies)) return false;
+		const incompatible = findIncompatibleMods(
+			project,
+			version,
+			dependencies,
+			mods,
+		);
+		if (!needsDependencyPrompt(dependencies) && !incompatible.length) {
+			return false;
+		}
 		selectedOptionalKeys.clear();
 		dependencyPrompt = {
 			project,
 			version,
 			dependencies,
+			incompatible,
 			origin,
 			busy: false,
 			error: null,
@@ -1312,7 +1325,13 @@ export function createMarketState(
 				throw new DOMException("Install cancelled", "AbortError");
 			}
 			if (
-				openDependencyPrompt(project, version, dependencies, "detail")
+				openDependencyPrompt(
+					project,
+					version,
+					dependencies,
+					prepared.mods,
+					"detail",
+				)
 			) {
 				return;
 			}
@@ -1421,6 +1440,7 @@ export function createMarketState(
 						project,
 						version,
 						dependencies,
+						prepared.mods,
 						"quick",
 					)
 				) {
@@ -1986,6 +2006,12 @@ export function createMarketState(
 			);
 			if (disposed || dependencyPrompt !== prompt) return;
 			prompt.dependencies = dependencies;
+			prompt.incompatible = findIncompatibleMods(
+				prompt.project,
+				prompt.version,
+				dependencies,
+				fresh,
+			);
 		} catch (cause) {
 			if (!disposed && dependencyPrompt === prompt) {
 				prompt.error =
