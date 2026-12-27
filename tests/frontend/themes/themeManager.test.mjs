@@ -29,8 +29,13 @@ plugin({
 	},
 });
 
-const { applyTheme, themeIcons, getThemeIcon, invalidateThemeCache } =
-	await import("../../../src/lib/api/themeManager.ts");
+const {
+	applyTheme,
+	themeIcons,
+	getThemeIcon,
+	invalidateThemeCache,
+	listThemes,
+} = await import("../../../src/lib/api/themeManager.ts");
 const { themeDiagnostics } =
 	await import("../../../src/lib/state/themeDiagnostics.svelte.ts");
 
@@ -948,4 +953,31 @@ test("switching themes drops the previous layout pack", async () => {
 	expect(
 		visuals().styles.some((node) => node.id === "cubic-theme-layout"),
 	).toBe(false);
+});
+
+test("every built-in theme ships its manifest, background and translated name", async () => {
+	const root = new URL("../../../", import.meta.url);
+	const pending = listThemes();
+	respond(reads.at(-1), []);
+	const builtins = (await pending).filter((t) => t.type === "builtin");
+	expect(builtins.map((t) => t.id)).toContain("navidad");
+
+	const locales = await Promise.all(
+		["es-ES", "en-US"].map((locale) =>
+			Bun.file(new URL(`src/lib/i18n/${locale}.json`, root)).json(),
+		),
+	);
+	for (const { id, author } of builtins) {
+		const manifest = await Bun.file(
+			new URL(`static/themes/${id}/${id}.json`, root),
+		).json();
+		expect(manifest.author).toBe(author);
+		expect(
+			await Bun.file(
+				new URL(`static${manifest.bg_image}`, root),
+			).exists(),
+		).toBe(true);
+		for (const locale of locales)
+			expect(locale.themes.builtin[id]).toBeString();
+	}
 });
