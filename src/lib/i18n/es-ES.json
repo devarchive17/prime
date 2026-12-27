@@ -1836,15 +1836,42 @@
 		"loaderSearchPlaceholder": "Buscar versión del loader..."
 	},
 	"market": {
+		"dependencies": {
+			"title": "Dependencias",
+			"subtitle": "«{name}» necesita estos complementos para funcionar.",
+			"installed": "Ya instalada",
+			"disabled": "Deshabilitada",
+			"enable": "Habilitar",
+			"requiredSection": "Requeridas",
+			"optionalSection": "Opcionales",
+			"optional": "Opcional",
+			"select": "Seleccionar {name}",
+			"release": "Release",
+			"beta": "Beta",
+			"alpha": "Alpha",
+			"pinnedMismatch": "La versión fijada por el autor no es compatible; se usará {version}.",
+			"missingFile": "No se encontró el archivo instalado de esta dependencia.",
+			"unavailable": "No disponible",
+			"willInstall": "Se instalará",
+			"none": "No se encontraron dependencias.",
+			"loading": "Buscando dependencias…",
+			"blocked": "Falta una dependencia seleccionada. No se puede completar la instalación.",
+			"install": "Instalar {count} archivos",
+			"downloadWithDependencies": "Descargar con dependencias",
+			"downloadAnyway": "Descargar",
+			"downloadAnywayHint": "Descarga solo el archivo del mod, sin sus dependencias.",
+			"downloadAnywayWarning": "El mod puede fallar sin sus dependencias.",
+			"openPage": "Abrir la página de {name}",
+			"openPageLabel": "Página del mod",
+			"noPage": "Este mod no está disponible en el catálogo."
+		},
 		"quickInstall": {
 			"installing": "Instalando…",
 			"retry": "Reintentar",
 			"noCompatibleVersion": "No hay una versión compatible con el Minecraft y el loader de este contenedor.",
+			"noRedistribution": "El autor de este mod no permite descargarlo desde otro launcher. Descarganlo desde CurseForge e importalo con «Añadir archivos».",
 			"noDownload": "No se pudo obtener la descarga de {name}.",
 			"fileExists": "Ya existe {name}. Actualiza la lista o revisa las versiones instaladas.",
-			"disabledDependency": "La dependencia {name} está desactivada. Activala antes de instalar.",
-			"conflict": "Este mod es incompatible con {name}, que ya está instalado.",
-			"dependencyConflict": "Las dependencias solicitan versiones incompatibles. Revisa el detalle del mod.",
 			"instanceChanged": "La versión del contenedor cambió. Vuelve a intentar la instalación."
 		},
 		"modVersions": {
@@ -1855,10 +1882,9 @@
 			"checkingFile": "Buscando versiones de {name}",
 			"updatingFile": "Actualizando {name}",
 			"batchResult": "Actualizados: {updated} · Al día: {current} · Omitidos: {skipped} · Fallidos: {failed}",
-			"skippedHint": "Se omiten mods del pack, archivos sin proveedor identificado, versiones sin actualización compatible y tareas canceladas.",
+			"skippedHint": "Se omiten mods del pack, archivos sin proveedor identificado, versiones sin actualización compatible y tareas canceladas. Las dependencias se instalan desde la página del mod.",
 			"cancelPending": "Cancelar pendientes",
 			"cancelled": "Se cancelaron las actualizaciones pendientes.",
-			"duplicateProject": "Hay varias versiones de este mod instaladas. Elige cuál conservar antes de actualizar.",
 			"current": "Instalada",
 			"compatible": "Compatible",
 			"check": "Buscar actualizaciones",
@@ -1869,9 +1895,7 @@
 			"unidentified": "Este archivo todavía no está vinculado a Modrinth o CurseForge. No se pueden consultar sus versiones.",
 			"incompatible": "Esta versión no es compatible con el Minecraft y el loader del contenedor.",
 			"busy": "Esperá a que termine la operación de mods en curso.",
-			"missingTarget": "La selección no incluye una versión válida del mod.",
-			"previewTitle": "Cambiar versión de {title}",
-			"confirm": "Aplicar cambio ({count} archivos)"
+			"missingTarget": "La selección no incluye una versión válida del mod."
 		},
 		"manage": {
 			"title": "Administrar instalados",
@@ -2026,43 +2050,7 @@
 			"openOnCurseForge": "Abrir en CurseForge",
 			"noSelection": "Selecciona un mod para ver sus detalles",
 			"by": "por",
-			"installedLabel": "Ya instalado",
-			"dependencies": {
-				"title": "Instalar {title}",
-				"resolving": "Resolviendo dependencias...",
-				"noDependencies": "Sin dependencias adicionales. Se instalará {title}.",
-				"conflictsTitle": "Conflictos de dependencias",
-				"include": "Incluir",
-				"installed": "Instalado",
-				"cancel": "Cancelar",
-				"downloadWithDependencies": "Descargar con dependencias",
-				"downloadAnyway": "Descargar",
-				"downloadAnywayHint": "Descarga solo el archivo del mod, sin sus dependencias.",
-				"downloadAnywayWarning": "El mod puede fallar sin sus dependencias.",
-				"download": "Página del mod",
-				"openPage": "Abrir la página de {name}",
-				"noPage": "Este mod no está disponible en el catálogo.",
-				"conflictsBlocked": "Conflictos que impiden instalar",
-				"requestedBy": "Pedida por {names}",
-				"conflictType": {
-					"version_mismatch": "versión distinta",
-					"incompatible": "incompatible",
-					"disabled": "desactivada",
-					"unresolved": "sin versión compatible"
-				},
-				"conflictHint": {
-					"incompatible": "{name} está habilitado y es incompatible con este mod. Desactívalo para evitar que el juego falle.",
-					"disabled": "{name} está desactivado. Actívalo antes de instalar.",
-					"version": "{name} ya está instalado con otra versión; se reemplazará por la requerida.",
-					"versionInstalled": "{name} está instalado en la versión {version} y este mod requiere otra; se reemplazará."
-				},
-				"dependencyKind": {
-					"required": "requerida",
-					"optional": "opcional",
-					"embedded": "embebida",
-					"incompatible": "incompatible"
-				}
-			}
+			"installedLabel": "Ya instalado"
 		}
 	},
 	"diagnostics": {

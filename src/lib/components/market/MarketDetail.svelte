@@ -3,18 +3,13 @@
 	import { marketIconSrc } from "#lib/utils/marketIcons.js";
 	import { onDestroy, tick } from "svelte";
 	import { t } from "#lib/i18n/index.js";
-	import {
-		openUrl,
-		getCurseForgeFileDownloadUrl,
-		type ModDownloadInfo,
-	} from "#lib/api/cubicApi.js";
+	import { openUrl } from "#lib/api/cubicApi.js";
 	import Icon from "#lib/icons/Icon.svelte";
 	import Loading from "#lib/icons/Loading.svelte";
 	import CubicLogo from "./CubicLogo.svelte";
 	import Dropdown from "#lib/components/layout/Dropdown.svelte";
 	import MarkdownRenderer from "#lib/components/ui/MarkdownRenderer.svelte";
 	import HtmlRenderer from "#lib/components/ui/HtmlRenderer.svelte";
-	import MarketDependenciesModal from "./MarketDependenciesModal.svelte";
 	import MarketProjectInfo from "./MarketProjectInfo.svelte";
 	import type { MarketDetailState } from "#lib/state/marketState.svelte.js";
 	import type {
@@ -24,11 +19,6 @@
 		MarketSource,
 	} from "#lib/types/market.js";
 	import type { ModrinthProjectFull } from "#lib/types/types.js";
-	import type {
-		InstallConflict,
-		ResolvedDependency,
-		DependencySource,
-	} from "#lib/types/dependency.js";
 
 	interface Props {
 		project: MarketProject;
@@ -40,16 +30,7 @@
 		isVersionCompatible: (version: MarketVersion) => boolean;
 		onVersionSelect: (version: MarketVersion) => void;
 		onRefreshVersions?: () => void;
-		onPrepareInstall: () => Promise<{
-			tree: ResolvedDependency[];
-			conflicts: InstallConflict[];
-			installedProjectIds: Set<string>;
-		}>;
-		onInstallQueue: (
-			queue: ModDownloadInfo[],
-			force?: boolean,
-		) => Promise<void>;
-		onOpenProject?: (source: DependencySource, projectId: string) => void;
+		onInstall: (force?: boolean) => Promise<void>;
 		onUninstall: () => void;
 		onToggleEnabled: () => void;
 		onClose: () => void;
@@ -67,9 +48,7 @@
 		isVersionCompatible,
 		onVersionSelect,
 		onRefreshVersions,
-		onPrepareInstall,
-		onInstallQueue,
-		onOpenProject,
+		onInstall,
 		onUninstall,
 		onToggleEnabled,
 		onClose,
@@ -86,14 +65,7 @@
 		iconError = false;
 	});
 
-	let modalOpen = $state(false);
-	let resolvingDeps = $state(false);
-	let depTree = $state<ResolvedDependency[]>([]);
-	let depConflicts = $state<InstallConflict[]>([]);
-	let installedProjectIds = $state<Set<string>>(new Set());
-	let modalError = $state<string | null>(null);
 	let disposed = false;
-	let downloading = false;
 	let installGeneration = 0;
 	const ownInstalledMod = $derived(
 		contentType === "mods" &&
@@ -134,7 +106,6 @@
 	const versionActionsDisabled = $derived(
 		localActionsDisabled ||
 			installing ||
-			resolvingDeps ||
 			detail.loading ||
 			!project.installed?.sha1,
 	);
@@ -146,15 +117,9 @@
 		await handleInstall();
 	}
 
-	function releaseDependencies() {
-		depTree = [];
-		depConflicts = [];
-		installedProjectIds = new Set();
-	}
 	onDestroy(() => {
 		disposed = true;
 		installGeneration++;
-		releaseDependencies();
 	});
 
 	const bodySource = $derived(
@@ -204,69 +169,7 @@
 		return num.toString();
 	}
 
-	async function buildSingleDownload(
-		project: MarketProject,
-		version: MarketVersion,
-	): Promise<ModDownloadInfo | null> {
-		let url = version.primaryFileUrl;
-		const projectId =
-			project.source === "curseforge"
-				? (project.curseforgeProjectId ?? project.id)
-				: (project.modrinthProjectId ?? project.id);
-
-		if (project.source === "curseforge" && !url) {
-			url =
-				(await getCurseForgeFileDownloadUrl(
-					Number(projectId),
-					Number(version.id),
-				)) ?? "";
-		}
-
-		if (!url) return null;
-
-		return {
-			source: project.source === "curseforge" ? "curseforge" : "modrinth",
-			url,
-			filename: version.primaryFileName,
-			project_id: projectId,
-			version_id: version.id,
-		};
-	}
-
-	async function handleDownloadAnyway() {
-		if (
-			disposed ||
-			!selectedVersion ||
-			contentType !== "mods" ||
-			isPackProtected(project.installed)
-		)
-			return;
-		if (
-			project.installed &&
-			(!canManageVersions ||
-				versionActionsDisabled ||
-				selectedVersion.isInstalled ||
-				!isVersionCompatible(selectedVersion))
-		)
-			return;
-		const generation = ++installGeneration;
-		installing = true;
-		actionError = null;
-		try {
-			const single = await buildSingleDownload(project, selectedVersion);
-			if (disposed || generation !== installGeneration) return;
-			if (!single) throw new Error("No download URL available");
-			await onInstallQueue([single], true);
-		} catch (e) {
-			if (disposed || generation !== installGeneration) return;
-			actionError = String(e ?? "Install failed");
-		} finally {
-			if (!disposed && generation === installGeneration)
-				installing = false;
-		}
-	}
-
-	async function handleInstall() {
+	async function handleInstall(force = false) {
 		if (disposed || !selectedVersion || isPackProtected(project.installed))
 			return;
 		if (
@@ -274,7 +177,7 @@
 			(!canManageVersions ||
 				versionActionsDisabled ||
 				selectedVersion.isInstalled ||
-				!isVersionCompatible(selectedVersion))
+				(!force && !isVersionCompatible(selectedVersion)))
 		)
 			return;
 		const generation = ++installGeneration;
@@ -283,77 +186,15 @@
 		actionError = null;
 
 		try {
-			if (contentType !== "mods") {
-				const single = await buildSingleDownload(
-					project,
-					selectedVersion,
-				);
-				if (disposed || generation !== installGeneration) return;
-				if (!single) {
-					throw new Error("No download URL available");
-				}
-				await onInstallQueue([single]);
-				return;
-			}
-
-			modalOpen = true;
-			resolvingDeps = true;
-			modalError = null;
-			depTree = [];
-			depConflicts = [];
-			installedProjectIds = new Set();
-
-			const result = await onPrepareInstall();
-			if (disposed || generation !== installGeneration) return;
-			depTree = result.tree;
-			depConflicts = result.conflicts;
-			installedProjectIds = result.installedProjectIds;
+			await onInstall(force);
 		} catch (e) {
 			if (disposed || generation !== installGeneration) return;
-			modalError = String(e ?? "Install failed");
 			actionError = String(e ?? "Install failed");
 		} finally {
 			if (!disposed && generation === installGeneration) {
-				resolvingDeps = false;
 				installing = false;
 			}
 		}
-	}
-
-	async function handleConfirmInstall(
-		queue: ModDownloadInfo[],
-		force = false,
-	) {
-		if (disposed || downloading) return;
-		downloading = true;
-		installing = true;
-		actionError = null;
-		try {
-			await onInstallQueue(queue, force);
-			if (disposed) return;
-			modalOpen = false;
-			releaseDependencies();
-		} catch (e) {
-			if (disposed) return;
-			if (e instanceof DOMException && e.name === "AbortError") {
-				handleCancelInstall();
-				return;
-			}
-			actionError = String(e ?? "Install failed");
-			modalError = String(e ?? "Install failed");
-		} finally {
-			downloading = false;
-			if (!disposed) installing = false;
-		}
-	}
-
-	function handleCancelInstall() {
-		installGeneration++;
-		resolvingDeps = false;
-		installing = downloading;
-		modalOpen = false;
-		modalError = null;
-		releaseDependencies();
 	}
 
 	const modrinthTypePath = $derived(
@@ -499,7 +340,6 @@
 									class="market-detail-btn secondary"
 									disabled={localActionsDisabled ||
 										installing ||
-										resolvingDeps ||
 										detail.loading}
 									onclick={onRefreshVersions}
 								>
@@ -533,7 +373,7 @@
 										type="button"
 										class="market-detail-btn secondary"
 										disabled={versionActionsDisabled}
-										onclick={handleInstall}
+										onclick={() => handleInstall()}
 									>
 										{t("market.modVersions.change")}
 									</button>
@@ -542,13 +382,13 @@
 											type="button"
 											class="market-detail-btn secondary"
 											title={t(
-												"market.detail.dependencies.downloadAnywayHint",
+												"market.dependencies.downloadAnywayHint",
 											)}
 											disabled={versionActionsDisabled}
-											onclick={handleDownloadAnyway}
+											onclick={() => handleInstall(true)}
 										>
 											{t(
-												"market.detail.dependencies.downloadAnyway",
+												"market.dependencies.downloadAnyway",
 											)}
 										</button>
 									{/if}
@@ -614,14 +454,14 @@
 									(contentType !== "mods" &&
 										!selectedVersion.primaryFileUrl &&
 										project.source !== "curseforge")}
-								onclick={handleInstall}
+								onclick={() => handleInstall()}
 							>
 								{#if installing}
 									<Loading class="detail-version-spinner" />
 								{/if}
 								{contentType === "mods"
 									? t(
-											"market.detail.dependencies.downloadWithDependencies",
+											"market.dependencies.downloadWithDependencies",
 										)
 									: t("market.detail.install")}
 							</button>
@@ -630,14 +470,12 @@
 									type="button"
 									class="market-detail-btn secondary"
 									title={t(
-										"market.detail.dependencies.downloadAnywayHint",
+										"market.dependencies.downloadAnywayHint",
 									)}
 									disabled={installing}
-									onclick={handleDownloadAnyway}
+									onclick={() => handleInstall(true)}
 								>
-									{t(
-										"market.detail.dependencies.downloadAnyway",
-									)}
+									{t("market.dependencies.downloadAnyway")}
 								</button>
 							{/if}
 						</div>
@@ -646,7 +484,7 @@
 
 				{#if contentType === "mods"}
 					<p class="version-hint">
-						{t("market.detail.dependencies.downloadAnywayWarning")}
+						{t("market.dependencies.downloadAnywayWarning")}
 					</p>
 				{/if}
 
@@ -700,26 +538,6 @@
 		</div>
 	</div>
 </div>
-
-<MarketDependenciesModal
-	bind:open={modalOpen}
-	projectTitle={project.title}
-	replacing={canManageVersions}
-	tree={depTree}
-	conflicts={depConflicts}
-	{installedProjectIds}
-	resolving={resolvingDeps}
-	downloading={installing}
-	error={modalError}
-	onConfirm={handleConfirmInstall}
-	onForce={(queue) => handleConfirmInstall(queue, true)}
-	onOpenDependency={(dep) => {
-		handleCancelInstall();
-		onOpenProject?.(dep.source, dep.project_id);
-	}}
-	onCancel={handleCancelInstall}
-	onclose={handleCancelInstall}
-/>
 
 <style>
 	.version-management {

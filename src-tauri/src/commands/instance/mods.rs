@@ -30,6 +30,7 @@ pub struct ModDto {
     pub project_id: Option<String>,
     pub version_id: Option<String>,
     pub slug: Option<String>,
+    pub redistribution_allowed: bool,
     pub pack_name: Option<String>,
     pub pack_locked: bool,
     pub pack_modified: bool,
@@ -86,6 +87,12 @@ pub struct PerFileCacheEntry {
     pub sha1: String,
     pub metadata: Option<AddonMetaNoIcon>,
     pub source: ModSource,
+    #[serde(default = "distribution_allowed")]
+    pub redistribution_allowed: bool,
+}
+
+fn distribution_allowed() -> bool {
+    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -416,6 +423,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                             project_id: entry.source.project_id().map(|s| s.to_string()),
                             version_id: entry.source.version_id().map(str::to_owned),
                             slug: entry.source.slug().map(|s| s.to_string()),
+                            redistribution_allowed: true,
                         }
                     }
                     None => ModDto {
@@ -439,6 +447,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
                         project_id: None,
                         version_id: None,
                         slug: None,
+                        redistribution_allowed: true,
                     },
                 }
             })
@@ -478,6 +487,7 @@ pub async fn get_instance_resourcepacks(id: String) -> Result<Vec<ModDto>, Strin
             project_id: None,
             version_id: None,
             slug: None,
+            redistribution_allowed: true,
         })
         .collect();
 
@@ -671,6 +681,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                             project_id: entry.source.project_id().map(|s| s.to_string()),
                             version_id: entry.source.version_id().map(str::to_owned),
                             slug: entry.source.slug().map(|s| s.to_string()),
+                            redistribution_allowed: true,
                         }
                     }
                     None => ModDto {
@@ -694,6 +705,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
                         project_id: None,
                         version_id: None,
                         slug: None,
+                        redistribution_allowed: true,
                     },
                 }
             })
@@ -733,6 +745,7 @@ pub async fn get_instance_shaderpacks(id: String) -> Result<Vec<ModDto>, String>
             project_id: None,
             version_id: None,
             slug: None,
+            redistribution_allowed: true,
         })
         .collect();
 

@@ -1,12 +1,13 @@
 import type {
+	CurseForgeFile,
+	CurseForgeFileDependency,
+	CurseForgeProject,
+	InstanceDto,
 	ModDto,
 	ModrinthDependency,
 	ModrinthProject,
 	ModrinthProjectFull,
 	ModrinthVersion,
-	CurseForgeProject,
-	CurseForgeFile,
-	InstanceDto,
 } from "./types";
 
 export type MarketSource = "local" | "modrinth" | "curseforge";
@@ -35,6 +36,7 @@ export interface MarketProject {
 	hasUpdate?: boolean;
 	disabled?: boolean;
 	hasRemoteData?: boolean;
+	redistributionAllowed?: boolean;
 }
 
 export interface MarketVersion {
@@ -48,6 +50,9 @@ export interface MarketVersion {
 	isInstalled: boolean;
 	primaryFileUrl: string;
 	primaryFileName: string;
+	primaryFileSha1?: string;
+	/** CurseForge keeps the file off the CDN when the author forbids redistribution. */
+	redistributionAllowed: boolean;
 	dependencies: MarketDependency[];
 }
 
@@ -126,10 +131,30 @@ function extractCurseForgeLoaders(file: CurseForgeFile): string[] {
 		.map(normalizeCurseForgeLoader);
 }
 
+export function curseforgeDependencyToMarket(
+	dep: CurseForgeFileDependency,
+): MarketDependency | null {
+	const dependencyType =
+		dep.relationType === 2
+			? "optional"
+			: dep.relationType === 3
+				? "required"
+				: dep.relationType === 5
+					? "incompatible"
+					: null;
+	if (!dependencyType || dep.modId == null) return null;
+	return {
+		projectId: String(dep.modId),
+		versionId: dep.fileId != null ? String(dep.fileId) : null,
+		dependencyType,
+	};
+}
+
 export function curseforgeVersionToMarket(
 	file: CurseForgeFile,
 	installedFileId?: string | number,
 	installedSha1?: string,
+	distributionAllowed = true,
 ): MarketVersion {
 	return {
 		id: String(file.id),
@@ -156,7 +181,12 @@ export function curseforgeVersionToMarket(
 					file.id === Number(installedFileId),
 		primaryFileUrl: file.downloadUrl ?? "",
 		primaryFileName: file.fileName,
-		dependencies: [],
+		primaryFileSha1: file.hashes?.find((hash) => hash.algo === 1)?.value,
+		redistributionAllowed: distributionAllowed,
+		dependencies: file.dependencies.flatMap((dep) => {
+			const mapped = curseforgeDependencyToMarket(dep);
+			return mapped ? [mapped] : [];
+		}),
 	};
 }
 
@@ -183,6 +213,7 @@ export function localModToMarket(mod: ModDto): MarketProject {
 		disabled: !mod.enabled,
 		hasRemoteData: source !== "local",
 		slug: mod.slug ?? undefined,
+		redistributionAllowed: mod.redistribution_allowed,
 	};
 }
 
@@ -270,6 +301,8 @@ export function modrinthVersionToMarket(
 			: version.id === installedVersionId,
 		primaryFileUrl: primaryFile?.url ?? "",
 		primaryFileName: primaryFile?.filename ?? "",
+		primaryFileSha1: primaryFile?.hashes?.sha1,
+		redistributionAllowed: true,
 		dependencies: (version.dependencies ?? []).map(
 			modrinthDependencyToMarket,
 		),

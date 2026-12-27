@@ -91,6 +91,7 @@ pub(super) async fn copy_source_cache(
                 metadata: cached
                     .metadata
                     .or_else(|| AddonManager::get_mod_metadata_only(&target_path)),
+                redistribution_allowed: cached.redistribution_allowed,
                 source: cached.source,
             };
             let data = postcard::to_stdvec(&entry).map_err(|e| e.to_string())?;

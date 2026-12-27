@@ -1,103 +1,102 @@
 import type { ModDownloadInfo } from "#lib/api/cubicApi.js";
-import type {
-	DependencyRequest,
-	DependencyResolutionResult,
-	ResolvedDependency,
-} from "#lib/types/dependency.js";
 import type { ModDto } from "#lib/types/types.js";
 import { t } from "#lib/i18n/index.js";
 
-/** Required-only installation: never silently overwrite an existing local file. */
-export function requiredDownloadQueue(
-	resolution: DependencyResolutionResult,
+/** Provider-agnostic key: CurseForge and Modrinth use different slug/id formats. */
+export function projectAlias(value: string): string {
+	return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Providers differ in separators (`+` vs `-`) for the same file name. */
+export function fileAlias(value: string): string {
+	return projectAlias(value.replace(/\.disabled$/i, ""));
+}
+
+/**
+ * Jar name without its version or loader markers. This is the last identity
+ * signal when the same mod comes from both providers at different versions:
+ * `fabric-api-0.100.4+1.21.jar` and `fabric-api-0.100.2+1.21.jar` share
+ * `fabric-api`.
+ */
+export function modNameStem(value: string): string {
+	const name = value.replace(/\.disabled$/i, "").replace(/\.(jar|zip)$/i, "");
+	const withoutVersion = name.replace(/[-_.+ ]?\d.*$/, "");
+	const withoutLoader = withoutVersion.replace(
+		/[-_.+ ](fabric|forge|neoforge|quilt|liteloader|cauldron|mc)$/i,
+		"",
+	);
+	return projectAlias(withoutLoader);
+}
+
+export interface QueueProject {
+	project_id: string;
+	title: string;
+	icon_url?: string | null;
+}
+
+export interface QueueEntry {
+	source: "modrinth" | "curseforge";
+	project: QueueProject;
+	file: ModDownloadInfo;
+}
+
+/**
+ * Builds one download batch and rejects anything that would overwrite a file
+ * from another project, either on disk or earlier in the same batch.
+ */
+export function mergeDownloadQueue(
+	entries: QueueEntry[],
 	installed: ModDto[],
-	root: DependencyRequest,
 ): ModDownloadInfo[] {
-	const identity = (source: string, id: string) => `${source}:${id}`;
-	const existing = new Map(
-		installed
-			.filter((mod) => mod.project_id)
-			.map((mod) => [identity(mod.source, mod.project_id!), mod]),
-	);
-	const filenames = new Set(
-		installed.map((mod) =>
-			mod.filename.replace(/\.disabled$/i, "").toLowerCase(),
-		),
-	);
-	const queued = new Map<string, ModDownloadInfo>();
-	const visited = new Set<string>();
-	const required = new Set<string>();
-	let foundRoot = false;
-	function walk(nodes: ResolvedDependency[]) {
-		for (const node of nodes) {
-			if (node.kind === "optional" || node.kind === "embedded") continue;
-			const key = identity(node.source, node.project_id);
-			const local = existing.get(key);
-			if (node.kind === "incompatible") {
-				if (local && local.enabled)
-					throw new Error(
-						t("market.quickInstall.conflict", { name: node.title }),
-					);
-				continue;
-			}
-			if (!node.version_id || !node.filename || !node.download_url)
-				throw new Error(t("market.quickInstall.noCompatibleVersion"));
-			required.add(key);
-			if (
-				key === identity(root.source, root.project_id) &&
-				node.version_id === root.version_id
-			)
-				foundRoot = true;
-			if (visited.has(key)) continue;
-			visited.add(key);
-			if (local) {
-				if (!local.enabled)
-					throw new Error(
-						t("market.quickInstall.disabledDependency", {
-							name: local.name,
-						}),
-					);
-			} else {
-				if (!node.download_url || !node.filename || !node.version_id)
-					throw new Error(
-						t("market.quickInstall.noDownload", {
-							name: node.title,
-						}),
-					);
-				const filename = node.filename
-					.replace(/\.disabled$/i, "")
-					.toLowerCase();
-				if (filenames.has(filename))
-					throw new Error(
-						t("market.quickInstall.fileExists", {
-							name: node.filename,
-						}),
-					);
-				filenames.add(filename);
-				queued.set(key, {
-					source: node.source,
-					project_id: node.project_id,
-					version_id: node.version_id,
-					url: node.download_url,
-					filename: node.filename,
-					projectTitle: node.title,
-					iconUrl: node.icon_url ?? undefined,
-				});
-			}
-			walk(node.children);
+	const queue: ModDownloadInfo[] = [];
+	const filenames = new Map<string, string>();
+	const projects = new Set<string>();
+	const stems = new Map<string, string>();
+
+	for (const { source, project, file } of entries) {
+		const filename = fileAlias(file.filename);
+		const projectKey = `${source}:${project.project_id}`;
+		if (projects.has(projectKey)) continue;
+		const stem = modNameStem(file.filename);
+		if (stem.length >= 4) {
+			const stemProject = stems.get(stem);
+			if (stemProject && stemProject !== projectKey) continue;
+			stems.set(stem, projectKey);
 		}
-	}
-	walk(resolution.tree);
-	if (!foundRoot)
-		throw new Error(
-			t("market.quickInstall.noDownload", { name: root.project_id }),
+		const conflict = installed.some(
+			(mod) =>
+				fileAlias(mod.filename) === filename &&
+				!(
+					mod.source === source &&
+					mod.project_id === project.project_id
+				),
 		);
-	if (
-		resolution.conflicts.some((conflict) =>
-			required.has(identity(conflict.source, conflict.project_id)),
-		)
-	) {
-		throw new Error(t("market.quickInstall.dependencyConflict"));
+		const queuedProject = filenames.get(filename);
+		if (conflict || (queuedProject && queuedProject !== projectKey)) {
+			throw new Error(
+				t("market.quickInstall.fileExists", { name: file.filename }),
+			);
+		}
+		projects.add(projectKey);
+		filenames.set(filename, projectKey);
+		queue.push({
+			...file,
+			source,
+			project_id: project.project_id,
+			projectTitle: project.title,
+			iconUrl: project.icon_url ?? undefined,
+		});
 	}
-	return [...queued.values()];
+
+	return queue;
+}
+
+/** Single-mod install: only the selected version, never files already present. */
+export function downloadQueue(
+	source: "modrinth" | "curseforge",
+	project: QueueProject,
+	file: ModDownloadInfo,
+	installed: ModDto[],
+): ModDownloadInfo[] {
+	return mergeDownloadQueue([{ source, project, file }], installed);
 }

@@ -13,7 +13,6 @@ export async function replaceInstanceMod(
 		filename: string;
 		expected_sha1: string;
 		target: ModVersionRef;
-		downloads: ModVersionRef[];
 	},
 ) {
 	const filename = await invoke<string>("replace_instance_mod", {

@@ -167,7 +167,6 @@ pub fn run() {
             commands::instance::migration::cancel_launcher_migration,
             commands::instance::upload_custom_icon,
             commands::instance::reset_instance_icon,
-            commands::dependencies::resolve_mod_dependencies,
             // Downloads
             commands::download::add_to_queue,
             commands::download::get_available_versions,
@@ -246,6 +245,7 @@ pub fn run() {
             commands::market::get_modrinth_project,
             commands::market::get_modrinth_project_versions,
             commands::market::get_modrinth_version,
+            commands::market::get_modrinth_versions_by_hashes,
             commands::market::get_modrinth_latest_versions,
             commands::market::search_curseforge,
             commands::market::search_curseforge_modpacks,

@@ -1,643 +1,610 @@
 <script lang="ts">
-	import { t } from "#lib/i18n/index.js";
-	import Loading from "#lib/icons/Loading.svelte";
 	import ModalBase from "#lib/components/layout/ModalBase.svelte";
-	import type { ModDownloadInfo } from "#lib/api/cubicApi.js";
-	import type {
-		InstallConflict,
-		ResolvedDependency,
-	} from "#lib/types/dependency.js";
+	import CubicLogo from "./CubicLogo.svelte";
+	import Icon from "#lib/icons/Icon.svelte";
+	import Loading from "#lib/icons/Loading.svelte";
 	import { SvelteSet } from "svelte/reactivity";
+	import { marketIconSrc } from "#lib/utils/marketIcons.js";
+	import {
+		hasBlockedDependency,
+		isDependencySelected,
+		selectedMissingDependencies,
+		type DependencySource,
+		type ResolvedDependency,
+	} from "#lib/utils/modDependencies.js";
+	import type { DependencyPrompt } from "#lib/state/marketState.svelte.js";
+	import { t } from "#lib/i18n/index.js";
 
 	let {
-		open = $bindable(false),
-		projectTitle,
-		replacing = false,
-		tree = [],
-		conflicts = [],
-		installedProjectIds = new Set<string>(),
-		resolving = false,
-		downloading = false,
-		error = null,
+		prompt,
+		selectedOptionalKeys,
 		onConfirm,
-		onForce,
-		onOpenDependency,
+		onDownloadAnyway,
 		onCancel,
-		onclose,
+		onToggleOptional,
+		onEnableDependency,
+		onOpenProject,
 	}: {
-		open?: boolean;
-		projectTitle: string;
-		replacing?: boolean;
-		tree?: ResolvedDependency[];
-		conflicts?: InstallConflict[];
-		installedProjectIds?: Set<string>;
-		resolving?: boolean;
-		downloading?: boolean;
-		error?: string | null;
-		onConfirm?: (queue: ModDownloadInfo[]) => void;
-		onForce?: (queue: ModDownloadInfo[]) => void;
-		onOpenDependency?: (dep: ResolvedDependency) => void;
-		onCancel?: () => void;
-		onclose?: () => void;
+		prompt: DependencyPrompt | null;
+		selectedOptionalKeys: ReadonlySet<string>;
+		onConfirm: () => void;
+		onDownloadAnyway?: () => void;
+		onCancel: () => void;
+		onToggleOptional: (key: string) => void;
+		onEnableDependency: (filename: string) => void;
+		onOpenProject?: (source: DependencySource, projectId: string) => void;
 	} = $props();
 
-	function conflictLabel(conflict: InstallConflict): string {
-		const key = `market.detail.dependencies.conflictType.${conflict.type}`;
-		const value = t(key as never);
-		return value === key ? conflict.type : value;
-	}
-
-	function conflictHint(conflict: InstallConflict): string {
-		if (conflict.reason && conflict.type === "unresolved")
-			return conflict.reason;
-		const name = conflict.title;
-		switch (conflict.type) {
-			case "incompatible":
-				return t(
-					"market.detail.dependencies.conflictHint.incompatible",
-					{ name },
-				);
-			case "disabled":
-				return t("market.detail.dependencies.conflictHint.disabled", {
-					name,
-				});
-			case "version_mismatch":
-				return conflict.installed_version
-					? t(
-							"market.detail.dependencies.conflictHint.versionInstalled",
-							{ name, version: conflict.installed_version },
-						)
-					: t("market.detail.dependencies.conflictHint.version", {
-							name,
-						});
-			default:
-				return "";
-		}
-	}
-
-	function conflictParents(conflict: InstallConflict): string {
-		return t("market.detail.dependencies.requestedBy", {
-			names: conflict.requested_by
-				.map((origin) => origin.project_id)
-				.join(", "),
-		});
-	}
-
-	let selectedOptionalIds = new SvelteSet<string>();
-	let queue = $state<ModDownloadInfo[]>([]);
-
-	$effect(() => {
-		// Clean optional selections when the dependency tree changes
-		void tree;
-		selectedOptionalIds.clear();
-	});
-
-	$effect(() => {
-		// Recompute download queue whenever the tree or optional selections
-		// change so the displayed count and the confirmed queue stay in sync.
-		void selectedOptionalIds.size;
-		void tree;
-		queue = computeQueue(tree);
-	});
-
-	const fatalConflict = $derived(
-		conflicts.some((conflict) => conflict.fatal),
+	let open = $derived(prompt !== null);
+	const brokenIcons = new SvelteSet<string>();
+	const required = $derived(
+		prompt
+			? prompt.dependencies.filter(
+					(dependency) =>
+						dependency.kind === "required" &&
+						!dependency.optionalAncestor,
+				)
+			: [],
+	);
+	const optional = $derived(
+		prompt
+			? prompt.dependencies.filter(
+					(dependency) => dependency.kind === "optional",
+				)
+			: [],
+	);
+	const gated = $derived(
+		prompt
+			? prompt.dependencies.filter(
+					(dependency) =>
+						dependency.kind === "required" &&
+						!!dependency.optionalAncestor,
+				)
+			: [],
+	);
+	const missing = $derived(
+		prompt
+			? selectedMissingDependencies(
+					prompt.dependencies,
+					selectedOptionalKeys,
+				)
+			: [],
+	);
+	const blocked = $derived(
+		prompt
+			? hasBlockedDependency(prompt.dependencies, selectedOptionalKeys)
+			: false,
 	);
 
-	// The bypass installs the selected version only, so its queue must contain
-	// the root node and nothing else.
-	const forceQueue = $derived.by((): ModDownloadInfo[] => {
-		const root = tree[0];
-		if (!root?.download_url || !root.filename) return [];
-		return [
-			{
-				source: root.source,
-				url: root.download_url,
-				filename: root.filename,
-				projectTitle: root.title,
-				iconUrl: root.icon_url ?? undefined,
-				project_id: root.project_id,
-				version_id: root.version_id ?? undefined,
-			},
-		];
-	});
-
-	function isInstalled(dep: ResolvedDependency): boolean {
-		return installedProjectIds.has(dep.project_id);
+	function sourceLabel(source: "modrinth" | "curseforge") {
+		return source === "curseforge" ? "CurseForge" : "Modrinth";
 	}
 
-	function badgeLabel(kind: ResolvedDependency["kind"]): string {
-		const key = `market.detail.dependencies.dependencyKind.${kind}`;
-		const value = t(key as never);
-		return value === key ? kind : value;
+	function versionLabel(dependency: ResolvedDependency) {
+		const type = dependency.version?.versionType;
+		return type === "beta"
+			? t("market.dependencies.beta")
+			: type === "alpha"
+				? t("market.dependencies.alpha")
+				: t("market.dependencies.release");
 	}
 
-	function toggleOptional(projectId: string) {
-		if (selectedOptionalIds.has(projectId)) {
-			selectedOptionalIds.delete(projectId);
-		} else {
-			selectedOptionalIds.add(projectId);
-		}
+	function gatedBy(key: string) {
+		return gated.filter(
+			(dependency) => dependency.optionalAncestor === key,
+		);
 	}
 
-	function hasVisibleChildren(dep: ResolvedDependency): boolean {
-		if (
-			dep.kind === "optional" &&
-			!selectedOptionalIds.has(dep.project_id)
-		) {
-			return false;
-		}
-		return dep.children.length > 0;
+	function markBroken(key: string) {
+		brokenIcons.add(key);
 	}
-
-	function computeQueue(deps: ResolvedDependency[]): ModDownloadInfo[] {
-		const result: ModDownloadInfo[] = [];
-		const seen = new SvelteSet<string>();
-
-		function walk(items: ResolvedDependency[]) {
-			for (const dep of items) {
-				if (dep.kind === "incompatible") continue;
-				if (dep.kind === "embedded") continue;
-				if (isInstalled(dep)) {
-					walk(dep.children);
-					continue;
-				}
-				if (
-					dep.kind === "optional" &&
-					!selectedOptionalIds.has(dep.project_id)
-				) {
-					continue;
-				}
-				if (!dep.download_url || !dep.filename) {
-					continue;
-				}
-				const key = dep.filename.toLowerCase();
-				if (seen.has(key)) continue;
-
-				seen.add(key);
-				result.push({
-					source: dep.source,
-					url: dep.download_url,
-					filename: dep.filename,
-					projectTitle: dep.title,
-					iconUrl: dep.icon_url ?? undefined,
-					project_id: dep.project_id,
-					version_id: dep.version_id ?? undefined,
-				});
-				walk(dep.children);
-			}
-		}
-
-		walk(deps);
-		return result;
-	}
-
-	function handleConfirm() {
-		if (queue.length === 0) return;
-		onConfirm?.(queue);
-	}
-
-	function handleForce() {
-		if (forceQueue.length === 0) return;
-		onForce?.(forceQueue);
-	}
-
-	function handleCancel() {
-		open = false;
-		onCancel?.();
-	}
-
-	function installButtonLabel(count: number): string {
-		if (replacing) return t("market.modVersions.confirm", { count });
-		return t("market.detail.dependencies.downloadWithDependencies");
-	}
-
-	const queueCount = $derived(queue.length);
 </script>
 
 <ModalBase
 	bind:open
-	title={t(
-		replacing
-			? "market.modVersions.previewTitle"
-			: "market.detail.dependencies.title",
-		{ title: projectTitle },
-	)}
-	width="650px"
-	closeDisabled={downloading}
-	onclose={() => {
-		onclose?.();
-	}}
+	title={t("market.dependencies.title")}
+	width="560px"
+	scrollBody
+	closeDisabled={prompt?.busy}
+	onclose={onCancel}
 >
-	<div class="market-dep-preview">
-		{#if resolving}
-			<div class="market-dep-state">
-				<Loading />
-				<p>{t("market.detail.dependencies.resolving")}</p>
-			</div>
-		{:else if error}
-			<div class="market-dep-state market-dep-error">
-				{error}
-			</div>
-		{:else if tree.length === 0}
-			<div class="market-dep-state">
-				{t("market.detail.dependencies.noDependencies", {
-					title: projectTitle,
-				})}
-			</div>
-		{:else}
-			{#if conflicts.length > 0}
-				<div class="market-conflicts-box" class:fatal={fatalConflict}>
-					<strong>
-						{fatalConflict
-							? t("market.detail.dependencies.conflictsBlocked")
-							: t("market.detail.dependencies.conflictsTitle")}
-					</strong>
-					<ul>
-						{#each conflicts as conflict (conflict.project_id + conflict.source)}
-							<li>
-								<span class="market-conflict-kind">
-									{conflictLabel(conflict)}
-								</span>
-								<span class="market-conflict-title">
-									{conflict.title}
-								</span>
-								<span class="market-conflict-hint">
-									{conflictHint(conflict)}
-								</span>
-								{#if conflict.requested_by.length > 0}
-									<span class="market-conflict-parents">
-										{conflictParents(conflict)}
-									</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
+	{#if prompt}
+		<p class="dependency-lead">
+			{t("market.dependencies.subtitle", {
+				name: prompt.project.title,
+			})}
+		</p>
 
-			<div class="market-dep-list">
-				{#each tree as dep (dep.project_id)}
-					{@render dependencyNode(dep)}
+		{#snippet dependencyRow(
+			dependency: ResolvedDependency,
+			selectable: boolean,
+			nested = false,
+		)}
+			{@const iconSrc = marketIconSrc(dependency.icon)}
+			{@const selected = isDependencySelected(
+				dependency,
+				selectedOptionalKeys,
+			)}
+			<li
+				class="dependency-row"
+				class:installed={dependency.installed}
+				class:disabled={!!dependency.disabledFile}
+				class:nested
+				class:selected={selectable && selected}
+				class:error={!dependency.installed &&
+					!dependency.disabledFile &&
+					!!dependency.error}
+			>
+				{#if selectable}
+					<input
+						type="checkbox"
+						checked={selected || dependency.installed}
+						disabled={prompt.busy ||
+							dependency.installed ||
+							(!selected &&
+								(!!dependency.disabledFile ||
+									!dependency.version ||
+									!!dependency.error))}
+						onchange={() => onToggleOptional(dependency.key)}
+						aria-label={t("market.dependencies.select", {
+							name: dependency.title,
+						})}
+					/>
+				{:else}
+					<span class="dependency-lock" aria-hidden="true">
+						<Icon name="ui:lock" size={13} />
+					</span>
+				{/if}
+				<span class="dependency-icon">
+					{#if iconSrc && !brokenIcons.has(dependency.key)}
+						<img
+							src={iconSrc}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							onerror={() => markBroken(dependency.key)}
+						/>
+					{:else}
+						<CubicLogo />
+					{/if}
+				</span>
+				<span class="dependency-info">
+					<strong class="dependency-title">{dependency.title}</strong>
+					<span class="dependency-meta">
+						{sourceLabel(dependency.source)}
+						{#if dependency.installed}
+							· {t("market.dependencies.installed")}
+						{:else if dependency.disabledFile}
+							· {t("market.dependencies.disabled")}
+						{:else if dependency.version}
+							· {dependency.version.versionNumber}
+							· {versionLabel(dependency)}
+						{:else if dependency.error}
+							· {dependency.error}
+						{/if}
+					</span>
+					{#if dependency.pinnedMismatch && dependency.version}
+						<span class="dependency-warning">
+							{t("market.dependencies.pinnedMismatch", {
+								version: dependency.version.versionNumber,
+							})}
+						</span>
+					{/if}
+				</span>
+				{#if dependency.disabledFile}
+					<button
+						type="button"
+						class="dependency-enable"
+						disabled={prompt.busy}
+						onclick={() => {
+							if (dependency.disabledFile) {
+								onEnableDependency(dependency.disabledFile);
+							}
+						}}
+					>
+						{t("market.dependencies.enable")}
+					</button>
+				{/if}
+				{#if onOpenProject}
+					<button
+						type="button"
+						class="dependency-open"
+						title={t("market.dependencies.openPage", {
+							name: dependency.title,
+						})}
+						aria-label={t("market.dependencies.openPage", {
+							name: dependency.title,
+						})}
+						disabled={prompt.busy}
+						onclick={() =>
+							onOpenProject(
+								dependency.source,
+								dependency.projectId,
+							)}
+					>
+						{t("market.dependencies.openPageLabel")}
+					</button>
+				{/if}
+				<span
+					class="dependency-status"
+					class:success={dependency.installed}
+					class:warning={!!dependency.disabledFile}
+					class:muted={selectable &&
+						!selected &&
+						!dependency.installed}
+					class:failure={!dependency.installed &&
+						!dependency.disabledFile &&
+						!!dependency.error}
+				>
+					{#if dependency.installed}
+						<Icon name="ui:check-circle" size={14} />
+						{t("market.dependencies.installed")}
+					{:else if dependency.disabledFile}
+						<Icon name="ui:status-warning" size={14} />
+						{t("market.dependencies.disabled")}
+					{:else if dependency.error}
+						<Icon name="ui:error" size={14} />
+						{t("market.dependencies.unavailable")}
+					{:else if selectable && !selected}
+						{t("market.dependencies.optional")}
+					{:else}
+						<Icon name="ui:download" size={14} />
+						{t("market.dependencies.willInstall")}
+					{/if}
+				</span>
+			</li>
+		{/snippet}
+
+		{#if required.length > 0}
+			<h4 class="dependency-section">
+				{t("market.dependencies.requiredSection")}
+			</h4>
+			<ul class="dependency-list">
+				{#each required as dependency (dependency.key)}
+					{@render dependencyRow(dependency, false)}
 				{/each}
-			</div>
+			</ul>
 		{/if}
-	</div>
+
+		{#if optional.length > 0}
+			<h4 class="dependency-section">
+				{t("market.dependencies.optionalSection")}
+			</h4>
+			<ul class="dependency-list">
+				{#each optional as dependency (dependency.key)}
+					{@render dependencyRow(dependency, true)}
+					{#each gatedBy(dependency.key) as child (child.key)}
+						{#if isDependencySelected(child, selectedOptionalKeys)}
+							{@render dependencyRow(child, false, true)}
+						{/if}
+					{/each}
+				{/each}
+			</ul>
+		{/if}
+
+		{#if prompt.dependencies.length === 0}
+			<p class="dependency-empty">
+				{t("market.dependencies.none")}
+			</p>
+		{/if}
+		{#if blocked}
+			<p class="dependency-error" role="alert">
+				{t("market.dependencies.blocked")}
+			</p>
+		{/if}
+		{#if prompt.error}
+			<p class="dependency-error" role="alert">{prompt.error}</p>
+		{/if}
+	{:else}
+		<p class="dependency-lead">{t("market.dependencies.loading")}</p>
+	{/if}
 
 	{#snippet footer()}
-		<div class="market-dep-footer">
+		<button
+			type="button"
+			class="dependency-btn secondary"
+			disabled={prompt?.busy}
+			onclick={onCancel}
+		>
+			{t("common.cancel")}
+		</button>
+		{#if onDownloadAnyway}
 			<button
 				type="button"
-				class="market-detail-btn secondary"
-				onclick={handleCancel}
-				disabled={resolving || downloading}
+				class="dependency-btn secondary"
+				title={t("market.dependencies.downloadAnywayHint")}
+				disabled={!prompt || prompt.busy}
+				onclick={onDownloadAnyway}
 			>
-				{t("market.detail.dependencies.cancel")}
+				{t("market.dependencies.downloadAnyway")}
 			</button>
-			<button
-				type="button"
-				class="market-detail-btn secondary"
-				title={t("market.detail.dependencies.downloadAnywayHint")}
-				disabled={resolving || downloading || forceQueue.length === 0}
-				onclick={handleForce}
-			>
-				{t("market.detail.dependencies.downloadAnyway")}
-			</button>
-			<button
-				type="button"
-				class="market-detail-btn primary"
-				disabled={resolving ||
-					downloading ||
-					queueCount === 0 ||
-					fatalConflict}
-				onclick={handleConfirm}
-			>
-				{installButtonLabel(queueCount)}
-			</button>
-		</div>
+		{/if}
+		<button
+			type="button"
+			class="dependency-btn primary"
+			disabled={!prompt || prompt.busy || blocked}
+			onclick={onConfirm}
+		>
+			{#if prompt?.busy}
+				<Loading class="dependency-spinner" />
+			{/if}
+			{t("market.dependencies.install", { count: missing.length + 1 })}
+		</button>
 	{/snippet}
 </ModalBase>
 
-{#snippet dependencyNode(dep: ResolvedDependency)}
-	{@const isOptional = dep.kind === "optional"}
-	{@const isIncompatible = dep.kind === "incompatible"}
-	{@const installed = isInstalled(dep)}
-	{@const visibleChildren = hasVisibleChildren(dep)}
-
-	<div
-		class="market-dep-node"
-		class:optional={isOptional}
-		class:incompatible={isIncompatible}
-	>
-		<div class="market-dep-row" style:padding-left="{dep.depth * 14}px">
-			<div class="market-dep-icon">
-				{#if dep.icon_url}
-					<img src={dep.icon_url} alt="" />
-				{:else}
-					<span>🧩</span>
-				{/if}
-			</div>
-			<div class="market-dep-info">
-				<span class="market-dep-title">{dep.title}</span>
-				{#if dep.unresolved_reason}
-					<span class="market-dep-filename error">
-						{dep.unresolved_reason}
-					</span>
-				{:else if dep.filename}
-					<span class="market-dep-filename">{dep.filename}</span>
-				{/if}
-			</div>
-			{#if dep.depth > 0}
-				{@const hasPage =
-					dep.project_id.trim().length > 0 &&
-					dep.title !== dep.project_id}
-				<span
-					class="market-dep-open-wrap"
-					title={hasPage
-						? t("market.detail.dependencies.openPage", {
-								name: dep.title,
-							})
-						: t("market.detail.dependencies.noPage")}
-				>
-					<button
-						type="button"
-						class="market-dep-open"
-						disabled={!hasPage}
-						aria-label={hasPage
-							? t("market.detail.dependencies.openPage", {
-									name: dep.title,
-								})
-							: t("market.detail.dependencies.noPage")}
-						onclick={() => onOpenDependency?.(dep)}
-					>
-						{t("market.detail.dependencies.download")}
-					</button>
-				</span>
-			{/if}
-			<span class="market-dep-badge market-dep-badge-{dep.kind}">
-				{badgeLabel(dep.kind)}
-			</span>
-			{#if installed}
-				<span class="market-dep-badge market-dep-badge-installed">
-					{t("market.detail.dependencies.installed")}
-				</span>
-			{:else if isOptional}
-				<label class="market-optional-toggle">
-					<input
-						type="checkbox"
-						checked={selectedOptionalIds.has(dep.project_id)}
-						onchange={() => toggleOptional(dep.project_id)}
-					/>
-					{t("market.detail.dependencies.include")}
-				</label>
-			{/if}
-		</div>
-		{#if visibleChildren}
-			<div class="market-dep-children">
-				{#each dep.children as child (child.project_id)}
-					{@render dependencyNode(child)}
-				{/each}
-			</div>
-		{/if}
-	</div>
-{/snippet}
-
-<style lang="scss">
-	@use "../../../styles/shared/deps-tree" as *;
-
-	.market-dep-preview {
-		min-height: 220px;
-		max-height: 50vh;
-		overflow-y: auto;
-		padding: 4px;
-	}
-
-	.market-dep-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 14px;
-		color: var(--text-secondary);
+<style>
+	.dependency-lead {
+		margin: 0;
 		font-size: 0.85rem;
-		text-align: center;
-		min-height: 220px;
+		line-height: 1.5;
+		color: var(--text-secondary);
 	}
 
-	.market-dep-error {
-		color: var(--color-error);
-	}
-
-	.market-conflicts-box {
-		background: color-mix(in srgb, var(--color-warning) 8%, transparent);
-		border: var(--border-width) solid
-			color-mix(in srgb, var(--color-warning) 25%, transparent);
-		border-radius: var(--border-radius-sm);
-		padding: 12px 14px;
-		margin-bottom: 16px;
-		color: var(--text-primary);
-		font-size: 0.78rem;
-
-		&.fatal {
-			background: color-mix(in srgb, var(--color-error) 8%, transparent);
-			border-color: color-mix(
-				in srgb,
-				var(--color-error) 25%,
-				transparent
-			);
-		}
-
-		strong {
-			display: block;
-			margin-bottom: 6px;
-			text-transform: uppercase;
-			letter-spacing: 0.5px;
-			font-size: 0.65rem;
-			color: var(--color-warning);
-		}
-
-		&.fatal strong {
-			color: var(--color-error);
-		}
-
-		ul {
-			margin: 0;
-			padding-left: 0;
-			list-style: none;
-		}
-
-		li {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			padding: 6px 0;
-			border-top: 1px solid
-				color-mix(in srgb, var(--border) 60%, transparent);
-
-			&:first-child {
-				border-top: none;
-			}
-		}
-	}
-
-	.market-conflict-kind {
-		font-size: 0.58rem;
+	.dependency-section {
+		margin: 4px 0 0;
+		font-size: 0.68rem;
 		font-weight: 700;
 		text-transform: uppercase;
-		letter-spacing: 0.4px;
+		letter-spacing: 0.8px;
+		color: var(--text-secondary);
+	}
+
+	.dependency-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.dependency-row {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		min-width: 0;
+		padding: 8px 10px;
+		background: var(--surface-input);
+		border: var(--border-width) solid var(--border);
+		border-radius: var(--border-radius-sm);
+	}
+
+	.dependency-row.nested {
+		margin-left: 26px;
+		background: var(--surface-card);
+	}
+
+	.dependency-row.selected {
+		border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+	}
+
+	.dependency-row.installed {
+		border-color: color-mix(
+			in srgb,
+			var(--color-success) 25%,
+			var(--border)
+		);
+	}
+
+	.dependency-row.error {
+		border-color: color-mix(in srgb, var(--color-error) 30%, var(--border));
+	}
+
+	.dependency-row.disabled {
+		border-color: color-mix(
+			in srgb,
+			var(--color-warning) 30%,
+			var(--border)
+		);
+	}
+
+	.dependency-row input[type="checkbox"] {
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+		accent-color: var(--accent);
+		cursor: pointer;
+	}
+
+	.dependency-row input[type="checkbox"]:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+
+	.dependency-lock {
+		display: inline-flex;
+		flex-shrink: 0;
+		color: var(--text-secondary);
+	}
+
+	.dependency-icon {
+		width: 32px;
+		height: 32px;
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		overflow: hidden;
+		border-radius: var(--border-radius-sm);
+		background: var(--surface-card);
+		border: var(--border-width) solid var(--border);
+	}
+
+	.dependency-icon img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.dependency-icon :global(svg) {
+		width: 20px;
+		height: 20px;
+	}
+
+	.dependency-info {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		flex: 1;
+	}
+
+	.dependency-title {
+		font-size: 0.82rem;
+		color: var(--text-primary);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.dependency-meta {
+		font-size: 0.72rem;
+		color: var(--text-secondary);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.dependency-warning {
+		font-size: 0.7rem;
+		line-height: 1.4;
 		color: var(--color-warning);
 	}
 
-	.market-conflicts-box.fatal .market-conflict-kind {
+	.dependency-status {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+		font-size: 0.7rem;
+		font-weight: 700;
+		color: var(--text-secondary);
+	}
+
+	.dependency-status.success {
+		color: var(--color-success);
+	}
+
+	.dependency-status.warning {
+		color: var(--color-warning);
+	}
+
+	.dependency-status.failure {
 		color: var(--color-error);
 	}
 
-	.market-conflict-title {
+	.dependency-status.muted {
+		opacity: 0.7;
 		font-weight: 600;
 	}
 
-	.market-conflict-hint,
-	.market-conflict-parents {
-		color: var(--text-secondary);
-	}
-
-	.market-dep-filename.error {
-		color: var(--color-error);
-	}
-
-	@include deps-tree("market");
-
-	.market-dep-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 8px 10px;
+	.dependency-enable {
+		flex-shrink: 0;
+		padding: 4px 8px;
+		font: inherit;
+		font-size: 0.7rem;
+		font-weight: 700;
+		color: var(--text-primary);
 		background: var(--surface-card);
 		border: var(--border-width) solid var(--border);
 		border-radius: var(--border-radius-sm);
-		min-height: 42px;
-
-		&:hover {
-			background: var(--surface-hover);
-		}
+		cursor: pointer;
 	}
 
-	.market-dep-badge {
-		font-size: 0.58rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.4px;
-		padding: 2px 6px;
-		border-radius: var(--border-radius-sm);
-		flex-shrink: 0;
+	.dependency-enable:hover:not(:disabled) {
+		background: var(--surface-hover);
 	}
-	.market-dep-badge-required {
-		background: color-mix(in srgb, var(--color-success) 12%, transparent);
-		color: var(--color-success);
+
+	.dependency-enable:disabled {
+		opacity: 0.55;
+		cursor: wait;
 	}
-	.market-dep-badge-embedded {
-		background: color-mix(in srgb, var(--color-info) 12%, transparent);
-		color: var(--color-info);
+
+	.dependency-empty {
+		margin: 0;
+		font-size: 0.8rem;
+		color: var(--text-secondary);
 	}
-	.market-dep-badge-optional {
-		background: color-mix(in srgb, var(--color-warning) 12%, transparent);
-		color: var(--color-warning);
-	}
-	.market-dep-badge-incompatible {
-		background: color-mix(in srgb, var(--color-error) 12%, transparent);
+
+	.dependency-error {
+		margin: 0;
+		font-size: 0.75rem;
 		color: var(--color-error);
-	}
-	.market-dep-badge-installed {
-		background: color-mix(in srgb, var(--color-success) 12%, transparent);
-		color: var(--color-success);
+		overflow-wrap: anywhere;
 	}
 
-	.market-dep-open-wrap {
+	.dependency-btn {
 		display: inline-flex;
-		flex-shrink: 0;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 14px;
+		border: none;
+		border-radius: var(--border-radius-sm);
+		font: inherit;
+		font-size: 0.78rem;
+		font-weight: 700;
+		cursor: pointer;
 	}
 
-	.market-dep-open {
-		padding: 2px 8px;
+	.dependency-btn.secondary {
+		background: var(--surface-input);
+		color: var(--text-primary);
+		border: var(--border-width) solid var(--border);
+	}
+
+	.dependency-btn.secondary:hover:not(:disabled) {
+		background: var(--surface-hover);
+	}
+
+	.dependency-btn.primary {
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+
+	.dependency-btn.primary:hover:not(:disabled) {
+		background: var(--accent-hover);
+	}
+
+	.dependency-btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	:global(.dependency-spinner) {
+		width: 14px;
+		height: 14px;
+	}
+
+	button:focus-visible,
+	input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	.dependency-open {
+		flex-shrink: 0;
+		padding: 4px 8px;
+		font: inherit;
+		font-size: 0.7rem;
+		font-weight: 700;
+		color: var(--text-secondary);
+		background: var(--surface-card);
 		border: var(--border-width) solid var(--border);
 		border-radius: var(--border-radius-sm);
-		background: var(--surface-input);
-		color: var(--text-secondary);
-		font: inherit;
-		font-size: 0.72rem;
 		cursor: pointer;
-		flex-shrink: 0;
 		transition:
 			background 0.15s ease,
 			color 0.15s ease;
 	}
 
-	.market-dep-open:hover:not(:disabled) {
+	.dependency-open:hover:not(:disabled) {
 		background: var(--surface-hover);
 		color: var(--text-primary);
 	}
 
-	.market-dep-open:disabled {
-		cursor: not-allowed;
-		opacity: 0.5;
-	}
-
-	.market-optional-toggle input {
-		cursor: pointer;
-		accent-color: var(--accent);
-	}
-
-	.market-dep-footer {
-		display: flex;
-		justify-content: flex-end;
-		gap: 10px;
-		padding-top: 14px;
-		border-top: 1px solid var(--border);
-		margin-top: 12px;
-	}
-
-	.market-detail-btn {
-		padding: 8px 16px;
-		border-radius: var(--border-radius-sm);
-		font-size: 0.85rem;
-		font-weight: 600;
-		cursor: pointer;
-		border: 1px solid transparent;
-		transition:
-			background 0.15s ease,
-			color 0.15s ease,
-			border-color 0.15s ease,
-			opacity 0.15s ease;
-	}
-
-	.market-detail-btn.secondary {
-		background: var(--surface-input);
-		color: var(--text-primary);
-		border-color: var(--border);
-	}
-
-	.market-detail-btn.secondary:hover:not(:disabled) {
-		background: var(--surface-hover);
-	}
-
-	.market-detail-btn.primary {
-		background: var(--accent);
-		color: var(--accent-text);
-	}
-
-	.market-detail-btn.primary:hover:not(:disabled) {
-		background: var(--accent-hover);
-	}
-
-	.market-detail-btn:focus-visible,
-	.market-dep-open:focus-visible,
-	.market-optional-toggle input:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-
-	.market-detail-btn:disabled {
-		opacity: 0.5;
+	.dependency-open:disabled {
+		opacity: 0.55;
 		cursor: not-allowed;
 	}
 </style>

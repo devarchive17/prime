@@ -1,25 +1,24 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import {
-	deleteInstanceFile,
 	addInstanceFile,
-	getInstanceMods,
+	deleteInstanceFile,
+	downloadMods,
+	downloadResourcePacks,
+	downloadShaderPacks,
+	getCurseForgeFileDownloadUrl,
+	getCurseForgeProject,
+	getCurseForgeProjectDescription,
+	getCurseForgeProjectFiles,
 	getInstanceModIcons,
+	getInstanceMods,
 	getInstanceResourcePacks,
 	getInstanceShaderPacks,
 	getModrinthProject,
 	getModrinthProjectVersions,
-	searchModrinth,
-	searchCurseForge,
-	getCurseForgeProject,
-	getCurseForgeProjectFiles,
-	getCurseForgeProjectDescription,
-	getCurseForgeFileDownloadUrl,
-	toggleInstanceMod,
-	downloadMods,
-	downloadResourcePacks,
-	downloadShaderPacks,
-	resolveModDependencies,
 	type ModDownloadInfo,
+	searchCurseForge,
+	searchModrinth,
+	toggleInstanceMod,
 } from "#lib/api/cubicApi.js";
 import { registerModsRefreshCallback } from "#lib/api/launcherService.js";
 import {
@@ -30,32 +29,27 @@ import {
 } from "#lib/api/containerContent.js";
 import { getInstanceModpack } from "#lib/api/modpackApi.js";
 import {
-	replaceInstanceMod,
 	type ModVersionRef,
+	replaceInstanceMod,
 } from "#lib/api/modVersionsApi.js";
 import {
-	modrinthProjectToMarket,
-	modrinthVersionToMarket,
+	type ContentType,
 	curseforgeProjectToMarket,
 	curseforgeVersionToMarket,
-	parseInstanceVersion,
 	localModToMarket,
 	type MarketProject,
 	type MarketVersion,
-	type ContentType,
+	modrinthProjectToMarket,
+	modrinthVersionToMarket,
+	parseInstanceVersion,
 } from "#lib/types/market.js";
 import type {
+	CurseForgeProject,
 	InstanceDto,
 	ModDto,
 	ModrinthProjectFull,
-	CurseForgeProject,
 } from "#lib/types/types.js";
 import { InstState } from "#lib/types/types.js";
-import type {
-	DependencyRequest,
-	DependencyResolutionResult,
-	DependencySource,
-} from "#lib/types/dependency.js";
 import {
 	showErrorParsed,
 	showSuccess,
@@ -63,22 +57,37 @@ import {
 } from "#lib/state/state.svelte.js";
 import { t } from "#lib/i18n/index.js";
 import { createLocalModIcons } from "#lib/state/localModIcons.js";
-import { requiredDownloadQueue } from "#lib/utils/marketQuickInstall.js";
+import {
+	downloadQueue,
+	fileAlias,
+	mergeDownloadQueue,
+	modNameStem,
+	type QueueEntry,
+} from "#lib/utils/marketQuickInstall.js";
+import {
+	type DependencySource,
+	hasBlockedDependency,
+	matchesInstalledDependency,
+	needsDependencyPrompt,
+	pickPreferredVersion,
+	resolveModDependencies,
+	selectedMissingDependencies,
+	type ResolvedDependency,
+} from "#lib/utils/modDependencies.js";
 import {
 	canUpdateOwnMod,
 	latestModUpdate,
-	requiredUpdateVersions,
 } from "#lib/utils/localModUpdates.js";
 import {
 	isPackProtected,
 	matchesModOwnership,
-	targetsProtectedMod,
 	type ModOwnership,
+	targetsProtectedMod,
 } from "#lib/utils/modpackMods.js";
 import {
+	matchesLocalQuery,
 	reconcileLocalProjects,
 	sameProjectList,
-	matchesLocalQuery,
 } from "#lib/utils/localCatalog.js";
 
 const PAGE_SIZE = 20;
@@ -151,6 +160,7 @@ function otherContentToMarket(item: InstalledContentItem): MarketProject {
 		pack_name: null,
 		pack_locked: false,
 		pack_modified: false,
+		redistribution_allowed: true,
 		storage: item.storage,
 		source_container_id: item.sourceContainerId,
 		broken: item.broken,
@@ -185,6 +195,15 @@ export interface MarketDetailState {
 	curseforgeDescription?: string;
 	versions: MarketVersion[];
 	loading: boolean;
+	error: string | null;
+}
+
+export interface DependencyPrompt {
+	project: MarketProject;
+	version: MarketVersion;
+	dependencies: ResolvedDependency[];
+	origin: "quick" | "detail";
+	busy: boolean;
 	error: string | null;
 }
 
@@ -280,7 +299,9 @@ export function createMarketState(
 	let quickInstallController: AbortController | undefined;
 	let storeDownloadNotice = $state(false);
 	let lastDownloaded = $state.raw<ModDownloadInfo[]>([]);
-	let installPreviewController: AbortController | undefined;
+	let dependencyPrompt = $state<DependencyPrompt | null>(null);
+	let dependencyController: AbortController | undefined;
+	const selectedOptionalKeys = new SvelteSet<string>();
 	let localOperationReport = $state<LocalOperationReport | null>(null);
 	let selectedId = $state<string | null>(null);
 	const detail = $state<MarketDetailState>({
@@ -351,8 +372,10 @@ export function createMarketState(
 	function resetState() {
 		quickInstallController?.abort();
 		quickInstallState = null;
-		installPreviewController?.abort();
-		installPreviewController = undefined;
+		dependencyController?.abort();
+		dependencyController = undefined;
+		dependencyPrompt = null;
+		selectedOptionalKeys.clear();
 		hasModpack = false;
 		invalidateSearch();
 		detailGen++;
@@ -411,9 +434,10 @@ export function createMarketState(
 		resultTotal: number,
 		pageOffset: number,
 	) {
-		if (pageOffset >= loadedCount)
+		if (pageOffset >= loadedCount) {
 			hasMore =
 				mapped.length > 0 && pageOffset + mapped.length < resultTotal;
+		}
 		loadedCount = Math.min(
 			resultTotal,
 			Math.max(loadedCount, pageOffset + mapped.length),
@@ -471,8 +495,9 @@ export function createMarketState(
 			loadingRemote ||
 			loadingMore ||
 			error
-		)
+		) {
 			return;
+		}
 		for (let index = first; index <= last && index < loadedCount; index++) {
 			const cached = getItem(index) !== undefined || pages.has(index);
 			if (!cached) {
@@ -484,10 +509,12 @@ export function createMarketState(
 
 	function sortLocalItems(list: MarketProject[]): MarketProject[] {
 		const sort = filters.localSort;
-		if (sort === "name-asc")
+		if (sort === "name-asc") {
 			return [...list].sort((a, b) => a.title.localeCompare(b.title));
-		if (sort === "name-desc")
+		}
+		if (sort === "name-desc") {
 			return [...list].sort((a, b) => b.title.localeCompare(a.title));
+		}
 		return list;
 	}
 
@@ -896,6 +923,7 @@ export function createMarketState(
 				detail.curseforgeDescription = description ?? "";
 
 				const installedFileId = project.curseforgeVersionId;
+				const distributionAllowed = full?.allowModDistribution ?? true;
 				detail.versions = files.map((f) =>
 					curseforgeVersionToMarket(
 						f,
@@ -903,6 +931,7 @@ export function createMarketState(
 							project.installed?.version_id ??
 							undefined,
 						project.installed?.sha1,
+						distributionAllowed,
 					),
 				);
 			} catch (e) {
@@ -1035,20 +1064,14 @@ export function createMarketState(
 						);
 			if (disposed) return;
 			if (!mapped) {
-				showWarning(
-					t("errors.title"),
-					t("market.detail.dependencies.noPage"),
-				);
+				showWarning(t("errors.title"), t("market.dependencies.noPage"));
 				return;
 			}
 			remoteProject = mapped;
 			selectProject(mapped.id);
 		} catch {
 			if (!disposed)
-				showWarning(
-					t("errors.title"),
-					t("market.detail.dependencies.noPage"),
-				);
+				showWarning(t("errors.title"), t("market.dependencies.noPage"));
 		}
 	}
 
@@ -1067,106 +1090,137 @@ export function createMarketState(
 		return status === InstState.Started || status === InstState.Starting;
 	}
 
-	async function prepareInstall(
+	/** The full single-mod queue for a mod, revalidated after any async work. */
+	async function prepareInstallData(
 		project: MarketProject,
 		version: MarketVersion,
 		fromQuickInstall = false,
-	): Promise<
-		DependencyResolutionResult & {
-			installedProjectIds: Set<string>;
-			installedMods: ModDto[];
-		}
-	> {
+		fromDependencyPrompt = false,
+		force = false,
+	): Promise<{ queue: ModDownloadInfo[]; mods: ModDto[] }> {
 		if (disposed) throw new DOMException("Market closed", "AbortError");
 		if (isInstanceBusy()) {
 			showWarning(t("errors.title"), t("errors.INST_BUSY"));
 			throw new Error(t("errors.INST_BUSY"));
 		}
-		if (localOperationBusy || (quickInstallBusy && !fromQuickInstall))
+		if (dependencyPrompt && !fromDependencyPrompt) {
 			throw new Error(t("market.modVersions.busy"));
+		}
+		if (localOperationBusy || (quickInstallBusy && !fromQuickInstall)) {
+			throw new Error(t("market.modVersions.busy"));
+		}
 		if (project.installed && isModContent) {
 			if (
 				project.installed.pack_name != null ||
 				isPackProtected(project.installed)
-			)
+			) {
 				throw new Error(t("modpack.protected"));
-			if (!isVersionCompatible(version))
+			}
+			if (!force && !isVersionCompatible(version)) {
 				throw new Error(t("market.modVersions.incompatible"));
+			}
 		}
 
 		const mods = await getInstanceMods(instance.uuid, false);
 		if (disposed) throw new DOMException("Market closed", "AbortError");
-		if (
-			isModContent &&
-			(isPackProtected(project.installed) ||
-				targetsProtectedMod(
-					mods,
-					project.installed?.filename ?? "",
-					project.modrinthProjectId ??
-						project.curseforgeProjectId ??
-						project.id,
-				))
-		)
-			throw new Error(t("modpack.protected"));
-		const installedProjectIds = new SvelteSet(
-			mods.map((m) => m.project_id).filter((id): id is string => !!id),
-		);
-
-		if (!isModContent) {
-			return {
-				tree: [],
-				conflicts: [],
-				installedProjectIds,
-				installedMods: mods,
-			};
+		// Updating an installed file is allowed even when the project forbids
+		// redistribution; only fresh installs are blocked.
+		if (!project.installed && version.redistributionAllowed === false) {
+			throw new Error(t("market.quickInstall.noRedistribution"));
 		}
-
 		const source =
 			project.source === "curseforge" ? "curseforge" : "modrinth";
 		const projectId =
 			source === "curseforge"
 				? (project.curseforgeProjectId ?? project.id)
 				: (project.modrinthProjectId ?? project.id);
+		if (
+			isModContent &&
+			(isPackProtected(project.installed) ||
+				targetsProtectedMod(mods, version.primaryFileName, projectId))
+		) {
+			throw new Error(t("modpack.protected"));
+		}
 
-		const request: DependencyRequest = {
+		let url = version.primaryFileUrl;
+		if (!url && source === "curseforge") {
+			url = await getCurseForgeFileDownloadUrl(
+				Number(version.id),
+				version.primaryFileName,
+			);
+		}
+		if (disposed) throw new DOMException("Market closed", "AbortError");
+		if (!url || !version.primaryFileName) {
+			throw new Error(
+				t("market.quickInstall.noDownload", { name: project.title }),
+			);
+		}
+		const file: ModDownloadInfo = {
 			source,
+			url,
+			filename: version.primaryFileName,
 			project_id: projectId,
 			version_id: version.id,
-			kind: "required",
 		};
+		if (!isModContent) return { queue: [file], mods };
+		return {
+			queue: downloadQueue(
+				source,
+				{
+					project_id: projectId,
+					title: project.title,
+					icon_url: project.icon,
+				},
+				file,
+				mods,
+			),
+			mods,
+		};
+	}
 
-		const result = await resolveModDependencies(
-			[request],
-			filters.loader,
-			filters.gameVersion,
-			instance.uuid,
-		);
-		if (disposed) throw new DOMException("Market closed", "AbortError");
+	async function prepareInstall(
+		project: MarketProject,
+		version: MarketVersion,
+		fromQuickInstall = false,
+	): Promise<ModDownloadInfo[]> {
+		return (await prepareInstallData(project, version, fromQuickInstall))
+			.queue;
+	}
 
-		if (project.installed) {
-			// An installed project only satisfies this preview when it has the
-			// exact requested version. Always include the root replacement.
-			installedProjectIds.clear();
-			const visit = (nodes: DependencyResolutionResult["tree"]) => {
-				for (const node of nodes) {
-					if (
-						node.project_id !== projectId &&
-						mods.some(
-							(mod) =>
-								mod.source === node.source &&
-								mod.project_id === node.project_id &&
-								mod.version_id === node.version_id &&
-								mod.enabled,
-						)
-					) {
-						installedProjectIds.add(node.project_id);
-					}
-					visit(node.children);
-				}
-			};
-			visit(result.tree);
-		}
-		return { ...result, installedProjectIds, installedMods: mods };
+	async function resolveDependencies(
+		project: MarketProject,
+		version: MarketVersion,
+		mods: ModDto[],
+		signal: AbortSignal,
+	): Promise<ResolvedDependency[]> {
+		if (!isModContent) return [];
+		return resolveModDependencies({
+			project,
+			version,
+			loader: filters.loader,
+			gameVersion: filters.gameVersion,
+			installed: mods,
+			signal,
+		});
+	}
+
+	function openDependencyPrompt(
+		project: MarketProject,
+		version: MarketVersion,
+		dependencies: ResolvedDependency[],
+		origin: "quick" | "detail",
+	): boolean {
+		if (!needsDependencyPrompt(dependencies)) return false;
+		selectedOptionalKeys.clear();
+		dependencyPrompt = {
+			project,
+			version,
+			dependencies,
+			origin,
+			busy: false,
+			error: null,
+		};
+		return true;
 	}
 
 	async function projectVersions(
@@ -1179,96 +1233,109 @@ export function createMarketState(
 			project.modrinthProjectId ??
 			project.curseforgeProjectId ??
 			project.id;
-		return project.source === "curseforge"
-			? (
-					await getCurseForgeProjectFiles(
-						Number(projectId),
-						isModContent ? loader : "",
-						gameVersion,
-						signal,
-					)
+		if (project.source !== "curseforge") {
+			return (
+				await getModrinthProjectVersions(
+					projectId,
+					isModContent ? loader : "",
+					gameVersion,
+					signal,
 				)
-					.filter((file) => file.isAvailable !== false)
-					.map((file) =>
-						curseforgeVersionToMarket(
-							file,
-							project.installed?.version_id ?? undefined,
-							project.installed?.sha1,
-						),
-					)
-			: (
-					await getModrinthProjectVersions(
-						projectId,
-						isModContent ? loader : "",
-						gameVersion,
-						signal,
-					)
-				).map((version) =>
-					modrinthVersionToMarket(
-						version,
-						project.installed?.version_id ?? undefined,
-						project.installed?.sha1,
-					),
-				);
+			).map((version) =>
+				modrinthVersionToMarket(
+					version,
+					project.installed?.version_id ?? undefined,
+					project.installed?.sha1,
+				),
+			);
+		}
+		const [files, full] = await Promise.all([
+			getCurseForgeProjectFiles(
+				Number(projectId),
+				isModContent ? loader : "",
+				gameVersion,
+				signal,
+			),
+			getCurseForgeProject(Number(projectId), signal),
+		]);
+		return files
+			.filter((file) => file.isAvailable !== false)
+			.map((file) =>
+				curseforgeVersionToMarket(
+					file,
+					project.installed?.version_id ?? undefined,
+					project.installed?.sha1,
+					full?.allowModDistribution ?? true,
+				),
+			);
 	}
 
 	function installKey(project: MarketProject) {
-		return `${project.source}:${project.modrinthProjectId ?? project.curseforgeProjectId ?? project.id}`;
+		return `${project.source}:${
+			project.modrinthProjectId ??
+			project.curseforgeProjectId ??
+			project.id
+		}`;
 	}
 
-	/**
-	 * Resolves what an install of `project` would download so the catalog can
-	 * preview it in the install menu without opening the project's detail pane.
-	 */
-	async function resolveInstallPreview(project: MarketProject) {
+	async function installVersion(
+		project: MarketProject,
+		version: MarketVersion,
+		force = false,
+	) {
 		if (disposed) throw new DOMException("Market closed", "AbortError");
-		const id = instance.uuid;
-		const loader = filters.loader;
-		const gameVersion = filters.gameVersion;
-		installPreviewController?.abort();
 		const controller = new AbortController();
-		installPreviewController = controller;
-		const abandoned = () =>
-			disposed || controller.signal.aborted || id !== instance.uuid;
-		if (project.source !== "modrinth" && project.source !== "curseforge")
-			throw new Error(t("market.modVersions.unidentified"));
-		const versions = await projectVersions(
-			project,
-			loader,
-			gameVersion,
-			controller.signal,
-		);
-		if (abandoned()) throw new DOMException("Market closed", "AbortError");
-		const version = versions
-			.filter(
-				(candidate) =>
-					candidate.gameVersions.includes(gameVersion) &&
-					(!isModContent ||
-						candidate.loaders.some(
-							(value) =>
-								value.toLowerCase() === loader.toLowerCase(),
-						)),
-			)
-			.sort(
-				(a, b) =>
-					(Date.parse(b.datePublished) || 0) -
-					(Date.parse(a.datePublished) || 0),
-			)[0];
-		if (!version)
-			throw new Error(t("market.quickInstall.noCompatibleVersion"));
-		const resolution = await prepareInstall(project, version);
-		if (abandoned()) throw new DOMException("Market closed", "AbortError");
-		return {
-			version,
-			tree: resolution.tree,
-			conflicts: resolution.conflicts,
-			installedProjectIds: resolution.installedProjectIds,
-		};
+		dependencyController?.abort();
+		dependencyController = controller;
+		try {
+			const prepared = await prepareInstallData(
+				project,
+				version,
+				false,
+				false,
+				force,
+			);
+			if (force) {
+				await confirmInstall(
+					project,
+					prepared.queue,
+					[],
+					version,
+					true,
+				);
+				return;
+			}
+			const dependencies = await resolveDependencies(
+				project,
+				version,
+				prepared.mods,
+				controller.signal,
+			);
+			if (disposed) throw new DOMException("Market closed", "AbortError");
+			if (
+				openDependencyPrompt(project, version, dependencies, "detail")
+			) {
+				return;
+			}
+			await confirmInstall(project, prepared.queue);
+		} finally {
+			if (dependencyController === controller) {
+				dependencyController = undefined;
+			}
+		}
 	}
 
 	function installQuick(project: MarketProject): Promise<void> {
 		if (disposed) return Promise.resolve();
+		if (dependencyPrompt) {
+			return Promise.reject(new Error(t("market.modVersions.busy")));
+		}
 		const key = installKey(project);
+		if (!project.installed && project.redistributionAllowed === false) {
+			return Promise.reject(
+				new Error(t("market.quickInstall.noRedistribution")),
+			);
+		}
 		if (quickInstallPromise) {
 			return quickInstallState?.key === key
 				? quickInstallPromise
@@ -1285,10 +1352,12 @@ export function createMarketState(
 			disposed || controller.signal.aborted || id !== instance.uuid;
 		const assertAvailable = () => {
 			if (isInstanceBusy()) throw new Error(t("errors.INST_BUSY"));
-			if (localOperationBusy)
+			if (localOperationBusy) {
 				throw new Error(t("market.modVersions.busy"));
-			if (instance.version !== instanceVersion)
+			}
+			if (instance.version !== instanceVersion) {
 				throw new Error(t("market.quickInstall.instanceChanged"));
+			}
 		};
 		quickInstallPromise = (async () => {
 			try {
@@ -1300,8 +1369,9 @@ export function createMarketState(
 				if (
 					project.source !== "modrinth" &&
 					project.source !== "curseforge"
-				)
+				) {
 					throw new Error(t("market.modVersions.unidentified"));
+				}
 				const local = await localLoader(id);
 				if (abandoned()) return;
 				if (
@@ -1321,73 +1391,42 @@ export function createMarketState(
 					controller.signal,
 				);
 				if (abandoned()) return;
-				const version = versions
-					.filter(
-						(version) =>
-							version.gameVersions.includes(gameVersion) &&
-							(!isModContent ||
-								version.loaders.some(
-									(value) =>
-										value.toLowerCase() ===
-										loader.toLowerCase(),
-								)),
-					)
-					.sort(
-						(a, b) =>
-							(Date.parse(b.datePublished) || 0) -
-							(Date.parse(a.datePublished) || 0),
-					)[0];
-				if (!version)
+				const version = pickPreferredVersion(
+					versions,
+					isModContent ? loader : "",
+					gameVersion,
+				);
+				if (!version) {
 					throw new Error(
 						t("market.quickInstall.noCompatibleVersion"),
 					);
+				}
 				assertAvailable();
-				let queue: ModDownloadInfo[];
-				if (isModContent) {
-					const resolution = await prepareInstall(
+				const prepared = await prepareInstallData(
+					project,
+					version,
+					true,
+				);
+				if (abandoned()) return;
+				const dependencies = await resolveDependencies(
+					project,
+					version,
+					prepared.mods,
+					controller.signal,
+				);
+				if (abandoned()) return;
+				if (
+					openDependencyPrompt(
 						project,
 						version,
-						true,
-					);
-					if (abandoned()) return;
-					queue = requiredDownloadQueue(
-						resolution,
-						resolution.installedMods,
-						{
-							source: project.source,
-							project_id: projectId,
-							version_id: version.id,
-							kind: "required",
-						},
-					);
-				} else {
-					// CurseForge files often omit a direct URL; resolve it on demand.
-					let url = version.primaryFileUrl;
-					if (!url && project.source === "curseforge")
-						url =
-							(await getCurseForgeFileDownloadUrl(
-								Number(projectId),
-								Number(version.id),
-								version.primaryFileName,
-							)) ?? "";
-					if (abandoned()) return;
-					if (!url || !version.primaryFileName)
-						throw new Error(
-							t("market.quickInstall.noDownload", {
-								name: project.title,
-							}),
-						);
-					queue = [
-						{
-							source: project.source,
-							project_id: projectId,
-							version_id: version.id,
-							url,
-							filename: version.primaryFileName,
-						},
-					];
+						dependencies,
+						"quick",
+					)
+				) {
+					return;
 				}
-				// Revalidate after asynchronous dependency resolution. Newly installed
+				const queue = prepared.queue;
+				// Revalidate after the asynchronous URL lookup. Newly installed
 				// files must not be overwritten by this one-click operation.
 				const latest = await localLoader(id);
 				if (abandoned()) return;
@@ -1402,36 +1441,36 @@ export function createMarketState(
 					await scanLocalItems(true);
 					return;
 				}
-				for (const entry of queue) {
-					if (
-						targetsProtectedMod(
-							latest,
-							entry.filename,
-							entry.project_id,
-						)
+				const [entry] = queue;
+				if (
+					targetsProtectedMod(
+						latest,
+						entry.filename,
+						entry.project_id,
 					)
-						throw new Error(t("modpack.protected"));
-					if (
-						latest.some(
-							(mod) =>
-								mod.filename
-									.replace(/\.disabled$/i, "")
-									.toLowerCase() ===
-									entry.filename.toLowerCase() ||
-								(mod.source === entry.source &&
-									mod.project_id === entry.project_id),
-						)
-					) {
-						throw new Error(
-							t("market.quickInstall.fileExists", {
-								name: entry.filename,
-							}),
-						);
-					}
+				) {
+					throw new Error(t("modpack.protected"));
+				}
+				if (
+					latest.some(
+						(mod) =>
+							mod.filename
+								.replace(/\.disabled$/i, "")
+								.toLowerCase() ===
+								entry.filename.toLowerCase() ||
+							(mod.source === entry.source &&
+								mod.project_id === entry.project_id),
+					)
+				) {
+					throw new Error(
+						t("market.quickInstall.fileExists", {
+							name: entry.filename,
+						}),
+					);
 				}
 				quickInstallState = { key, status: "installing", error: null };
 				if (queue.length) {
-					await downloadFn(instance.uuid, queue);
+					await downloadFn(id, queue);
 					if (abandoned()) return;
 					storeDownloadNotice = true;
 					lastDownloaded = queue;
@@ -1451,10 +1490,12 @@ export function createMarketState(
 					!disposed &&
 					quickInstallState?.key === key &&
 					quickInstallState.status !== "error"
-				)
+				) {
 					quickInstallState = null;
-				if (quickInstallController === controller)
+				}
+				if (quickInstallController === controller) {
 					quickInstallController = undefined;
+				}
 			}
 		})().finally(() => {
 			quickInstallPromise = undefined;
@@ -1463,8 +1504,14 @@ export function createMarketState(
 	}
 
 	async function updateOwnMods(filenames?: string[]) {
-		if (disposed || !isModContent || localOperationBusy || quickInstallBusy)
+		if (
+			disposed ||
+			!isModContent ||
+			localOperationBusy ||
+			quickInstallBusy
+		) {
 			return;
+		}
 		if (isInstanceBusy()) {
 			showWarning(t("errors.title"), t("errors.INST_BUSY"));
 			return;
@@ -1492,8 +1539,9 @@ export function createMarketState(
 		const gameVersion = filters.gameVersion;
 		const available = () => {
 			if (isInstanceBusy()) throw new Error(t("errors.INST_BUSY"));
-			if (instance.version !== instanceVersion || instance.uuid !== id)
+			if (instance.version !== instanceVersion || instance.uuid !== id) {
 				throw new Error(t("market.quickInstall.instanceChanged"));
+			}
 		};
 		try {
 			const mods = await getInstanceMods(id, false);
@@ -1519,10 +1567,6 @@ export function createMarketState(
 							mod.source === target.source &&
 							mod.project_id === target.project_id,
 					);
-					if (matches.length > 1)
-						throw new Error(
-							t("market.modVersions.duplicateProject"),
-						);
 					const mod = matches[0];
 					if (!canUpdateOwnMod(mod)) {
 						modUpdateReport.skipped++;
@@ -1544,9 +1588,9 @@ export function createMarketState(
 						gameVersion,
 					);
 					if (!candidate.version) {
-						if (candidate.status === "current")
+						if (candidate.status === "current") {
 							modUpdateReport.current++;
-						else modUpdateReport.skipped++;
+						} else modUpdateReport.skipped++;
 						modUpdateReport.completed++;
 						continue;
 					}
@@ -1555,25 +1599,12 @@ export function createMarketState(
 						project_id: mod.project_id,
 						version_id: candidate.version.id,
 					};
-					const resolution = await resolveModDependencies(
-						[{ ...version, kind: "required" }],
-						loader,
-						gameVersion,
-						id,
-					);
-					if (disposed || cancelUpdates) break;
-					const downloads = requiredUpdateVersions(
-						resolution,
-						version,
-						fresh,
-					);
 					available();
 					modUpdateReport.phase = "updating";
 					const filename = await replaceInstanceMod(id, {
 						filename: mod.filename,
 						expected_sha1: mod.sha1,
 						target: version,
-						downloads,
 					});
 					if (disposed) return;
 					modUpdateReport.updated++;
@@ -1595,8 +1626,9 @@ export function createMarketState(
 						cancelUpdates &&
 						controller.signal.aborted &&
 						modUpdateReport.phase !== "updating"
-					)
+					) {
 						break;
+					}
 					modUpdateReport.failures.push({
 						filename:
 							modUpdateReport.currentFile ?? target.filename,
@@ -1614,12 +1646,13 @@ export function createMarketState(
 					modUpdateReport.total - modUpdateReport.completed;
 			}
 		} catch (cause) {
-			if (!disposed)
+			if (!disposed) {
 				modUpdateReport.failures.push({
 					filename: instance.name,
 					error:
 						cause instanceof Error ? cause.message : String(cause),
 				});
+			}
 		} finally {
 			if (!disposed) {
 				modUpdateReport.currentFile = null;
@@ -1627,8 +1660,9 @@ export function createMarketState(
 				modUpdateBusy = false;
 				localOperationBusy = false;
 			}
-			if (modUpdateController === controller)
+			if (modUpdateController === controller) {
 				modUpdateController = undefined;
+			}
 		}
 	}
 
@@ -1641,6 +1675,8 @@ export function createMarketState(
 	async function confirmInstall(
 		project: MarketProject,
 		queue: ModDownloadInfo[],
+		dependencies: ModDownloadInfo[] = [],
+		rootVersion?: MarketVersion,
 		force = false,
 	) {
 		if (disposed) return;
@@ -1648,15 +1684,27 @@ export function createMarketState(
 			showWarning(t("errors.title"), t("errors.INST_BUSY"));
 			throw new Error(t("errors.INST_BUSY"));
 		}
-		if (queue.length === 0) return;
-		if (localOperationBusy || quickInstallBusy)
+		if (queue.length === 0 && dependencies.length === 0) return;
+		if (localOperationBusy || quickInstallBusy) {
 			throw new Error(t("market.modVersions.busy"));
+		}
+		let installed = project.installed;
 		if (isModContent) {
 			const mods = await getInstanceMods(instance.uuid, false);
 			if (disposed) return;
+			const target = queue[0];
+			installed =
+				mods.find(
+					(mod) => mod.filename === project.installed?.filename,
+				) ??
+				mods.find(
+					(mod) =>
+						mod.source === target?.source &&
+						mod.project_id === target?.project_id,
+				);
 			if (
-				isPackProtected(project.installed) ||
-				queue.some((entry) =>
+				isPackProtected(installed) ||
+				[...queue, ...dependencies].some((entry) =>
 					targetsProtectedMod(mods, entry.filename, entry.project_id),
 				)
 			) {
@@ -1664,40 +1712,42 @@ export function createMarketState(
 			}
 		}
 
-		if (isModContent && project.installed) {
-			const installed = project.installed;
-			if (installed.pack_name != null || isPackProtected(installed))
+		if (isModContent && installed) {
+			if (installed.pack_name != null || isPackProtected(installed)) {
 				throw new Error(t("modpack.protected"));
+			}
 			const source = project.source;
-			if (source !== "modrinth" && source !== "curseforge")
+			if (source !== "modrinth" && source !== "curseforge") {
 				throw new Error(t("market.modVersions.unidentified"));
+			}
 			const projectId = installed.project_id;
 			const root = queue.find(
 				(entry) =>
 					entry.project_id === projectId &&
 					(entry.source ?? source) === source,
 			);
-			if (!projectId || !root?.version_id)
+			if (!projectId || !root?.version_id) {
 				throw new Error(t("market.modVersions.missingTarget"));
-			const targetVersion = detail.versions.find(
-				(version) => version.id === root.version_id,
-			);
+			}
+			const targetVersion =
+				detail.versions.find(
+					(version) => version.id === root.version_id,
+				) ??
+				(rootVersion?.id === root.version_id ? rootVersion : undefined);
 			if (
 				!force &&
 				(!targetVersion || !isVersionCompatible(targetVersion))
-			)
+			) {
 				throw new Error(t("market.modVersions.incompatible"));
-			const downloads = queue.map((entry): ModVersionRef => {
-				if (!entry.project_id || !entry.version_id)
-					throw new Error(t("market.modVersions.missingTarget"));
-				return {
-					source: entry.source ?? source,
-					project_id: entry.project_id,
-					version_id: entry.version_id,
-				};
-			});
+			}
 			localOperationBusy = true;
 			try {
+				// Dependencies first: if one fails, the installed mod keeps its
+				// current version and the whole operation can be retried.
+				if (dependencies.length > 0) {
+					await downloadFn(instance.uuid, dependencies);
+					if (disposed) return;
+				}
 				const filename = await replaceInstanceMod(instance.uuid, {
 					filename: installed.filename,
 					expected_sha1: installed.sha1,
@@ -1706,7 +1756,6 @@ export function createMarketState(
 						project_id: projectId,
 						version_id: root.version_id,
 					},
-					downloads,
 				});
 				if (disposed) return;
 				checkedFiles.delete(installed.filename);
@@ -1717,8 +1766,9 @@ export function createMarketState(
 					};
 				}
 				await scanLocalItems(true);
-				if (!disposed && selectedProject)
+				if (!disposed && selectedProject) {
 					await loadDetail(selectedProject);
+				}
 			} finally {
 				localOperationBusy = false;
 			}
@@ -1726,10 +1776,10 @@ export function createMarketState(
 		}
 
 		try {
-			await downloadFn(instance.uuid, queue);
+			await downloadFn(instance.uuid, [...queue, ...dependencies]);
 			if (disposed) return;
 			storeDownloadNotice = true;
-			lastDownloaded = queue;
+			lastDownloaded = [...queue, ...dependencies];
 			await scanLocalItems(true);
 			if (disposed) return;
 
@@ -1741,6 +1791,209 @@ export function createMarketState(
 		} catch (e) {
 			console.error(e);
 			throw e;
+		}
+	}
+
+	async function dependencyQueue(
+		dependencies: ResolvedDependency[],
+		installed: ModDto[],
+	): Promise<ModDownloadInfo[]> {
+		const entries: QueueEntry[] = [];
+		const enabledInstalled = installed.filter((mod) => mod.enabled);
+		const selected = selectedMissingDependencies(
+			dependencies,
+			selectedOptionalKeys,
+		);
+		for (const dependency of selected) {
+			if (!dependency.version) continue;
+			// The modal can stay open while another scan installs this one.
+			if (
+				enabledInstalled.some((mod) =>
+					matchesInstalledDependency(mod, dependency),
+				)
+			) {
+				continue;
+			}
+			const sha1 = dependency.version.primaryFileSha1?.toLowerCase();
+			if (
+				sha1 &&
+				enabledInstalled.some((mod) => mod.sha1?.toLowerCase() === sha1)
+			) {
+				continue;
+			}
+			const filename = dependency.version.primaryFileName;
+			if (
+				enabledInstalled.some(
+					(mod) => fileAlias(mod.filename) === fileAlias(filename),
+				)
+			) {
+				continue;
+			}
+			const stem = modNameStem(filename);
+			if (
+				stem.length >= 4 &&
+				enabledInstalled.some(
+					(mod) => modNameStem(mod.filename) === stem,
+				)
+			) {
+				continue;
+			}
+			let url = dependency.version.primaryFileUrl;
+			if (!url && dependency.source === "curseforge") {
+				url = await getCurseForgeFileDownloadUrl(
+					Number(dependency.version.id),
+					dependency.version.primaryFileName,
+				);
+			}
+			if (!url || !dependency.version.primaryFileName) {
+				throw new Error(
+					t("market.quickInstall.noDownload", {
+						name: dependency.title,
+					}),
+				);
+			}
+			entries.push({
+				source: dependency.source,
+				project: {
+					project_id: dependency.projectId,
+					title: dependency.title,
+					icon_url: dependency.icon,
+				},
+				file: {
+					source: dependency.source,
+					url,
+					filename: dependency.version.primaryFileName,
+					project_id: dependency.projectId,
+					version_id: dependency.version.id,
+				},
+			});
+		}
+		return mergeDownloadQueue(entries, installed);
+	}
+
+	async function runDependencyConfirm(withoutDependencies: boolean) {
+		const prompt = dependencyPrompt;
+		if (!prompt || prompt.busy || disposed) return;
+		if (isInstanceBusy()) {
+			showWarning(t("errors.title"), t("errors.INST_BUSY"));
+			prompt.error = t("errors.INST_BUSY");
+			return;
+		}
+		prompt.busy = true;
+		prompt.error = null;
+		try {
+			if (
+				!withoutDependencies &&
+				hasBlockedDependency(prompt.dependencies, selectedOptionalKeys)
+			) {
+				throw new Error(t("market.dependencies.blocked"));
+			}
+			const prepared = await prepareInstallData(
+				prompt.project,
+				prompt.version,
+				prompt.origin === "quick",
+				true,
+				withoutDependencies,
+			);
+			if (disposed) return;
+			const dependencies = withoutDependencies
+				? []
+				: await dependencyQueue(prompt.dependencies, prepared.mods);
+			await confirmInstall(
+				prompt.project,
+				prepared.queue,
+				dependencies,
+				prompt.version,
+				withoutDependencies,
+			);
+			if (!disposed && dependencyPrompt === prompt) {
+				dependencyPrompt = null;
+				selectedOptionalKeys.clear();
+			}
+		} catch (cause) {
+			if (!disposed && dependencyPrompt === prompt) {
+				prompt.error =
+					cause instanceof Error ? cause.message : String(cause);
+			}
+		} finally {
+			if (!disposed && dependencyPrompt === prompt) prompt.busy = false;
+		}
+	}
+
+	async function confirmDependencies() {
+		await runDependencyConfirm(false);
+	}
+
+	async function confirmDependenciesAnyway() {
+		await runDependencyConfirm(true);
+	}
+
+	function cancelDependencies() {
+		if (dependencyPrompt?.busy) return;
+		dependencyController?.abort();
+		dependencyController = undefined;
+		dependencyPrompt = null;
+		selectedOptionalKeys.clear();
+	}
+
+	function toggleOptionalDependency(key: string) {
+		if (dependencyPrompt?.busy) return;
+		if (selectedOptionalKeys.has(key)) {
+			selectedOptionalKeys.delete(key);
+		} else {
+			selectedOptionalKeys.add(key);
+		}
+	}
+
+	async function enableDependency(filename: string) {
+		const prompt = dependencyPrompt;
+		if (!prompt || prompt.busy || disposed) return;
+		if (isInstanceBusy()) {
+			showWarning(t("errors.title"), t("errors.INST_BUSY"));
+			prompt.error = t("errors.INST_BUSY");
+			return;
+		}
+		const controller = new AbortController();
+		dependencyController?.abort();
+		dependencyController = controller;
+		prompt.busy = true;
+		prompt.error = null;
+		try {
+			const mods = await getInstanceMods(instance.uuid, false);
+			if (disposed) return;
+			const target = mods.find((mod) => mod.filename === filename);
+			if (!target) {
+				throw new Error(t("market.dependencies.missingFile"));
+			}
+			if (isPackProtected(target)) {
+				throw new Error(t("modpack.protected"));
+			}
+			if (!target.enabled) {
+				await toggleInstanceMod(instance.uuid, filename, true);
+				if (disposed) return;
+				await scanLocalItems(true);
+				if (disposed) return;
+			}
+			const fresh = await getInstanceMods(instance.uuid, false);
+			if (disposed) return;
+			const dependencies = await resolveDependencies(
+				prompt.project,
+				prompt.version,
+				fresh,
+				controller.signal,
+			);
+			if (disposed || dependencyPrompt !== prompt) return;
+			prompt.dependencies = dependencies;
+		} catch (cause) {
+			if (!disposed && dependencyPrompt === prompt) {
+				prompt.error =
+					cause instanceof Error ? cause.message : String(cause);
+			}
+		} finally {
+			if (dependencyController === controller) {
+				dependencyController = undefined;
+			}
+			if (!disposed && dependencyPrompt === prompt) prompt.busy = false;
 		}
 	}
 
@@ -1780,8 +2033,9 @@ export function createMarketState(
 			!project.installed ||
 			!isModContent ||
 			isPackProtected(project.installed)
-		)
+		) {
 			return;
+		}
 		const newEnabled = !project.installed.enabled;
 		const filename = project.installed.filename;
 		try {
@@ -1823,20 +2077,23 @@ export function createMarketState(
 					item.installed?.filename === filename &&
 					!isPackProtected(item.installed),
 			)
-		)
+		) {
 			checkedFiles.add(filename);
+		}
 	}
 
 	function selectAllLocal() {
-		if (disposed || localOperationBusy || filters.source !== "local")
+		if (disposed || localOperationBusy || filters.source !== "local") {
 			return;
+		}
 		for (const item of items) {
 			if (
 				isOwnItem(item) &&
 				item.installed &&
 				!isPackProtected(item.installed)
-			)
+			) {
 				checkedFiles.add(item.installed.filename);
+			}
 		}
 	}
 
@@ -1853,8 +2110,9 @@ export function createMarketState(
 			localOperationBusy ||
 			quickInstallBusy ||
 			filenames.length === 0
-		)
+		) {
 			return;
+		}
 		if (isInstanceBusy()) {
 			showWarning(t("errors.title"), t("errors.INST_BUSY"));
 			return;
@@ -1872,8 +2130,9 @@ export function createMarketState(
 			for (const filename of filenames) {
 				if (disposed) break;
 				try {
-					if (isInstanceBusy())
+					if (isInstanceBusy()) {
 						throw new Error(t("errors.INST_BUSY"));
+					}
 					await operation(filename);
 					if (disposed) break;
 					checkedFiles.delete(filename);
@@ -1889,8 +2148,12 @@ export function createMarketState(
 			}
 			if (!disposed) {
 				await scanLocalItems(true);
-				if (selectedId && !items.some((item) => item.id === selectedId))
+				if (
+					selectedId &&
+					!items.some((item) => item.id === selectedId)
+				) {
 					selectProject(null);
+				}
 			}
 		} finally {
 			localOperationBusy = false;
@@ -1905,8 +2168,9 @@ export function createMarketState(
 			disposed ||
 			localOperationBusy ||
 			(action !== "delete" && !isModContent)
-		)
+		) {
 			return;
+		}
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Immutable batch snapshot, never rendered.
 		const byFilename = new Map(
 			rawLocalItems.map((item) => [item.installed!.filename, item]),
@@ -1916,18 +2180,21 @@ export function createMarketState(
 			byFilename.has(filename),
 		);
 		await runLocalBatch(targets, async (filename) => {
-			if (isPackProtected(byFilename.get(filename)?.installed))
+			if (isPackProtected(byFilename.get(filename)?.installed)) {
 				throw new Error(t("modpack.protected"));
+			}
 			if (action === "delete") {
 				await deleteInstanceFile(instance.uuid, subDir, filename, true);
 				return;
 			}
 			const enabled = action === "enable";
-			if (byFilename.get(filename)!.installed!.enabled === enabled)
+			if (byFilename.get(filename)!.installed!.enabled === enabled) {
 				return;
+			}
 			const renamed = toggleDisabledSuffix(filename, enabled);
-			if (byFilename.has(renamed))
+			if (byFilename.has(renamed)) {
 				throw new Error(t("market.manage.fileExists"));
+			}
 			await toggleInstanceMod(instance.uuid, filename, enabled, true);
 			if (selectedId === `local-${filename}`) {
 				pendingLocalRename = {
@@ -2010,15 +2277,18 @@ export function createMarketState(
 					),
 					filename,
 				)
-			)
+			) {
 				throw new Error(t("modpack.protected"));
+			}
 			const extension = isModContent
 				? /\.jar(?:\.disabled)?$/i
 				: /\.zip$/i;
-			if (!extension.test(filename))
+			if (!extension.test(filename)) {
 				throw new Error(t("market.manage.invalidFile"));
-			if (existing.has(filename))
+			}
+			if (existing.has(filename)) {
 				throw new Error(t("market.manage.fileExists"));
+			}
 			existing.add(filename);
 			await addInstanceFile(instance.uuid, subDir, path, false);
 		});
@@ -2131,8 +2401,9 @@ export function createMarketState(
 	}
 
 	function setLocalOwnership(ownership: ModOwnership) {
-		if (disposed || !isModContent || !hasModpack || localOperationBusy)
+		if (disposed || !isModContent || !hasModpack || localOperationBusy) {
 			return;
+		}
 		filters.localOwnership = ownership;
 		checkedFiles.clear();
 		resultsRevision++;
@@ -2211,8 +2482,10 @@ export function createMarketState(
 		quickInstallState = null;
 		storeDownloadNotice = false;
 		lastDownloaded = [];
-		installPreviewController?.abort();
-		installPreviewController = undefined;
+		dependencyController?.abort();
+		dependencyController = undefined;
+		dependencyPrompt = null;
+		selectedOptionalKeys.clear();
 		detailController?.abort();
 		detailController = undefined;
 		scanAgain = false;
@@ -2272,7 +2545,18 @@ export function createMarketState(
 		get lastDownloaded() {
 			return lastDownloaded;
 		},
-		resolveInstallPreview,
+		installVersion,
+		get dependencyPrompt() {
+			return dependencyPrompt;
+		},
+		get selectedOptionalKeys() {
+			return selectedOptionalKeys;
+		},
+		toggleOptionalDependency,
+		confirmDependencies,
+		confirmDependenciesAnyway,
+		cancelDependencies,
+		enableDependency,
 		get quickInstallBusy() {
 			return quickInstallBusy;
 		},

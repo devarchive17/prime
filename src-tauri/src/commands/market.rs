@@ -159,6 +159,43 @@ pub async fn get_modrinth_version(version_id: String) -> Result<serde_json::Valu
 }
 
 #[tauri::command]
+pub async fn get_modrinth_versions_by_hashes(
+    hashes: Vec<String>,
+    algorithm: Option<String>,
+) -> Result<serde_json::Value, String> {
+    if hashes.is_empty() {
+        return Ok(serde_json::json!({}));
+    }
+
+    let url = format!("{}/version_files", MODRINTH_API_BASE);
+    let body = serde_json::json!({
+        "hashes": hashes,
+        "algorithm": algorithm.unwrap_or_else(|| "sha1".to_string()),
+    });
+
+    let resp = crate::core::http_client::HTTP
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Modrinth hash lookup failed: {}", e))?;
+
+    let status = resp.status();
+    if !status.is_success() {
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!(
+            "Modrinth hash lookup error {}: {}",
+            status,
+            text.chars().take(200).collect::<String>()
+        ));
+    }
+
+    resp.json::<serde_json::Value>()
+        .await
+        .map_err(|e| format!("Failed to parse Modrinth hash lookup: {}", e))
+}
+
+#[tauri::command]
 pub async fn get_modrinth_latest_versions(
     hashes: Vec<String>,
     algorithm: String,
@@ -290,25 +327,6 @@ pub async fn get_curseforge_project_files(
 }
 
 #[tauri::command]
-pub async fn get_curseforge_file_download_url(
-    mod_id: u32,
-    file_id: u32,
-    file_name: String,
-) -> Result<String, String> {
-    let client = CurseForgeClient::from_settings_or_default();
-    client
-        .get_file_download_url(mod_id, file_id)
-        .await
-        .or_else(|e| {
-            tracing::warn!(
-                mod_id,
-                file_id,
-                file_name = %file_name,
-                error = %e,
-                "CurseForge official download URL failed, falling back to CDN"
-            );
-            Ok(crate::services::curseforge_api::curseforge_cdn_url(
-                file_id, &file_name,
-            ))
-        })
+pub fn get_curseforge_file_download_url(file_id: u32, file_name: String) -> String {
+    crate::services::curseforge_api::curseforge_cdn_url(file_id, &file_name)
 }

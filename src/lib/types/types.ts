@@ -63,6 +63,7 @@ export interface ModDto {
 	container_name?: string | null;
 	shared?: boolean;
 	source_path?: string | null;
+	redistribution_allowed: boolean;
 }
 export interface InstancesPollingPayload {
 	running: string[];
@@ -524,6 +525,7 @@ export interface ModrinthVersionFileFull {
 
 export interface ModrinthVersionFull {
 	id: string;
+	project_id: string;
 	name: string;
 	version_number: string;
 	game_versions: string[];
@@ -623,6 +625,7 @@ export interface CurseForgeProject {
 	dateCreated: string;
 	dateModified: string;
 	isAvailable: boolean;
+	allowModDistribution?: boolean;
 	latestFiles: CurseForgeFile[];
 	latestFilesIndexes: {
 		gameVersion: string;
@@ -646,6 +649,7 @@ export interface CurseForgeSearchResult {
 export interface CurseForgeFileDependency {
 	modId?: number;
 	relationType: number;
+	fileId?: number;
 }
 
 export interface CurseForgeFile {

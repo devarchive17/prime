@@ -1836,15 +1836,42 @@
 		"loaderSearchPlaceholder": "Search loader version..."
 	},
 	"market": {
+		"dependencies": {
+			"title": "Dependencies",
+			"subtitle": "\"{name}\" needs these add-ons to work.",
+			"installed": "Already installed",
+			"disabled": "Disabled",
+			"enable": "Enable",
+			"requiredSection": "Required",
+			"optionalSection": "Optional",
+			"optional": "Optional",
+			"select": "Select {name}",
+			"release": "Release",
+			"beta": "Beta",
+			"alpha": "Alpha",
+			"pinnedMismatch": "The version pinned by the author is incompatible; {version} will be used instead.",
+			"missingFile": "The installed file for this dependency was not found.",
+			"unavailable": "Unavailable",
+			"willInstall": "Will install",
+			"none": "No dependencies were found.",
+			"loading": "Looking up dependencies…",
+			"blocked": "A selected dependency is missing. The installation cannot continue.",
+			"install": "Install {count} files",
+			"downloadWithDependencies": "Download with dependencies",
+			"downloadAnyway": "Download",
+			"downloadAnywayHint": "Downloads only the mod file, without its dependencies.",
+			"downloadAnywayWarning": "The mod may fail without its dependencies.",
+			"openPage": "Open {name}'s page",
+			"openPageLabel": "Mod page",
+			"noPage": "This mod is not available in the catalog."
+		},
 		"quickInstall": {
 			"installing": "Installing…",
 			"retry": "Retry",
 			"noCompatibleVersion": "No version supports this container's Minecraft version and loader.",
+			"noRedistribution": "This mod's author does not allow downloads from other launchers. Download it from CurseForge and import it with \"Add files\".",
 			"noDownload": "Could not resolve the download for {name}.",
 			"fileExists": "{name} already exists. Refresh the list or review the installed versions.",
-			"disabledDependency": "The dependency {name} is disabled. Enable it before installing.",
-			"conflict": "This mod is incompatible with {name}, which is already installed.",
-			"dependencyConflict": "Dependencies request conflicting versions. Review the mod's details.",
 			"instanceChanged": "The container version changed. Try installing again."
 		},
 		"modVersions": {
@@ -1855,10 +1882,9 @@
 			"checkingFile": "Checking versions for {name}",
 			"updatingFile": "Updating {name}",
 			"batchResult": "Updated: {updated} · Up to date: {current} · Skipped: {skipped} · Failed: {failed}",
-			"skippedHint": "Pack mods, files without an identified provider, versions without compatible updates, and cancelled tasks are skipped.",
+			"skippedHint": "Pack mods, files without an identified provider, versions without compatible updates, and cancelled tasks are skipped. Dependencies are installed from the mod page.",
 			"cancelPending": "Cancel remaining",
 			"cancelled": "Remaining updates were cancelled.",
-			"duplicateProject": "Multiple versions of this mod are installed. Choose which one to keep before updating.",
 			"current": "Installed",
 			"compatible": "Compatible",
 			"check": "Check for updates",
@@ -1869,9 +1895,7 @@
 			"unidentified": "This file has not been linked to Modrinth or CurseForge yet. Its versions cannot be checked.",
 			"incompatible": "This version is not compatible with the container's Minecraft version and loader.",
 			"busy": "Wait for the current mod operation to finish.",
-			"missingTarget": "The selection does not include a valid version of the mod.",
-			"previewTitle": "Change version of {title}",
-			"confirm": "Apply change ({count} files)"
+			"missingTarget": "The selection does not include a valid version of the mod."
 		},
 		"manage": {
 			"title": "Manage installed content",
@@ -2026,43 +2050,7 @@
 			"openOnModrinth": "Open on Modrinth",
 			"openOnCurseForge": "Open on CurseForge",
 			"noSelection": "Select a mod to view its details",
-			"by": "by",
-			"dependencies": {
-				"title": "Install {title}",
-				"resolving": "Resolving dependencies...",
-				"noDependencies": "No additional dependencies. {title} will be installed.",
-				"conflictsTitle": "Dependency conflicts",
-				"include": "Include",
-				"installed": "Installed",
-				"cancel": "Cancel",
-				"downloadWithDependencies": "Download with dependencies",
-				"downloadAnyway": "Download",
-				"downloadAnywayHint": "Downloads only the mod file, without its dependencies.",
-				"downloadAnywayWarning": "The mod may fail without its dependencies.",
-				"download": "Mod page",
-				"openPage": "Open {name}'s page",
-				"noPage": "This mod is not available in the catalog.",
-				"conflictsBlocked": "Conflicts that block the install",
-				"requestedBy": "Requested by {names}",
-				"conflictType": {
-					"version_mismatch": "different version",
-					"incompatible": "incompatible",
-					"disabled": "disabled",
-					"unresolved": "no compatible version"
-				},
-				"conflictHint": {
-					"incompatible": "{name} is enabled and incompatible with this mod. Disable it to keep the game from failing.",
-					"disabled": "{name} is disabled. Enable it before installing.",
-					"version": "{name} is already installed with another version; it will be replaced by the required one.",
-					"versionInstalled": "{name} is installed with version {version} and this mod needs another one; it will be replaced."
-				},
-				"dependencyKind": {
-					"required": "required",
-					"optional": "optional",
-					"embedded": "embedded",
-					"incompatible": "incompatible"
-				}
-			}
+			"by": "by"
 		}
 	},
 	"diagnostics": {

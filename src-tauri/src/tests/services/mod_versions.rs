@@ -103,7 +103,6 @@ fn fixture(
         filename: filename.into(),
         expected_sha1: compute_file_sha1(&temp.path().join("mods").join(filename)).unwrap(),
         target: target.clone(),
-        downloads: vec![target.clone()],
     };
     let remote = RemoteFile {
         version: target,
@@ -122,11 +121,11 @@ fn fixture(
 fn replacement_preserves_disabled_state_and_unrelated_mods_and_can_roll_back() {
     for disabled in [false, true] {
         let (temp, request, files, installed) = fixture(disabled);
-        let (name, operations) = plan_changes(
+        let (name, operations) = plan_change(
             temp.path(),
             &temp.path().join("stage"),
             &request,
-            &files,
+            &files[0],
             &installed,
         )
         .unwrap();
@@ -168,18 +167,18 @@ fn same_filename_is_replaced_and_cache_identifies_the_exact_version() {
     )
     .unwrap();
     files[0].filename = "old.jar".into();
-    let (name, operations) = plan_changes(
+    let (name, operations) = plan_change(
         temp.path(),
         &temp.path().join("stage"),
         &request,
-        &files,
+        &files[0],
         &installed,
     )
     .unwrap();
     assert_eq!(operations.len(), 1);
     modpack_update::stage_file_changes(temp.path(), &operations).unwrap();
     modpack_update::commit_file_changes(temp.path()).unwrap();
-    cache_versions(temp.path(), &files, &name, &request.target).unwrap();
+    cache_version(temp.path(), &files[0], &name).unwrap();
     let fresh = scan(temp.path()).unwrap();
     let updated = fresh.iter().find(|f| f.filename == name).unwrap();
     assert_eq!(updated.source.version_id(), Some("v2"));
@@ -189,15 +188,15 @@ fn same_filename_is_replaced_and_cache_identifies_the_exact_version() {
 }
 
 #[test]
-fn stale_original_collision_and_duplicate_versions_fail_before_mutating() {
+fn stale_original_and_filename_collision_fail_before_mutating() {
     let (temp, mut request, files, installed) = fixture(false);
     request.expected_sha1 = "0".repeat(40);
     assert!(
-        plan_changes(
+        plan_change(
             temp.path(),
             &temp.path().join("stage"),
             &request,
-            &files,
+            &files[0],
             &installed
         )
         .is_err()
@@ -210,28 +209,41 @@ fn stale_original_collision_and_duplicate_versions_fail_before_mutating() {
         .clone();
     jar(&temp.path().join("mods/new.jar"), "unrelated", "1");
     assert!(
-        plan_changes(
+        plan_change(
             temp.path(),
             &temp.path().join("stage"),
             &request,
-            &files,
-            &scan(temp.path()).unwrap()
-        )
-        .is_err()
-    );
-    jar(&temp.path().join("mods/new.jar"), "sample", "0");
-    assert!(
-        plan_changes(
-            temp.path(),
-            &temp.path().join("stage"),
-            &request,
-            &files,
+            &files[0],
             &scan(temp.path()).unwrap()
         )
         .is_err()
     );
     assert!(temp.path().join("mods/old.jar").is_file());
     assert!(!temp.path().join(modpack_update::JOURNAL_DIR).exists());
+}
+
+#[test]
+fn duplicate_copies_of_the_project_are_replaced_by_the_chosen_version() {
+    let (temp, request, files, _) = fixture(false);
+    jar(&temp.path().join("mods/copy.jar"), "sample", "0");
+    let installed = scan(temp.path()).unwrap();
+    let (name, operations) = plan_change(
+        temp.path(),
+        &temp.path().join("stage"),
+        &request,
+        &files[0],
+        &installed,
+    )
+    .unwrap();
+    assert_eq!(name, "new.jar");
+    modpack_update::stage_file_changes(temp.path(), &operations).unwrap();
+    modpack_update::commit_file_changes(temp.path()).unwrap();
+    let fresh = scan(temp.path()).unwrap();
+    assert_eq!(fresh.len(), 2);
+    assert!(fresh.iter().any(|file| file.filename == "new.jar"));
+    assert!(fresh.iter().any(|file| file.filename == "user.jar"));
+    assert!(!temp.path().join("mods/old.jar").exists());
+    assert!(!temp.path().join("mods/copy.jar").exists());
 }
 
 #[test]
@@ -262,51 +274,15 @@ fn own_mod_updates_never_replace_pack_files_even_when_unlocked() {
     };
     modpack::save(temp.path(), &state).unwrap();
     assert!(
-        plan_changes(
+        plan_change(
             temp.path(),
             &temp.path().join("stage"),
             &request,
-            &files,
+            &files[0],
             &installed
         )
         .unwrap_err()
         .contains("Pack")
     );
     assert!(!temp.path().join(modpack_update::JOURNAL_DIR).exists());
-}
-
-#[test]
-fn required_and_selected_optional_dependencies_are_included_but_embedded_are_not() {
-    let node = |name: &str, kind| ResolvedDependency {
-        source: DependencySource::Modrinth,
-        project_id: name.into(),
-        version_id: Some("1".into()),
-        title: name.into(),
-        icon_url: None,
-        filename: format!("{name}.jar"),
-        download_url: None,
-        kind,
-        depth: 0,
-        unresolved_reason: None,
-        game_versions: vec![],
-        loaders: vec![],
-        children: vec![],
-    };
-    let optional = node("optional", DependencyKind::Optional);
-    let nodes = vec![
-        node("required", DependencyKind::Required),
-        optional.clone(),
-        node("embedded", DependencyKind::Embedded),
-        node("incompatible", DependencyKind::Incompatible),
-    ];
-    let mut needed = BTreeSet::new();
-    required_versions(&nodes, &BTreeSet::new(), &mut needed).unwrap();
-    assert_eq!(needed.len(), 1);
-    required_versions(
-        &nodes,
-        &BTreeSet::from([node_ref(&optional).unwrap()]),
-        &mut needed,
-    )
-    .unwrap();
-    assert_eq!(needed.len(), 2);
 }
