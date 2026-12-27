@@ -1739,13 +1739,25 @@ export function createMarketState(
 			) {
 				cancelUpdates = true;
 			}
-			const updated: ModUpdatePlan[] = [];
 			for (const plan of plans) {
 				if (disposed || cancelUpdates) break;
 				modUpdateReport.currentFile = plan.target.filename;
 				modUpdateReport.phase = "updating";
 				try {
 					available();
+					// First, so a failed download never leaves an updated mod
+					// without what it needs.
+					if (plan.missing.length > 0) {
+						const queue = await dependencyQueue(
+							plan.missing,
+							await getInstanceMods(id, false),
+						);
+						if (queue.length > 0) await downloadFn(id, queue);
+						if (disposed) break;
+						await scanLocalItems(true);
+						if (disposed || cancelUpdates) break;
+						available();
+					}
 					const filename = await replaceInstanceMod(id, {
 						filename: plan.target.filename,
 						expected_sha1: plan.target.sha1,
@@ -1755,7 +1767,6 @@ export function createMarketState(
 							version_id: plan.version.id,
 						},
 					});
-					updated.push(plan);
 					if (disposed) break;
 					modUpdateReport.updated++;
 					checkedFiles.delete(plan.target.filename);
@@ -1775,29 +1786,6 @@ export function createMarketState(
 					failUpdate(plan.target.filename, cause);
 				}
 				modUpdateReport.completed++;
-			}
-			// Dependencies go last: in global containers they are deployed as
-			// links, and replaceInstanceMod rejects folders with links. They
-			// still run after a cancel or close, or updated mods would break.
-			const missing = updated.flatMap((plan) => plan.missing);
-			if (missing.length > 0) {
-				try {
-					const queue = await dependencyQueue(
-						missing,
-						await getInstanceMods(id, false),
-					);
-					if (queue.length > 0) await downloadFn(id, queue);
-					if (!disposed) await scanLocalItems(true);
-				} catch (cause) {
-					if (disposed) return;
-					failUpdate(
-						missing
-							.map(({ title }) => title)
-							.filter((title, i, all) => all.indexOf(title) === i)
-							.join(", "),
-						cause,
-					);
-				}
 			}
 			if (!disposed && cancelUpdates) {
 				modUpdateReport.cancelled = true;

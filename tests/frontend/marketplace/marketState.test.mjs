@@ -3304,20 +3304,45 @@ test("a dependency forbidding redistribution blocks that update", async () => {
 	expect(state.modUpdateReport.failures).toHaveLength(1);
 });
 
-test("dependencies of already updated mods install even if the rest is cancelled", async () => {
+test("a dependency that fails to download leaves its mod without updating", async () => {
+	await dependentUpdateFixture();
+	api.downloadMods.mockImplementationOnce(async () => {
+		throw new Error("offline");
+	});
+	const updating = state.updateOwnMods();
+	await untilPrompt();
+	await state.confirmDependencies();
+	await updating;
+	expect(
+		replaceInstanceMod.mock.calls.map(
+			([, { target }]) => target.project_id,
+		),
+	).toEqual(["second"]);
+	expect(snapshot(state.modUpdateReport)).toMatchObject({
+		completed: 2,
+		updated: 1,
+		failures: [{ filename: "first-v1.jar", error: "offline" }],
+	});
+});
+
+test("cancelling while a dependency downloads replaces nothing", async () => {
 	await dependentUpdateFixture();
 	const pending = deferred();
-	replaceInstanceMod.mockImplementationOnce(() => pending.promise);
+	api.downloadMods.mockImplementationOnce(() => pending.promise);
 	const updating = state.updateOwnMods();
 	await untilPrompt();
 	await state.confirmDependencies();
 	await settle();
 	state.cancelModUpdates();
-	pending.resolve("first-v2.jar");
+	pending.resolve();
 	await updating;
-	expect(replaceInstanceMod).toHaveBeenCalledTimes(1);
 	expect(downloadedProjects()).toEqual(["library"]);
-	expect(state.modUpdateReport.cancelled).toBe(true);
+	expect(replaceInstanceMod).not.toHaveBeenCalled();
+	expect(snapshot(state.modUpdateReport)).toMatchObject({
+		updated: 0,
+		skipped: 2,
+		cancelled: true,
+	});
 });
 
 test("cancel remaining lets an admitted replacement finish without starting another mod", async () => {
