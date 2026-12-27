@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { fly } from "svelte/transition";
+	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { open as openDialog } from "@tauri-apps/plugin-dialog";
 	import { t } from "#lib/i18n/index.js";
 	import Icon from "#lib/icons/Icon.svelte";
@@ -104,7 +105,7 @@
 			return;
 		}
 		try {
-			const previewUrl = await getSkinPreviewData(path);
+			const previewUrl = convertFileSrc(await getSkinPreviewData(path));
 			if (kind === "skin") {
 				currentSkinPreview = previewUrl;
 				if (!pendingSkin) {
@@ -148,7 +149,7 @@
 		if (!selected) return;
 		let previewUrl: string;
 		try {
-			previewUrl = await getSkinPreviewData(selected);
+			previewUrl = convertFileSrc(await getSkinPreviewData(selected));
 		} catch (err) {
 			showError(t("errors.title"), String(err));
 			return;
@@ -204,7 +205,7 @@
 		if (!selected) return;
 		let previewUrl: string | null;
 		try {
-			previewUrl = await getSkinPreviewData(selected);
+			previewUrl = convertFileSrc(await getSkinPreviewData(selected));
 		} catch {
 			previewUrl = null;
 		}
