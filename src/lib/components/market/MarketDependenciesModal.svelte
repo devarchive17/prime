@@ -119,9 +119,13 @@
 >
 	{#if prompt}
 		<p class="dependency-lead">
-			{t("market.dependencies.subtitle", {
-				name: prompt.project.title,
-			})}
+			{prompt.updates
+				? t("market.dependencies.updateSubtitle", {
+						names: prompt.updates.join(", "),
+					})
+				: t("market.dependencies.subtitle", {
+						name: prompt.project.title,
+					})}
 		</p>
 
 		{#snippet dependencyRow(
@@ -327,7 +331,7 @@
 		>
 			{t("common.cancel")}
 		</button>
-		{#if onDownloadAnyway}
+		{#if onDownloadAnyway && !prompt?.updates}
 			<button
 				type="button"
 				class="dependency-btn secondary"
@@ -347,7 +351,9 @@
 			{#if prompt?.busy}
 				<Loading class="dependency-spinner" />
 			{/if}
-			{t("market.dependencies.install", { count: missing.length + 1 })}
+			{t("market.dependencies.install", {
+				count: missing.length + (prompt?.updates?.length ?? 1),
+			})}
 		</button>
 	{/snippet}
 </ModalBase>

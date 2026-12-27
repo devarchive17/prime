@@ -205,9 +205,19 @@ export interface DependencyPrompt {
 	version: MarketVersion;
 	dependencies: ResolvedDependency[];
 	incompatible: IncompatibleMod[];
-	origin: "quick" | "detail";
+	origin: "quick" | "detail" | "update";
+	/** Names of the mods to update when the prompt covers a whole batch. */
+	updates?: string[];
 	busy: boolean;
 	error: string | null;
+}
+
+interface ModUpdatePlan {
+	target: ModDto & { source: ModVersionRef["source"]; project_id: string };
+	project: MarketProject;
+	version: MarketVersion;
+	missing: ResolvedDependency[];
+	incompatible: IncompatibleMod[];
 }
 
 export function createMarketState(
@@ -305,6 +315,7 @@ export function createMarketState(
 	let lastDownloaded = $state.raw<ModDownloadInfo[]>([]);
 	let dependencyPrompt = $state<DependencyPrompt | null>(null);
 	let dependencyController: AbortController | undefined;
+	let answerUpdatePrompt: ((accepted: boolean) => void) | undefined;
 	const selectedOptionalKeys = new SvelteSet<string>();
 	let localOperationReport = $state<LocalOperationReport | null>(null);
 	let selectedId = $state<string | null>(null);
@@ -378,7 +389,7 @@ export function createMarketState(
 		quickInstallState = null;
 		dependencyController?.abort();
 		dependencyController = undefined;
-		dependencyPrompt = null;
+		closeUpdatePrompt(false);
 		selectedOptionalKeys.clear();
 		hasModpack = false;
 		invalidateSearch();
@@ -1525,12 +1536,53 @@ export function createMarketState(
 		return quickInstallPromise;
 	}
 
+	function failUpdate(filename: string, cause: unknown) {
+		modUpdateReport?.failures.push({
+			filename,
+			error: cause instanceof Error ? cause.message : String(cause),
+		});
+	}
+
+	function closeUpdatePrompt(accepted: boolean) {
+		dependencyPrompt = null;
+		answerUpdatePrompt?.(accepted);
+		answerUpdatePrompt = undefined;
+	}
+
+	/** One confirmation for the whole batch; resolves at once if nothing is added. */
+	function confirmUpdateDependencies(plans: ModUpdatePlan[]) {
+		const dependencies = plans
+			.flatMap((plan) => plan.missing)
+			.filter(
+				(dependency, index, all) =>
+					all.findIndex(({ key }) => key === dependency.key) ===
+					index,
+			);
+		const incompatible = plans.flatMap((plan) => plan.incompatible);
+		if (!dependencies.length && !incompatible.length) return true;
+		selectedOptionalKeys.clear();
+		dependencyPrompt = {
+			project: plans[0].project,
+			version: plans[0].version,
+			dependencies,
+			incompatible,
+			origin: "update",
+			updates: plans.map((plan) => plan.target.name),
+			busy: false,
+			error: null,
+		};
+		return new Promise<boolean>((resolve) => {
+			answerUpdatePrompt = resolve;
+		});
+	}
+
 	async function updateOwnMods(filenames?: string[]) {
 		if (
 			disposed ||
 			!isModContent ||
 			localOperationBusy ||
-			quickInstallBusy
+			quickInstallBusy ||
+			dependencyPrompt
 		) {
 			return;
 		}
@@ -1574,30 +1626,40 @@ export function createMarketState(
 			const targets = requested.filter(canUpdateOwnMod);
 			modUpdateReport.total = targets.length;
 			modUpdateReport.skipped = requested.length - targets.length;
+			const plans: ModUpdatePlan[] = [];
 			for (const target of targets) {
 				if (disposed || cancelUpdates) break;
 				modUpdateReport.currentFile = target.filename;
-				modUpdateReport.phase = "checking";
 				try {
 					available();
-					// Earlier replacements can update dependencies and rename files.
-					// Always find the current file by provider/project, not stale filename.
 					const fresh = await getInstanceMods(id, false);
 					if (disposed || cancelUpdates) break;
-					const matches = fresh.filter(
+					const mod = fresh.find(
 						(mod) =>
 							mod.source === target.source &&
 							mod.project_id === target.project_id,
 					);
-					const mod = matches[0];
 					if (!canUpdateOwnMod(mod)) {
 						modUpdateReport.skipped++;
 						modUpdateReport.completed++;
 						continue;
 					}
+					// Replacing one copy of a project also replaces the others.
+					if (
+						plans.some(
+							(plan) =>
+								plan.target.source === mod.source &&
+								plan.target.project_id === mod.project_id,
+						)
+					) {
+						modUpdateReport.current++;
+						modUpdateReport.completed++;
+						continue;
+					}
 					modUpdateReport.currentFile = mod.filename;
+					const project = localModToMarket(mod);
 					const versions = await projectVersions(
-						localModToMarket(mod),
+						project,
 						loader,
 						gameVersion,
 						controller.signal,
@@ -1616,24 +1678,90 @@ export function createMarketState(
 						modUpdateReport.completed++;
 						continue;
 					}
-					const version: ModVersionRef = {
-						source: mod.source,
-						project_id: mod.project_id,
-						version_id: candidate.version.id,
-					};
-					available();
-					modUpdateReport.phase = "updating";
-					const filename = await replaceInstanceMod(id, {
-						filename: mod.filename,
-						expected_sha1: mod.sha1,
-						target: version,
+					const resolved = await resolveDependencies(
+						project,
+						candidate.version,
+						fresh,
+						controller.signal,
+					);
+					if (disposed || cancelUpdates) break;
+					const missing = resolved.filter(
+						(dependency) =>
+							dependency.kind === "required" &&
+							dependency.optionalAncestors.length === 0 &&
+							!dependency.installed,
+					);
+					const blocked = missing.find(
+						(dependency) =>
+							dependency.disabledFile ||
+							dependency.error ||
+							!dependency.version,
+					);
+					if (blocked) {
+						throw new Error(
+							t("market.modVersions.dependencyBlocked", {
+								name: blocked.title,
+								reason: blocked.disabledFile
+									? t("market.dependencies.disabled")
+									: (blocked.error ??
+										t("market.dependencies.unavailable")),
+							}),
+						);
+					}
+					// Surfaces file collisions before anything is replaced.
+					await dependencyQueue(missing, fresh);
+					plans.push({
+						target: mod,
+						project,
+						version: candidate.version,
+						missing,
+						incompatible: findIncompatibleMods(
+							project,
+							candidate.version,
+							missing,
+							fresh,
+						),
 					});
+				} catch (cause) {
 					if (disposed) return;
+					if (cancelUpdates && controller.signal.aborted) break;
+					failUpdate(
+						modUpdateReport.currentFile ?? target.filename,
+						cause,
+					);
+					modUpdateReport.completed++;
+				}
+			}
+			if (
+				!disposed &&
+				!cancelUpdates &&
+				!(await confirmUpdateDependencies(plans))
+			) {
+				cancelUpdates = true;
+			}
+			const updated: ModUpdatePlan[] = [];
+			for (const plan of plans) {
+				if (disposed || cancelUpdates) break;
+				modUpdateReport.currentFile = plan.target.filename;
+				modUpdateReport.phase = "updating";
+				try {
+					available();
+					const filename = await replaceInstanceMod(id, {
+						filename: plan.target.filename,
+						expected_sha1: plan.target.sha1,
+						target: {
+							source: plan.target.source,
+							project_id: plan.target.project_id,
+							version_id: plan.version.id,
+						},
+					});
+					updated.push(plan);
+					if (disposed) break;
 					modUpdateReport.updated++;
-					checkedFiles.delete(mod.filename);
+					checkedFiles.delete(plan.target.filename);
 					if (
 						filters.source === "local" &&
-						selectedId === `local-${mod.filename}`
+						selectedId === `local-${plan.target.filename}`
 					) {
 						pendingLocalRename = {
 							from: selectedId,
@@ -1641,26 +1769,35 @@ export function createMarketState(
 						};
 					}
 					await scanLocalItems(true);
-					if (disposed) return;
+					if (disposed) break;
 				} catch (cause) {
-					if (disposed) return;
-					if (
-						cancelUpdates &&
-						controller.signal.aborted &&
-						modUpdateReport.phase !== "updating"
-					) {
-						break;
-					}
-					modUpdateReport.failures.push({
-						filename:
-							modUpdateReport.currentFile ?? target.filename,
-						error:
-							cause instanceof Error
-								? cause.message
-								: String(cause),
-					});
+					if (disposed) break;
+					failUpdate(plan.target.filename, cause);
 				}
 				modUpdateReport.completed++;
+			}
+			// Dependencies go last: in global containers they are deployed as
+			// links, and replaceInstanceMod rejects folders with links. They
+			// still run after a cancel or close, or updated mods would break.
+			const missing = updated.flatMap((plan) => plan.missing);
+			if (missing.length > 0) {
+				try {
+					const queue = await dependencyQueue(
+						missing,
+						await getInstanceMods(id, false),
+					);
+					if (queue.length > 0) await downloadFn(id, queue);
+					if (!disposed) await scanLocalItems(true);
+				} catch (cause) {
+					if (disposed) return;
+					failUpdate(
+						missing
+							.map(({ title }) => title)
+							.filter((title, i, all) => all.indexOf(title) === i)
+							.join(", "),
+						cause,
+					);
+				}
 			}
 			if (!disposed && cancelUpdates) {
 				modUpdateReport.cancelled = true;
@@ -1692,6 +1829,7 @@ export function createMarketState(
 		if (!modUpdateBusy) return;
 		cancelUpdates = true;
 		modUpdateController?.abort();
+		if (answerUpdatePrompt) closeUpdatePrompt(false);
 	}
 
 	async function confirmInstall(
@@ -1901,6 +2039,10 @@ export function createMarketState(
 			prompt.error = t("errors.INST_BUSY");
 			return;
 		}
+		if (prompt.origin === "update") {
+			closeUpdatePrompt(true);
+			return;
+		}
 		prompt.busy = true;
 		prompt.error = null;
 		try {
@@ -1954,7 +2096,7 @@ export function createMarketState(
 		if (dependencyPrompt?.busy) return;
 		dependencyController?.abort();
 		dependencyController = undefined;
-		dependencyPrompt = null;
+		closeUpdatePrompt(false);
 		selectedOptionalKeys.clear();
 	}
 
@@ -2512,7 +2654,7 @@ export function createMarketState(
 		lastDownloaded = [];
 		dependencyController?.abort();
 		dependencyController = undefined;
-		dependencyPrompt = null;
+		closeUpdatePrompt(false);
 		selectedOptionalKeys.clear();
 		detailController?.abort();
 		detailController = undefined;

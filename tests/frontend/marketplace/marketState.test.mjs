@@ -3175,6 +3175,151 @@ test("bulk updates continue after a failed mod and preserve its original file", 
 	});
 });
 
+/** `first` needs a library in v2 that is not installed; `second` does not. */
+async function dependentUpdateFixture(library = {}) {
+	await installedUpdateFixture([ownMod("first"), ownMod("second")]);
+	getModrinthProjectVersions.mockImplementation(async (projectId) => {
+		if (projectId === "library") {
+			return (
+				library.versions ?? [modVersion("library-v1", "c".repeat(40))]
+			);
+		}
+		return [
+			modVersion("v2", "b".repeat(40), {
+				dependencies:
+					projectId === "first"
+						? [
+								{
+									project_id: "library",
+									version_id: null,
+									dependency_type: "required",
+								},
+							]
+						: [],
+			}),
+			modVersion("v1", "a".repeat(40)),
+		];
+	});
+}
+
+async function untilPrompt() {
+	for (let i = 0; i < 50 && !state.dependencyPrompt; i++) await settle();
+}
+
+test("bulk updates confirm once and install the missing required dependencies", async () => {
+	await dependentUpdateFixture();
+	const updating = state.updateOwnMods();
+	await untilPrompt();
+	expect(replaceInstanceMod).not.toHaveBeenCalled();
+	expect(state.dependencyPrompt.updates).toEqual([
+		"first-v1.jar",
+		"second-v1.jar",
+	]);
+	expect(
+		state.dependencyPrompt.dependencies.map(({ projectId }) => projectId),
+	).toEqual(["library"]);
+	await state.confirmDependencies();
+	await updating;
+	expect(state.dependencyPrompt).toBeNull();
+	expect(replaceInstanceMod).toHaveBeenCalledTimes(2);
+	expect(api.downloadMods).toHaveBeenCalledTimes(1);
+	expect(downloadedProjects()).toEqual(["library"]);
+	expect(snapshot(state.modUpdateReport)).toMatchObject({
+		completed: 2,
+		updated: 2,
+		cancelled: false,
+		failures: [],
+	});
+});
+
+test.each(["cancelDependencies", "cancelModUpdates"])(
+	"rejecting the update confirmation changes nothing (%s)",
+	async (cancel) => {
+		await dependentUpdateFixture();
+		const updating = state.updateOwnMods();
+		await untilPrompt();
+		state[cancel]();
+		await updating;
+		expect(state.dependencyPrompt).toBeNull();
+		expect(replaceInstanceMod).not.toHaveBeenCalled();
+		expect(api.downloadMods).not.toHaveBeenCalled();
+		expect(snapshot(state.modUpdateReport)).toMatchObject({
+			updated: 0,
+			skipped: 2,
+			cancelled: true,
+			failures: [],
+		});
+		expect(state.localOperationBusy).toBe(false);
+	},
+);
+
+test("an unresolvable required dependency skips only the mod that needs it", async () => {
+	await dependentUpdateFixture({ versions: [] });
+	await state.updateOwnMods();
+	expect(
+		replaceInstanceMod.mock.calls.map(
+			([, { target }]) => target.project_id,
+		),
+	).toEqual(["second"]);
+	expect(api.downloadMods).not.toHaveBeenCalled();
+	expect(snapshot(state.modUpdateReport)).toMatchObject({
+		completed: 2,
+		updated: 1,
+		failures: [
+			{
+				filename: "first-v1.jar",
+				error: "market.modVersions.dependencyBlocked",
+			},
+		],
+	});
+});
+
+test("a dependency forbidding redistribution blocks that update", async () => {
+	await installedUpdateFixture([
+		ownMod("42", { source: "curseforge", version_id: "1" }),
+	]);
+	const cfFile = (id, hash, dependencies = []) => ({
+		id,
+		fileName: `${hash}-${id}.jar`,
+		fileDate: `2026-01-0${id}`,
+		gameVersions: ["1.21.1", "Fabric"],
+		isAvailable: true,
+		releaseType: 1,
+		dependencies,
+		hashes: [{ algo: 1, value: hash.repeat(40) }],
+	});
+	getCurseForgeProjectFiles.mockImplementation(async (id) =>
+		id === 42
+			? [cfFile(1, "a"), cfFile(2, "b", [{ modId: 7, relationType: 3 }])]
+			: [cfFile(3, "c")],
+	);
+	getCurseForgeProject.mockImplementation(async (id) => ({
+		id,
+		name: `project ${id}`,
+		slug: `project-${id}`,
+		allowModDistribution: id === 42,
+	}));
+	await state.updateOwnMods();
+	expect(replaceInstanceMod).not.toHaveBeenCalled();
+	expect(state.modUpdateReport.failures).toHaveLength(1);
+});
+
+test("dependencies of already updated mods install even if the rest is cancelled", async () => {
+	await dependentUpdateFixture();
+	const pending = deferred();
+	replaceInstanceMod.mockImplementationOnce(() => pending.promise);
+	const updating = state.updateOwnMods();
+	await untilPrompt();
+	await state.confirmDependencies();
+	await settle();
+	state.cancelModUpdates();
+	pending.resolve("first-v2.jar");
+	await updating;
+	expect(replaceInstanceMod).toHaveBeenCalledTimes(1);
+	expect(downloadedProjects()).toEqual(["library"]);
+	expect(state.modUpdateReport.cancelled).toBe(true);
+});
+
 test("cancel remaining lets an admitted replacement finish without starting another mod", async () => {
 	await installedUpdateFixture([ownMod("first"), ownMod("second")]);
 	const pending = deferred();
