@@ -127,7 +127,20 @@ test("uses the shared subscription for download events and releases it on destro
 			bytes_current: 1,
 			bytes_total: 2,
 		});
+		f.emit("DProgress", {
+			version: "queued",
+			stage: "library",
+			item_current: 2,
+			item_total: 2,
+			bytes_current: 2,
+			bytes_total: 2,
+		});
+		await Bun.sleep(30);
 		expect(f.downloads.get("queued").activeType).toBe("Library");
+		expect(f.downloads.get("queued").segs.Library).toEqual({
+			current: 2,
+			total: 2,
+		});
 		f.emit("DFinish", { version: "queued" });
 		expect(f.isVersionDownloading("queued")).toBe(false);
 		f.emit("DError", { version: "broken", message: "disk full" });
@@ -138,6 +151,61 @@ test("uses the shared subscription for download events and releases it on destro
 		f.destroyDownloadQueueState();
 		expect(f.hooks.unsubs).toBe(5);
 		expect(f.downloads.size).toBe(0);
+		await f.cleanup();
+	}
+});
+
+test("pending progress is flushed before a terminal event", async () => {
+	const f = await fixture();
+	try {
+		f.initDownloadQueueState();
+		await Bun.sleep(0);
+		f.emit("DEnqueue", { version: "queued" });
+		f.emit("DProgress", {
+			version: "queued",
+			stage: "asset",
+			item_current: 3,
+			item_total: 4,
+			bytes_current: 0,
+			bytes_total: 0,
+		});
+		f.emit("DFinish", { version: "queued" });
+		expect(f.downloads.get("queued").done).toBe(true);
+		expect(f.downloads.get("queued").activeType).toBe(null);
+		expect(f.downloads.get("queued").segs.Asset).toEqual({
+			current: 3,
+			total: 4,
+		});
+	} finally {
+		f.destroyDownloadQueueState();
+		await f.cleanup();
+	}
+});
+
+test("a stage change in the same frame keeps the previous stage's progress", async () => {
+	const f = await fixture();
+	const progress = (stage, current) =>
+		f.emit("DProgress", {
+			version: "queued",
+			stage,
+			item_current: current,
+			item_total: 4,
+			bytes_current: 0,
+			bytes_total: 0,
+		});
+	try {
+		f.initDownloadQueueState();
+		await Bun.sleep(0);
+		f.emit("DEnqueue", { version: "queued" });
+		progress("library", 4);
+		progress("asset", 1);
+		await Bun.sleep(30);
+		const item = f.downloads.get("queued");
+		expect(item.activeType).toBe("Asset");
+		expect(item.segs.Library).toEqual({ current: 4, total: 4 });
+		expect(item.segs.Asset).toEqual({ current: 1, total: 4 });
+	} finally {
+		f.destroyDownloadQueueState();
 		await f.cleanup();
 	}
 });
