@@ -10,7 +10,9 @@ use tauri::command;
 use tracing::{error, info, warn};
 
 // Lock de instalasion hehe
-static INSTALL_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+// Los comandos de temas son (async) para no congelar la ventana; este lock los
+// serializa como antes lo hacía el hilo principal.
+pub(super) static INSTALL_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 fn import_zip_inner<T: ZipImportable>(zip_path: &str) -> Result<Option<ThemeEntry>, String> {
     let themes_dir = PathManager::get().get_themes_dir();
@@ -27,7 +29,7 @@ fn import_zip_inner<T: ZipImportable>(zip_path: &str) -> Result<Option<ThemeEntr
 }
 
 // Separe esto pq me agobiaban esas 700 lineas
-#[command]
+#[command(async)]
 pub fn import_theme(source_path: String) -> Result<ThemeEntry, String> {
     info!("Importando theme desde '{}'", source_path);
     let source = std::path::Path::new(&source_path);
@@ -105,7 +107,7 @@ pub fn import_theme(source_path: String) -> Result<ThemeEntry, String> {
     })
 }
 
-#[command]
+#[command(async)]
 pub fn import_theme_cbth(cbth_path: String) -> Result<ThemeEntry, String> {
     info!("Importando theme CBTH desde '{}'", cbth_path);
     match import_zip_inner::<ThemeMeta>(&cbth_path)? {
@@ -114,7 +116,7 @@ pub fn import_theme_cbth(cbth_path: String) -> Result<ThemeEntry, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_theme_zip(zip_path: String) -> Result<ThemeEntry, String> {
     info!("Importando theme ZIP desde '{}'", zip_path);
     match import_zip_inner::<ThemeFile>(&zip_path)? {
@@ -126,7 +128,7 @@ pub fn import_theme_zip(zip_path: String) -> Result<ThemeEntry, String> {
     }
 }
 
-#[command]
+#[command(async)]
 pub fn remove_theme(id: String) -> Result<(), String> {
     info!("Eliminando theme '{}'", id);
     validate_identifier(&id)?;

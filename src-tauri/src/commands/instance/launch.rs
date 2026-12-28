@@ -62,7 +62,7 @@ pub async fn kill_instance(uuid: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn get_instances() -> Vec<InstanceDto> {
-    InstanceManager::get().get_all_dtos().await
+    InstanceManager::wait().await.get_all_dtos().await
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use super::install::INSTALL_LOCK;
 use super::v1::{ThemeEntry, ThemeFile};
 use super::v2::V2Theme;
 use super::validate::{ThemeValidationReport, validate_theme_at};
@@ -9,8 +10,9 @@ use std::path::Path;
 use tauri::command;
 use tracing::info;
 
-#[command]
+#[command(async)]
 pub fn list_themes() -> Result<Vec<ThemeEntry>, String> {
+    let _install = INSTALL_LOCK.lock();
     let themes_dir = PathManager::get().get_themes_dir();
     let mut themes = Vec::new();
 

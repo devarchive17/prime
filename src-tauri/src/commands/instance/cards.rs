@@ -2,5 +2,5 @@ use crate::services::{ContainerCard, InstanceManager};
 
 #[tauri::command]
 pub async fn list_container_cards() -> Result<Vec<ContainerCard>, String> {
-    Ok(InstanceManager::get().get_container_cards().await)
+    Ok(InstanceManager::wait().await.get_container_cards().await)
 }

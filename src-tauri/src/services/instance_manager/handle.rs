@@ -285,32 +285,38 @@ impl InstanceHandle {
 
     pub async fn to_card(&self) -> ContainerCard {
         use crate::services::container::{content_root, entry_broken};
-        let data = self.data.read().await;
-        let game_dir = data.get_game_dir();
-        let root = content_root();
-        ContainerCard {
-            id: self.uuid.clone(),
-            name: data.name.clone(),
-            version: data.version.clone(),
-            loader: std::borrow::Cow::Borrowed(data.get_loader()),
-            created_at: created_at_of(data.created_at, &data.get_instance_dir()),
-            description: data.description.clone(),
-            counts: ContainerCounts {
-                mods: count_entries(&game_dir.join("mods"), false),
-                worlds: count_entries(&game_dir.join("saves"), true),
-                resourcepacks: count_entries(&game_dir.join("resourcepacks"), false),
-                shaderpacks: count_entries(&game_dir.join("shaderpacks"), false),
-            },
-            broken: data.content_manifest.entries.iter().any(|e| {
-                entry_broken(
-                    &root,
-                    &game_dir,
-                    &data.version,
-                    data.content_manifest.content_storage,
-                    e,
-                )
-            }),
-        }
+        let data = self.data.clone().read_owned().await;
+        let id = self.uuid.clone();
+        // Recorre carpetas y revisa cada contenido: fuera del runtime async.
+        tokio::task::spawn_blocking(move || {
+            let game_dir = data.get_game_dir();
+            let root = content_root();
+            ContainerCard {
+                id,
+                name: data.name.clone(),
+                version: data.version.clone(),
+                loader: std::borrow::Cow::Borrowed(data.get_loader()),
+                created_at: created_at_of(data.created_at, &data.get_instance_dir()),
+                description: data.description.clone(),
+                counts: ContainerCounts {
+                    mods: count_entries(&game_dir.join("mods"), false),
+                    worlds: count_entries(&game_dir.join("saves"), true),
+                    resourcepacks: count_entries(&game_dir.join("resourcepacks"), false),
+                    shaderpacks: count_entries(&game_dir.join("shaderpacks"), false),
+                },
+                broken: data.content_manifest.entries.iter().any(|e| {
+                    entry_broken(
+                        &root,
+                        &game_dir,
+                        &data.version,
+                        data.content_manifest.content_storage,
+                        e,
+                    )
+                }),
+            }
+        })
+        .await
+        .expect("la lectura de la tarjeta no debe entrar en pánico")
     }
 
     pub async fn get_content_manifest(&self) -> ContainerManifest {

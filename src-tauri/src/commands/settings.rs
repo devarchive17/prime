@@ -218,7 +218,8 @@ fn detect_java_major_version_sync(java_bin: &Path) -> Option<u8> {
     parse_java_major_version(&text)
 }
 
-#[command]
+// (async): `java -version` por cada Java congelaría la ventana.
+#[command(async)]
 pub fn detect_java_paths() -> Result<JavaPaths, String> {
     info!("Detectando rutas de Java");
 

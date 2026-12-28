@@ -1,3 +1,4 @@
+use super::install::INSTALL_LOCK;
 use super::v1::ThemeEntry;
 #[cfg(test)]
 use super::v1::ThemeFile;
@@ -247,7 +248,7 @@ pub(super) fn stage_zip<T: ZipImportable>(
     )))
 }
 
-#[command]
+#[command(async)]
 pub fn export_theme(id: String, dest: String) -> Result<String, String> {
     info!("Exportando theme '{}' a '{}'", id, dest);
     validate_identifier(&id)?;
@@ -266,6 +267,7 @@ pub fn export_theme(id: String, dest: String) -> Result<String, String> {
         }
     }
 
+    let _install = INSTALL_LOCK.lock();
     let theme_dir = PathManager::get().get_themes_dir().join(&id);
     if !theme_dir.exists() {
         return Err(FsError::NotFound(theme_dir.to_string_lossy().to_string()).to_string());

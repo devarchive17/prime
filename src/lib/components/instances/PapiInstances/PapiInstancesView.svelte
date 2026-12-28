@@ -138,7 +138,9 @@
 
 	$effect(() => {
 		// Recarga las tarjetas cuando cambia el conjunto de instancias.
-		void launcherStore.loadedInstances.map((i) => i.uuid).join(",");
+		const ids = launcherStore.loadedInstances.map((i) => i.uuid).join(",");
+		// Sin la primera lista todavía no hay nada que pedir: llegará enseguida.
+		if (!ids && launcherStore.instancesLoading) return;
 		void loadCards();
 	});
 

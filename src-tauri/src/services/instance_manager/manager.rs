@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use tokio::fs as tokio_fs;
+use tokio::sync::Notify;
 use tokio::sync::RwLock;
 use tokio::sync::oneshot;
 use tokio::time::{self, Duration};
@@ -32,6 +33,7 @@ pub struct InstanceManager {
 }
 
 static INSTANCE_MANAGER: OnceLock<Arc<InstanceManager>> = OnceLock::new();
+static INSTANCE_MANAGER_LOADED: Notify = Notify::const_new();
 
 struct KillSender {
     tx: oneshot::Sender<()>,
@@ -122,6 +124,7 @@ impl InstanceManager {
         drop(guard);
 
         let _ = INSTANCE_MANAGER.set(manager.clone());
+        INSTANCE_MANAGER_LOADED.notify_waiters();
         let migration_manager = manager.clone();
         tokio::spawn(async move {
             migrate_instance_icons(migration_manager).await;
@@ -136,6 +139,18 @@ impl InstanceManager {
         INSTANCE_MANAGER
             .get()
             .expect("InstanceManager debe inicializarse antes que cualquier command")
+    }
+
+    /// Para los comandos que la interfaz pide al abrir: la ventana puede estar
+    /// lista antes de que termine `init`.
+    pub async fn wait() -> &'static Arc<InstanceManager> {
+        // Se suscribe antes de consultar para no perder el aviso.
+        let loaded = INSTANCE_MANAGER_LOADED.notified();
+        if let Some(manager) = INSTANCE_MANAGER.get() {
+            return manager;
+        }
+        loaded.await;
+        Self::get()
     }
 
     pub fn try_get() -> Option<&'static Arc<InstanceManager>> {
