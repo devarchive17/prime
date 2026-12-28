@@ -13,10 +13,11 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tracing::{error, info};
 
 static DOWNLOAD_QUEUE: OnceLock<Arc<DownloadQueue>> = OnceLock::new();
+static DOWNLOAD_QUEUE_READY: Notify = Notify::const_new();
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -92,6 +93,18 @@ impl DownloadQueue {
             .expect("BUG: DownloadQueue usado antes de inicializar")
     }
 
+    /// Para lo que la interfaz pide al abrir: la cola se crea después de
+    /// cargar las instancias.
+    pub async fn wait() -> &'static Arc<DownloadQueue> {
+        // Se suscribe antes de consultar para no perder el aviso.
+        let ready = DOWNLOAD_QUEUE_READY.notified();
+        if let Some(queue) = DOWNLOAD_QUEUE.get() {
+            return queue;
+        }
+        ready.await;
+        Self::get()
+    }
+
     pub async fn init(_app_handle: Option<tauri::AppHandle>) -> Arc<Self> {
         let (tx, rx) = mpsc::channel::<Arc<str>>(64);
 
@@ -108,6 +121,7 @@ impl DownloadQueue {
         });
 
         let _ = DOWNLOAD_QUEUE.set(queue.clone());
+        DOWNLOAD_QUEUE_READY.notify_waiters();
         queue
     }
 

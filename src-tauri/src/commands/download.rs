@@ -289,7 +289,8 @@ pub async fn refresh_versions() -> Result<Vec<MinecraftVersion>, String> {
 
 #[tauri::command]
 pub async fn get_download_queue() -> Vec<crate::services::DownloadState> {
-    crate::services::DownloadQueue::get()
+    crate::services::DownloadQueue::wait()
+        .await
         .get_active_downloads()
         .await
 }
