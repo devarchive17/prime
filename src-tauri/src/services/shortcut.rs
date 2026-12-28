@@ -24,7 +24,7 @@ pub async fn launch_instance_from_shortcut(uuid: &str) -> Result<(), String> {
         return Err(format!("UUID inválido: '{uuid}'"));
     }
     let manager = InstanceManager::try_get()
-        .ok_or_else(|| "CubicLauncher todavía se está iniciando".to_string())?;
+        .ok_or_else(|| "Papi Launcher todavía se está iniciando".to_string())?;
     let handle = manager
         .get_handle(uuid)
         .await
@@ -85,6 +85,12 @@ fn discover_shortcuts(uuid: &str) -> Result<Vec<ShortcutEntry>, String> {
     for (target, dir) in [
         (ShortcutTarget::Desktop, desktop_dir()?),
         (ShortcutTarget::Applications, applications_dir()?),
+        // Los accesos creados antes del cambio de nombre siguen siendo del usuario.
+        #[cfg(not(target_os = "linux"))]
+        (
+            ShortcutTarget::Applications,
+            applications_dir()?.with_file_name("CubicLauncher Instances"),
+        ),
     ] {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -213,7 +219,7 @@ fn launcher_command() -> Result<LaunchCommand, String> {
 
     #[cfg(target_os = "macos")]
     if program.contains("/AppTranslocation/") {
-        return Err("Ejecutá CubicLauncher desde Aplicaciones para crear accesos directos".into());
+        return Err("Ejecutá Papi Launcher desde Aplicaciones para crear accesos directos".into());
     }
 
     Ok(LaunchCommand {
@@ -237,7 +243,7 @@ fn shortcut_file_stem(name: &str) -> String {
         .collect();
     let stem = stem.trim_matches([' ', '.']);
     if stem.is_empty() {
-        "CubicLauncher".into()
+        "Papi Launcher".into()
     } else {
         stem.to_string()
     }
@@ -389,14 +395,14 @@ fn applications_dir() -> Result<PathBuf, String> {
         .join("Windows")
         .join("Start Menu")
         .join("Programs")
-        .join("CubicLauncher Instances"))
+        .join("Papi Launcher Instances"))
 }
 
 #[cfg(target_os = "macos")]
 fn applications_dir() -> Result<PathBuf, String> {
     Ok(home_dir()?
         .join("Applications")
-        .join("CubicLauncher Instances"))
+        .join("Papi Launcher Instances"))
 }
 
 #[cfg(target_os = "linux")]

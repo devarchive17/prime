@@ -4,7 +4,7 @@ use super::*;
 fn strips_path_separators_and_control_characters_from_shortcut_names() {
     assert_eq!(shortcut_file_stem("My/Pack:1"), "My_Pack_1");
     assert_eq!(shortcut_file_stem("a\tb"), "a_b");
-    assert_eq!(shortcut_file_stem("  ...  "), "CubicLauncher");
+    assert_eq!(shortcut_file_stem("  ...  "), "Papi Launcher");
 }
 
 #[test]
