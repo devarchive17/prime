@@ -6,6 +6,7 @@
 	import Icon from "#lib/icons/Icon.svelte";
 	import CubicLogo from "./CubicLogo.svelte";
 	import { marketIconSrc } from "#lib/utils/marketIcons.js";
+	import { scopedImage } from "#lib/state/scopedMedia.js";
 
 	interface Props {
 		project: MarketProject;
@@ -33,6 +34,7 @@
 		onInstall,
 	}: Props = $props();
 
+	const scopedImg = scopedImage();
 	let pending = $state(false);
 	const busy = $derived(installing || pending);
 	let iconError = $state(false);
@@ -121,7 +123,7 @@
 		<span class="market-item-icon">
 			{#if iconSrc && !iconError}
 				<img
-					src={iconSrc}
+					use:scopedImg={iconSrc}
 					alt={project.title}
 					loading="lazy"
 					decoding="async"

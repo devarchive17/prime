@@ -96,6 +96,9 @@ let currentGeneration = 0;
 let currentBlobUrl: string | null = null;
 const addedFonts: Set<globalThis.FontFace> = new Set();
 let appliedThemeId: string | null = null;
+let appliedRevision = "";
+let nextThemeRevision = 0;
+const themeRevisions = new Map<string, number>();
 let requestGeneration = 0;
 let pendingTheme: {
 	id: string;
@@ -147,11 +150,22 @@ function isAbortError(err: unknown): boolean {
 	return err instanceof Error && err.name === "AbortError";
 }
 
+function revisionFor(themeId: string): string {
+	let revision = themeRevisions.get(themeId);
+	if (revision === undefined) {
+		revision = ++nextThemeRevision;
+		themeRevisions.set(themeId, revision);
+	}
+	return String(revision);
+}
+
 export function invalidateThemeCache(themeId?: string): void {
 	if (themeId) {
 		themeCache.delete(themeId);
+		themeRevisions.set(themeId, ++nextThemeRevision);
 	} else {
 		themeCache.clear();
+		themeRevisions.clear();
 	}
 }
 
@@ -314,8 +328,6 @@ function clearThemeResources() {
 	lazyThemeIcons.clear();
 }
 
-let currentRevision = "";
-
 export function getThemeIcon(name: string): string | null {
 	const cached = themeIcons.get(name);
 	if (cached) return cached;
@@ -324,7 +336,7 @@ export function getThemeIcon(name: string): string | null {
 	const lazyCached = lazyThemeIcons.get(name);
 	if (lazyCached) return lazyCached;
 	const url = appliedThemeId?.startsWith("user:")
-		? `${convertFileSrc(definition)}?theme-revision=${currentRevision}`
+		? `${convertFileSrc(definition)}?theme-revision=${appliedRevision}`
 		: definition;
 	lazyThemeIcons.set(name, url);
 	return url;
@@ -388,9 +400,8 @@ export function applyTheme(
 		if (opts?.cacheOnly) return;
 
 		const css = buildThemeCSS(theme);
-		// A file can change without changing its path, including while inactive.
-		const revision = `${Date.now()}-${request}`;
-		currentRevision = revision;
+		const revision = revisionFor(themeId);
+		appliedRevision = revision;
 		const assetUrl = (path: string) =>
 			themeId.startsWith("user:")
 				? `${convertFileSrc(path)}?theme-revision=${revision}`

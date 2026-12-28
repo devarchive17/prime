@@ -19,6 +19,7 @@ export const emit=payload=>hooks.listener?.({payload});
 export const getInstalledVersions=()=>hooks.scan();
 export const getSettings=async()=>({theme:'test',language:'en'});
 export const applyTheme=(...args)=>{calls.themes=(calls.themes||[]).push(args);return Promise.resolve()};
+export const invalidateThemeCache=()=>{};
 export const paletteWallpaperPath=()=>null;
 export const applyWallpaperPalette=async()=>{};
 export const initDownloadQueueState=()=>calls.queue++;

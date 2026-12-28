@@ -66,7 +66,7 @@ import {
 	shutdownDiscordPresence,
 	launchInstance,
 } from "./cubicApi";
-import { applyTheme } from "./themeManager";
+import { applyTheme, invalidateThemeCache } from "./themeManager";
 import { applyWallpaperPalette, paletteWallpaperPath } from "./wallpaperTheme";
 import { createSaveQueue } from "#lib/utils/saveQueue.js";
 import { createDebounce } from "#lib/utils/debounce.js";
@@ -219,6 +219,9 @@ export function initEventListeners(mode: "main" | "logs" = "main"): void {
 					}).then(() =>
 						applyWallpaperPalette(payload.data.id, palettePath),
 					);
+				} else {
+					// Se edita sin estar activo: al elegirlo debe leerse de nuevo.
+					invalidateThemeCache(payload.data.id);
 				}
 				break;
 			case "ModsEnriched":

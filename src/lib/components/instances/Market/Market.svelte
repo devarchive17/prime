@@ -25,6 +25,7 @@
 		listAvailableContent,
 	} from "#lib/api/containerContent.js";
 	import { animDuration } from "#lib/utils/animations.js";
+	import { provideScopedMedia } from "#lib/state/scopedMedia.js";
 
 	interface Props {
 		instance: InstanceDto;
@@ -39,6 +40,7 @@
 		oncreatecontainer,
 		initialSource,
 	}: Props = $props();
+	provideScopedMedia();
 	const entryDuration = $derived(animDuration(150));
 
 	function init() {

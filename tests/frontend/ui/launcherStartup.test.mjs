@@ -11,7 +11,7 @@ async function fixture() {
 	const root = resolve(import.meta.dir, "../../..");
 	const service = resolve(root, "src/lib/api/launcherService.ts");
 	const stub = `
-export const calls={queue:0,settings:0,themes:[],scans:0,unlistens:0};
+export const calls={queue:0,settings:0,themes:[],staleThemes:[],scans:0,unlistens:0};
 export const launcherStore={settings:{theme:'test'},loadedInstances:[],pendingJreLaunch:null};
 export const hooks={listener:null,scan:async()=>['1.20.1'],invoke:async()=>[]};
 export const listen=async(_,handler)=>{hooks.listener=handler;return ()=>{calls.unlistens++;hooks.listener=null}};
@@ -19,6 +19,7 @@ export const emit=payload=>hooks.listener?.({payload});
 export const getInstalledVersions=()=>{calls.scans++;return hooks.scan()};
 export const getSettings=async()=>{calls.settings++;return {theme:'test',language:'en'}};
 export const applyTheme=(...args)=>{calls.themes.push(args);return Promise.resolve()};
+export const invalidateThemeCache=id=>calls.staleThemes.push(id);
 export const paletteWallpaperPath=()=>null;
 export const applyWallpaperPalette=async()=>{};
 export const initDownloadQueueState=()=>calls.queue++;
@@ -283,6 +284,7 @@ test("log consoles keep live settings and themes without download or instance wo
 		expect(f.calls.settings).toBe(1);
 		expect(f.launcherStore.settings.language).toBe("en");
 		expect(f.calls.themes).toEqual([["test", { force: true, cacheOnly: false }]]);
+		expect(f.calls.staleThemes).toEqual(["other"]);
 		f.emit({ type: "STChanged" });
 	} finally {
 		f.destroyEventListeners();

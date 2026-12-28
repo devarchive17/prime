@@ -24,6 +24,7 @@ mock.module(resolve(lib, "i18n/index.ts"), () => ({ t: (key) => key }));
 mock.module(resolve(lib, "api/themeManager.ts"), () => ({
 	applyTheme: async () => {},
 	applyThemeVariables: () => {},
+	invalidateThemeCache: () => {},
 	getCachedTheme: () => undefined,
 }));
 mock.module(resolve(lib, "state/downloadQueueState.svelte.ts"), () => ({ initDownloadQueueState() {}, destroyDownloadQueueState() {} }));

@@ -24,8 +24,11 @@
 	import Lupa from "#lib/icons/Lupa.svelte";
 	import CloseIcon from "#lib/icons/CloseIcon.svelte";
 	import ListSkeleton from "#lib/components/ui/ListSkeleton.svelte";
+	import { provideScopedMedia, scopedImage } from "#lib/state/scopedMedia.js";
 
 	let { instance }: { instance: InstanceDto } = $props();
+	provideScopedMedia();
+	const scopedImg = scopedImage();
 	let worlds = $state.raw<WorldDto[]>([]);
 	let manifestEntries = $state.raw<ContainerContentEntry[]>([]);
 	let loading = $state(true);
@@ -379,7 +382,7 @@
 					>
 						<div class="world-icon">
 							{#if world.icon}{#key world.iconRevision}<img
-										src={`${convertFileSrc(world.icon)}?v=${encodeURIComponent(world.iconRevision ?? "")}`}
+										use:scopedImg={`${convertFileSrc(world.icon)}?v=${encodeURIComponent(world.iconRevision ?? "")}`}
 										alt=""
 										loading="lazy"
 										onerror={(event) => {
