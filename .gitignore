@@ -16,3 +16,4 @@ graphify-out/
 .env.*
 /api-key-forge
 /clave api key forge.txt
+/.claude/worktrees/
