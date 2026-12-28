@@ -330,18 +330,27 @@ pub fn cancel_instances_dir_change() {
     MIGRATION_CANCEL.store(true, Ordering::Relaxed);
 }
 
+/// Reserva la carpeta de instancias: mientras viva, no se puede mover.
+pub(crate) struct Reservation;
+
+pub(crate) fn reserve() -> Option<Reservation> {
+    (!MIGRATION_RUNNING.swap(true, Ordering::Acquire)).then_some(Reservation)
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        MIGRATION_RUNNING.store(false, Ordering::Release);
+    }
+}
+
 /// Cambia el directorio de instancias y mueve todas las existentes.
 pub async fn change_instances_dir(
     new_dir: PathBuf,
     on_progress: tauri::ipc::Channel<MoveProgress>,
 ) -> Result<MoveResult, String> {
-    if MIGRATION_RUNNING.swap(true, Ordering::Acquire) {
-        return Err("Ya hay un cambio de directorio en curso".into());
-    }
+    let _reservation = reserve().ok_or("Ya hay un cambio de directorio en curso")?;
     MIGRATION_CANCEL.store(false, Ordering::Relaxed);
-    let result = change_instances_dir_impl(new_dir, &on_progress).await;
-    MIGRATION_RUNNING.store(false, Ordering::Release);
-    result
+    change_instances_dir_impl(new_dir, &on_progress).await
 }
 
 async fn change_instances_dir_impl(

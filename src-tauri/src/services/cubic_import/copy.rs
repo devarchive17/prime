@@ -29,6 +29,51 @@ struct Entry {
     node: Node,
 }
 
+impl Entry {
+    fn create(&self, destination: &Path, control: &mut Control) -> Result<(), String> {
+        #[cfg(unix)]
+        {
+            let link = match &self.node {
+                Node::Link(text) => Some(text),
+                Node::Blob(blob) if blob.is_file() => Some(blob),
+                _ => None,
+            };
+            if let Some(link) = link {
+                return std::os::unix::fs::symlink(link, destination)
+                    .map_err(|e| io_error(destination, e));
+            }
+        }
+        copy_file(&self.source, destination, control)
+    }
+
+    fn archive(&self, archive: &Path, control: &mut Control) -> Result<(), String> {
+        control.check()?;
+        let destination = archive.join(&self.relative);
+        let folder = match self.node {
+            Node::Dir => Some(destination.as_path()),
+            _ => destination.parent(),
+        };
+        if let Some(folder) = folder {
+            fs::create_dir_all(folder).map_err(|e| io_error(folder, e))?;
+        }
+        if let Node::Dir = self.node {
+            return Ok(());
+        }
+        let name = self.relative.file_name().unwrap_or_default();
+        let mut candidate = destination.clone();
+        for number in 2.. {
+            if fs::symlink_metadata(&candidate).is_err() {
+                return self.create(&candidate, control);
+            }
+            if same_file(&self.source, &candidate)? {
+                break;
+            }
+            candidate = destination.with_file_name(format!("{}.{number}", name.to_string_lossy()));
+        }
+        Ok(())
+    }
+}
+
 /// Cómo resolver los enlaces encontrados durante la copia.
 #[derive(Clone, Copy)]
 pub(super) struct Links<'a> {
@@ -48,7 +93,13 @@ pub(super) struct Tree {
 }
 
 impl Tree {
-    pub fn scan(dir: &Path, links: Links, cancelled: &AtomicBool) -> Result<Self, String> {
+    /// `keep` decide qué entradas del primer nivel se incluyen.
+    pub fn scan(
+        dir: &Path,
+        links: Links,
+        cancelled: &AtomicBool,
+        keep: impl Fn(&str) -> bool,
+    ) -> Result<Self, String> {
         let mut tree = Self::default();
         let top = fs::canonicalize(dir).map_err(|e| io_error(dir, e))?;
         let mut walk = Walk {
@@ -58,15 +109,27 @@ impl Tree {
             ancestors: HashSet::from([top.clone()]),
             top,
         };
-        walk.visit_dir(Path::new(""), &mut tree)?;
+        for entry in fs::read_dir(dir).map_err(|e| io_error(dir, e))? {
+            let name = entry.map_err(|e| io_error(dir, e))?.file_name();
+            if keep(&name.to_string_lossy()) {
+                walk.visit(Path::new(&name), &mut tree)?;
+            }
+        }
         Ok(tree)
     }
 
-    /// Deja `last` para el final: una versión solo debe verse instalada cuando
-    /// ya están las librerías y recursos que usa.
-    pub fn copy_last(&mut self, last: &str) {
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn bytes(&self) -> u64 {
         self.entries
-            .sort_by_key(|entry| entry.relative.starts_with(last));
+            .iter()
+            .map(|entry| match entry.node {
+                Node::File(len) => len,
+                _ => 0,
+            })
+            .sum()
     }
 
     /// Bytes que faltan en `target`.
@@ -93,21 +156,35 @@ impl Tree {
             if fs::symlink_metadata(&destination).is_ok() {
                 continue;
             }
-            #[cfg(unix)]
-            match &entry.node {
-                Node::Link(text) => {
-                    std::os::unix::fs::symlink(text, &destination)
-                        .map_err(|e| io_error(&destination, e))?;
-                    continue;
-                }
-                Node::Blob(blob) if blob.is_file() => {
-                    std::os::unix::fs::symlink(blob, &destination)
-                        .map_err(|e| io_error(&destination, e))?;
-                    continue;
-                }
-                _ => {}
+            entry.create(&destination, control)?;
+        }
+        Ok(())
+    }
+
+    /// Guarda en `archive` lo que en `target` ya existía con otro contenido.
+    pub fn archive_conflicts(
+        &self,
+        target: &Path,
+        archive: &Path,
+        control: &mut Control,
+    ) -> Result<(), String> {
+        for entry in &self.entries {
+            let existing = target.join(&entry.relative);
+            if matches!(entry.node, Node::File(_))
+                && fs::symlink_metadata(&existing).is_ok()
+                && !same_file(&entry.source, &existing)?
+            {
+                entry.archive(archive, control)?;
             }
-            copy_file(&entry.source, &destination, control)?;
+        }
+        Ok(())
+    }
+
+    /// Copia todo en `archive`. Un archivo distinto con el mismo nombre no se
+    /// reemplaza: el nuevo se guarda numerado.
+    pub fn archive(&self, archive: &Path, control: &mut Control) -> Result<(), String> {
+        for entry in &self.entries {
+            entry.archive(archive, control)?;
         }
         Ok(())
     }
@@ -328,11 +405,16 @@ pub(super) fn fingerprint(dir: &Path, ignored: &[&str]) -> io::Result<String> {
         .collect())
 }
 
-/// `true` si ambas carpetas tienen los mismos archivos con el mismo contenido.
+fn same_file(a: &Path, b: &Path) -> Result<bool, String> {
+    same_content(a, b).map_err(|e| io_error(a, e))
+}
+
+/// `true` si ambas rutas tienen los mismos archivos con el mismo contenido.
 pub(super) fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
     if a.is_file() && b.is_file() {
-        return Ok(fs::metadata(a)?.len() == fs::metadata(b)?.len()
-            && hash_file(a)? == hash_file(b)?);
+        return Ok(
+            fs::metadata(a)?.len() == fs::metadata(b)?.len() && hash_file(a)? == hash_file(b)?
+        );
     }
     if !(a.is_dir() && b.is_dir()) {
         return Ok(false);

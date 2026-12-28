@@ -11,6 +11,7 @@ pub(crate) fn protocol_cors_origin(request: &tauri::http::Request<Vec<u8>>) -> O
 
 mod addon_manager;
 pub mod container;
+pub mod cubic_import;
 pub(crate) mod curseforge_api;
 pub(crate) mod curseforge_modpack;
 pub(crate) mod diagnostics;

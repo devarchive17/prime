@@ -89,7 +89,7 @@ impl SecureStorage {
         Self::in_app_dir(CUBICLAUNCHER_APP_DIR)?.copy_secrets_to(&Self::from_default_paths()?, uuid)
     }
 
-    fn copy_secrets_to(&self, target: &Self, uuid: &str) -> crate::Result<bool> {
+    pub(crate) fn copy_secrets_to(&self, target: &Self, uuid: &str) -> crate::Result<bool> {
         let mut found = false;
         for key_name in SECRET_NAMES {
             if let Some((secret, _)) = self.read_secret(uuid, key_name)? {

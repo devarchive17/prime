@@ -8,7 +8,7 @@ use tokio::sync::RwLock;
 use tracing::{error, info};
 
 const SKIN_CLOSET_VERSION: u32 = 1;
-const MAX_ENTRIES_PER_USER: usize = 20;
+pub(crate) const MAX_ENTRIES_PER_USER: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkinClosetEntry {
@@ -108,6 +108,16 @@ impl SkinClosetManager {
     pub async fn get_entries(uuid: &str) -> Vec<SkinClosetEntry> {
         let data = SKIN_CLOSET.read().await;
         data.entries.get(uuid).cloned().unwrap_or_default()
+    }
+
+    pub(crate) async fn update(edit: impl FnOnce(&mut SkinClosetData)) -> Result<(), String> {
+        let data_to_save = {
+            let mut data = SKIN_CLOSET.write().await;
+            edit(&mut data);
+            data.secure_texture_urls();
+            data.clone()
+        };
+        data_to_save.save().await
     }
 
     pub async fn sync_entry(uuid: &str, entry: SkinClosetEntry) -> Result<(), String> {

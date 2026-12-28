@@ -231,6 +231,16 @@ impl InstanceManager {
         Ok(handle)
     }
 
+    /// Registra una instancia cuya carpeta ya está completa en disco.
+    pub(crate) async fn adopt(&self, name: &str) -> Option<InstanceHandle> {
+        let handle = InstanceHandle::load(name).await?;
+        self.instances
+            .write()
+            .await
+            .insert(handle.uuid.to_string(), handle.clone());
+        Some(handle)
+    }
+
     pub async fn get_handle(&self, uuid: &str) -> Option<InstanceHandle> {
         self.instances.read().await.get(uuid).cloned()
     }

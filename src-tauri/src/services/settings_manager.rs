@@ -537,7 +537,7 @@ impl SettingsManager {
     }
 
     /// Migraciones de versiones anteriores del formato.
-    fn migrate(&mut self) {
+    pub(crate) fn migrate(&mut self) {
         self.normalize_offline_users();
         self.normalize_notification_preferences();
         let previous_scale = self.interface_preferences.scale;

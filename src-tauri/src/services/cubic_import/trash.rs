@@ -29,7 +29,7 @@ pub(super) fn trash_into(trash: &Path, path: &Path) -> Result<(), String> {
         .map(|part| urlencoding::encode(part).into_owned())
         .collect::<Vec<_>>()
         .join("/");
-    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    let now = time::OffsetDateTime::now_utc();
     let info = format!(
         "[Trash Info]\nPath={encoded}\nDeletionDate={:04}-{:02}-{:02}T{:02}:{:02}:{:02}\n",
         now.year(),
@@ -57,12 +57,12 @@ pub(super) fn trash_into(trash: &Path, path: &Path) -> Result<(), String> {
             Err(e) => return Err(fail(e)),
         };
         let destination = files.join(&candidate);
-        let result = file
-            .write_all(info.as_bytes())
-            .and_then(|()| match fs::symlink_metadata(&destination) {
+        let result = file.write_all(info.as_bytes()).and_then(|()| {
+            match fs::symlink_metadata(&destination) {
                 Ok(_) => Err(ErrorKind::AlreadyExists.into()),
                 Err(_) => fs::rename(&path, &destination),
-            });
+            }
+        });
         return result.map_err(|e| {
             let _ = fs::remove_file(&info_path);
             fail(e)
@@ -123,8 +123,7 @@ mod windows_trash {
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
             let result = (|| {
-                let operation: IFileOperation =
-                    CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+                let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
                 operation.SetOperationFlags(FOF_ALLOWUNDO | FOF_NO_UI | FOFX_EARLYFAILURE)?;
                 let item: IShellItem =
                     SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>)?;

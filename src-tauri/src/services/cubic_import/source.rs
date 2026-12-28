@@ -5,11 +5,15 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
+use zellkern::GameVersion;
 
-use super::{code, copy::io_error};
+use super::code;
+use super::copy::io_error;
 use crate::services::instance_manager::DELETION_DIR;
+use crate::services::options_profiles::BACKUP_DIR;
 use crate::services::skin_closet_manager::SkinClosetData;
 
+/// Se vuelven a generar solos.
 pub(super) const REGENERABLE: [&str; 3] = ["cache", "logs", "crash-reports"];
 const KNOWN: [&str; 6] = [
     "instances",
@@ -19,14 +23,7 @@ const KNOWN: [&str; 6] = [
     "wallpapers",
     "skins",
 ];
-/// Lo que Prime importa de `settings` o puede volver a generar.
-const KNOWN_SETTINGS: [&str; 12] = [
-    "settings.cub",
-    "settings.cub.bak",
-    "skin_closet.json",
-    "options_profiles.cub",
-    "options-backups",
-    "ui-state.json",
+const REGENERABLE_SETTINGS: [&str; 6] = [
     "i18n",
     "manifest.crep",
     "fabric.crep",
@@ -34,13 +31,14 @@ const KNOWN_SETTINGS: [&str; 12] = [
     "neoforge_v3.crep",
     "quilt.crep",
 ];
+/// Prime los descarga cuando hacen falta.
+const DOWNLOADABLE: [&str; 5] = ["versions", "libraries", "assets", "natives", "runtimes"];
 /// Archivos que crea el sistema operativo al abrir una carpeta.
 const SYSTEM_FILES: [&str; 3] = [".DS_Store", "desktop.ini", "Thumbs.db"];
 
 pub(super) struct SourceInstance {
     pub folder: String,
     pub uuid: String,
-    pub version: String,
     pub path: PathBuf,
 }
 
@@ -53,7 +51,7 @@ pub(super) struct Source {
     pub settings: Map<String, Value>,
     pub settings_invalid: bool,
     pub instances: Vec<SourceInstance>,
-    /// Carpetas de instancias sin un `instance.cub` válido.
+    /// Carpetas con un `instance.cub` que no se puede leer.
     pub invalid: Vec<String>,
 }
 
@@ -127,12 +125,12 @@ impl Source {
                 Some(value) if value["name"] == folder.as_str() => {
                     self.instances.push(SourceInstance {
                         uuid: value["uuid"].as_str().unwrap_or_default().to_string(),
-                        version: value["version"].as_str().unwrap_or_default().to_string(),
                         folder,
                         path,
                     });
                 }
-                _ => self.invalid.push(folder),
+                _ if path.join("instance.cub").exists() => self.invalid.push(folder),
+                _ => {}
             }
         }
         self.instances
@@ -160,43 +158,86 @@ impl Source {
         serde_json::from_slice(&bytes).ok()
     }
 
-    /// Motivo por el que la carpeta contiene algo que la importación no cubre.
-    pub fn uncovered(&self) -> Option<&'static str> {
+    /// Motivo por el que la carpeta no puede ir a la papelera aunque se haya
+    /// copiado todo.
+    pub fn undeletable(&self) -> Option<&'static str> {
         let root = &self.root;
         if fs::symlink_metadata(root).map_or(true, |meta| meta.file_type().is_symlink()) {
             return Some("linkedFolder");
         }
-        let default_instances = root.join("instances");
-        if self.custom_instances
-            && (contains(root, &self.instances_dir)
-                || subdirectories(&default_instances).any(|name| !name.starts_with('.')))
-        {
-            return Some("customFolder");
-        }
-        if self.shared_dir != root.join("shared")
-            && (contains(root, &self.shared_dir)
-                || subdirectories(&root.join("shared")).next().is_some())
-        {
-            return Some("customFolder");
-        }
-        let known: Vec<_> = KNOWN.iter().chain(&REGENERABLE).copied().collect();
-        let unknown = has_unknown(root, &known)
-            || has_unknown(&root.join("settings"), &KNOWN_SETTINGS)
-            || fs::read_dir(&default_instances).is_ok_and(|entries| {
-                entries.flatten().any(|entry| {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    let instance = entry.path().is_dir() && !name.starts_with('.');
-                    !instance && name != DELETION_DIR && !SYSTEM_FILES.contains(&name.as_str())
-                })
-            });
-        unknown.then_some("unknownFiles")
+        let custom_inside = (self.custom_instances && contains(root, &self.instances_dir))
+            || (self.custom_shared() && contains(root, &self.shared_dir));
+        custom_inside.then_some("customFolder")
+    }
+
+    fn custom_shared(&self) -> bool {
+        self.shared_dir != self.root.join("shared")
+    }
+
+    /// Carpetas con archivos que Prime no sabe usar y su ruta dentro del archivo.
+    pub fn unknown(&self) -> Vec<(PathBuf, PathBuf, HashSet<String>)> {
+        let root = &self.root;
+        let shared = root.join("shared");
+        let instances = root.join("instances");
+        let custom = [&self.instances_dir, &self.shared_dir];
+        let is_instance = |name: &str| {
+            !self.custom_instances
+                && self
+                    .instances
+                    .iter()
+                    .any(|instance| instance.folder == name)
+        };
+        let folders = [
+            (
+                root.clone(),
+                PathBuf::new(),
+                names(root, |name| {
+                    !KNOWN.contains(&name)
+                        && !REGENERABLE.contains(&name)
+                        && !custom.iter().any(|dir| dir.starts_with(root.join(name)))
+                }),
+            ),
+            (
+                root.join("settings"),
+                "settings".into(),
+                names(&root.join("settings"), |name| {
+                    !REGENERABLE_SETTINGS.contains(&name) && name != BACKUP_DIR
+                }),
+            ),
+            (
+                instances.clone(),
+                "instances".into(),
+                names(&instances, |name| {
+                    name != DELETION_DIR && !is_instance(name)
+                }),
+            ),
+            (
+                shared.clone(),
+                "shared".into(),
+                names(&shared, |name| {
+                    !DOWNLOADABLE.contains(&name) && (self.custom_shared() || name != "content")
+                }),
+            ),
+            (
+                self.shared_dir.join("versions"),
+                "shared/versions".into(),
+                names(&self.shared_dir.join("versions"), |name| {
+                    !is_downloadable(&self.shared_dir.join("versions").join(name), name)
+                }),
+            ),
+        ];
+        folders
+            .into_iter()
+            .filter(|(_, _, names)| !names.is_empty())
+            .collect()
     }
 
     /// CubicLauncher, una versión anterior de Prime o un Minecraft suyo abierto.
     pub fn in_use(&self) -> bool {
-        let system = System::new_with_specifics(RefreshKind::new().with_processes(
-            ProcessRefreshKind::new().with_cmd(UpdateKind::Always),
-        ));
+        let system = System::new_with_specifics(
+            RefreshKind::new()
+                .with_processes(ProcessRefreshKind::new().with_cmd(UpdateKind::Always)),
+        );
         let own = sysinfo::get_current_pid().ok();
         // El supervisor de crashes es este mismo programa en otro proceso.
         let supervisor = own
@@ -205,7 +246,11 @@ impl Source {
         let folders = [&self.root, &self.instances_dir].map(|path| path.display().to_string());
         system.processes().values().any(|process| {
             let pid = Some(process.pid());
-            if pid == own || pid == supervisor || process.thread_kind().is_some() {
+            if pid == own
+                || pid == supervisor
+                || process.parent() == own
+                || process.thread_kind().is_some()
+            {
                 return false;
             }
             let name = process.name().to_lowercase();
@@ -250,13 +295,30 @@ fn subdirectories(dir: &Path) -> impl Iterator<Item = String> + use<> {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
 }
 
-fn has_unknown(dir: &Path, known: &[&str]) -> bool {
-    let known: HashSet<_> = known.iter().chain(&SYSTEM_FILES).copied().collect();
-    fs::read_dir(dir).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|entry| !known.contains(entry.file_name().to_string_lossy().as_ref()))
-    })
+fn names(dir: &Path, keep: impl Fn(&str) -> bool) -> HashSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !SYSTEM_FILES.contains(&name.as_str()) && keep(name))
+        .collect()
+}
+
+/// Versiones de Mojang o con el nombre que les da el launcher a los loaders.
+/// Las que añadió el usuario a mano no se podrían recuperar.
+fn is_downloadable(dir: &Path, id: &str) -> bool {
+    let version = GameVersion::from_version_id(id);
+    if !version.loader.is_vanilla() {
+        return version.to_version_id() == id;
+    }
+    fs::read(dir.join(format!("{id}.json")))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|json| Some(json.pointer("/downloads/client/url")?.as_str()?.to_owned()))
+        .and_then(|url| url::Url::parse(&url).ok())
+        .and_then(|url| url.host_str().map(|host| host.ends_with(".mojang.com")))
+        .unwrap_or(false)
 }
 
 fn contains(parent: &Path, child: &Path) -> bool {

@@ -609,3 +609,30 @@ fn access_token_freshness_reads_the_jwt_expiry() {
     assert_eq!(user.access_token_expiry(), None);
     assert!(!user.access_token_is_fresh(0));
 }
+
+#[test]
+fn copying_secrets_leaves_the_original_store_untouched() {
+    let (from, to) = (tempdir().unwrap(), tempdir().unwrap());
+    let source = SecureStorage::with_root(from.path());
+    let target = SecureStorage::with_root(to.path());
+    let load = |dir: &Path, uuid: &str, key: &str| {
+        SecureStorage::with_test_root(dir, || SecureStorage::load(uuid, key).unwrap())
+    };
+    SecureStorage::with_test_root(from.path(), || {
+        SecureStorage::save("uuid", "access", "token").unwrap()
+    });
+    source.save_legacy("old", "refresh", "legacy").unwrap();
+    let legacy = fs::read(secret_path(from.path(), "old", "refresh")).unwrap();
+
+    assert!(source.copy_secrets_to(&target, "uuid").unwrap());
+    assert!(source.copy_secrets_to(&target, "old").unwrap());
+    assert!(!source.copy_secrets_to(&target, "missing").unwrap());
+
+    assert_eq!(load(to.path(), "uuid", "access"), "token");
+    assert_eq!(load(to.path(), "old", "refresh"), "legacy");
+    assert_eq!(load(from.path(), "uuid", "access"), "token");
+    assert_eq!(
+        fs::read(secret_path(from.path(), "old", "refresh")).unwrap(),
+        legacy
+    );
+}

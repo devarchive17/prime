@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod avatar;
+pub mod cubic_import;
 pub mod discord;
 pub mod download;
 pub mod ely_profile;

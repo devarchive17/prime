@@ -233,6 +233,15 @@ impl StoreFile {
         Ok(())
     }
 
+    /// Añade los perfiles que falten; los que ya existen no cambian.
+    fn import(&mut self, other: Self) {
+        for profile in other.profiles {
+            if self.get(&profile.id).is_none() {
+                self.profiles.push(profile);
+            }
+        }
+    }
+
     fn remove_raw(&mut self, id: &str) {
         self.profiles.retain(|p| p.id != id);
     }
@@ -261,6 +270,21 @@ pub fn create(name: &str, content: &str) -> Result<OptionsProfileDto, AppError> 
         return Err(e);
     }
     Ok(OptionsProfileDto::from(&profile))
+}
+
+/// Añade los perfiles de otro launcher desde su archivo, que no se modifica.
+pub(crate) fn import(path: &Path) -> Result<(), AppError> {
+    let invalid = |e: String| CoreError::Other(format!("options_profiles.cub: {e}"));
+    let bytes = std::fs::read(path).map_err(|e| invalid(e.to_string()))?;
+    let other = serde_json::from_slice(&bytes).map_err(|e| invalid(e.to_string()))?;
+    let mut store = STORE.write();
+    let previous = store.clone();
+    store.import(other);
+    if let Err(e) = store.persist_to(&store_path()) {
+        *store = previous;
+        return Err(e);
+    }
+    Ok(())
 }
 
 pub fn update(id: &str, name: &str, content: &str) -> Result<OptionsProfileDto, AppError> {

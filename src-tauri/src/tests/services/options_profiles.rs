@@ -216,3 +216,19 @@ fn timestamped_backups_are_pruned() {
         .count();
     assert!(backups <= MAX_TIMESTAMPED_BACKUPS);
 }
+
+#[test]
+fn importing_adds_missing_profiles_and_keeps_the_existing_ones() {
+    let mut store = StoreFile::default();
+    let own = store.create("Mine", "fov:1").unwrap();
+    let mut other = StoreFile::default();
+    other.create("Theirs", "fov:2").unwrap();
+    other.profiles.push(OptionsProfile {
+        content: "changed".into(),
+        ..own.clone()
+    });
+    store.import(other.clone());
+    store.import(other);
+    assert_eq!(store.profiles.len(), 2);
+    assert_eq!(store.get(&own.id).unwrap().content, "fov:1");
+}
