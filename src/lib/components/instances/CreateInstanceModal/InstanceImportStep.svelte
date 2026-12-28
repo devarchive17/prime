@@ -29,6 +29,11 @@
 	let loading = $state(false);
 	let importing = $state(false);
 	let error = $state<string | null>(null);
+	const detectedFormat = $derived(
+		plan?.format_id === "legacy"
+			? t("createInstance.importInstanceFormatPapiZip")
+			: (plan?.format_name ?? ""),
+	);
 
 	async function selectFile() {
 		try {
@@ -168,7 +173,7 @@
 
 			<div class="format-badge">
 				{t("createInstance.importInstanceDetected", {
-					format: plan.format_name,
+					format: detectedFormat,
 				})}
 			</div>
 
