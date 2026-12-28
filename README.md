@@ -276,6 +276,10 @@ También tenemos un subreddit donde puedes dejar tus problemas y sugerencias:
 
 Al reportar un error, incluye la versión del launcher, tu sistema operativo y los pasos para reproducirlo.
 
+# Problemas conocidos
+
+- **Linux, accesibilidad:** el puente ATK se desactiva por defecto (`NO_AT_BRIDGE=1`) para evitar un cierre por SIGSEGV cuando el bus AT-SPI no responde. Los lectores de pantalla quedan desactivados en Linux; se corregirá en una próxima actualización. Definir `NO_AT_BRIDGE=0` reactiva la accesibilidad, pero el crash puede volver.
+
 # Desarrollo
 
 Si quieres contribuir, lee antes [CONTRIBUTING.md](CONTRIBUTING.md) y [TESTING.md](TESTING.md). Para charlar con el equipo, pasa por el Discord.
