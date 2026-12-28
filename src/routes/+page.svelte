@@ -40,6 +40,10 @@
 		importThemeZip,
 		import_theme_cbth,
 	} from "#lib/api/themeManager.js";
+	import {
+		detectCubicData,
+		type CubicDetection,
+	} from "#lib/api/cubicImport.js";
 	import { startAutoUpdates } from "#lib/api/updaterServices.js";
 	import { saveSettings } from "#lib/api/launcherService.js";
 	import {
@@ -335,6 +339,31 @@
 		) {
 			return startAutoUpdates();
 		}
+	});
+
+	let cubicData = $state.raw<CubicDetection | null>(null);
+	let cubicDataChecked = false;
+	const cubicImportPanel = lazyComponent(
+		() => import("#lib/components/cubicImport/CubicImportPrompt.svelte"),
+		() => cubicData !== null,
+		(error) => {
+			cubicData = null;
+			showError(t("errors.title"), String(error));
+		},
+	);
+	const CubicImportPrompt = $derived(cubicImportPanel.component);
+
+	$effect(() => {
+		if (logParams || !settingsReady || showTutorial || cubicDataChecked)
+			return;
+		cubicDataChecked = true;
+		detectCubicData()
+			.then((found) => {
+				if (!destroyed && found?.pending) cubicData = found;
+			})
+			.catch((error) =>
+				console.warn("Could not look for CubicLauncher data", error),
+			);
 	});
 
 	onMount(async () => {
@@ -1006,6 +1035,13 @@
 			bind:open={showTutorial}
 			onclose={onTutorialClose}
 			onopensettings={() => (quickMenuOpen = true)}
+		/>
+	{/if}
+
+	{#if cubicData && CubicImportPrompt}
+		<CubicImportPrompt
+			detection={cubicData}
+			onclose={() => (cubicData = null)}
 		/>
 	{/if}
 
