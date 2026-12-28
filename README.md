@@ -121,21 +121,27 @@ Puedes copiar tus instancias desde el launcher oficial, MultiMC y sus forks (Pol
 
 Se copian mundos, mods, configuraciones, packs, capturas, servidores y opciones. Las versiones y loaders se instalan después desde la cola de descargas, y las cuentas hay que configurarlas de nuevo en CubicLauncher. Los componentes desconocidos y los parches del juego base no son compatibles, y no se admiten enlaces simbólicos dentro de los datos copiados.
 
+## Datos de CubicLauncher
+
+Papi Launcher Prime usa su propia carpeta, `~/.papilauncherprime`. Si al abrirlo encuentra datos de CubicLauncher en `~/.cubic`, ofrece copiarlos; también puedes hacerlo cuando quieras, o elegir la carpeta de un launcher derivado, en **Ajustes → Launcher → Datos de CubicLauncher y derivados**.
+
+Se copian contenedores, mundos, mods, configuraciones, cuentas, skins, temas, fondos y ajustes, sin reemplazar lo que ya tengas. Las versiones, librerías, assets y Java se descargan otra vez cuando hacen falta. La carpeta original solo se envía a la papelera si lo eliges y todo se copió sin fallos.
+
 # Cómo funciona
 
 CubicLauncher separa la interfaz del trabajo pesado. El frontend SvelteKit envía comandos al backend Tauri y este responde con eventos (`app-event`) y transmisiones de logs. Cada instancia guarda su configuración en `instance.cub`, mientras que los archivos compartidos (versiones, librerías, assets y JRE) viven en el directorio `shared`.
 
-- `~/.cubic/instances/<nombre>/`: datos de la instancia y su archivo `instance.cub`.
-- `~/.cubic/shared/`: `versions`, `libraries`, `assets`, `natives` y `runtimes`.
-- `~/.cubic/settings/settings.cub`: ajustes, cuentas y preferencias.
-- `~/.cubic/themes/` y `~/.cubic/skins/`: temas y skins del usuario.
+- `~/.papilauncherprime/instances/<nombre>/`: datos de la instancia y su archivo `instance.cub`.
+- `~/.papilauncherprime/shared/`: `versions`, `libraries`, `assets`, `natives` y `runtimes`.
+- `~/.papilauncherprime/settings/settings.cub`: ajustes, cuentas y preferencias.
+- `~/.papilauncherprime/themes/` y `~/.papilauncherprime/skins/`: temas y skins del usuario.
 
 ## Flujo general
 
 ```mermaid
 flowchart TD
     subgraph ARRANQUE["1. Arranque"]
-        A(["Inicio"]) --> B["Tauri: PathManager.ensure_dirs<br/>~/.cubic/{instances,shared,settings,themes,skins}<br/>y scopes de assets"]
+        A(["Inicio"]) --> B["Tauri: PathManager.ensure_dirs<br/>~/.papilauncherprime/{instances,shared,settings,themes,skins}<br/>y scopes de assets"]
         B --> C["Crea la ventana principal"]
         C --> D["Inicializa en paralelo<br/>DownloadQueue · Launcher · InstanceManager<br/>EventBus · ThemeWatcher · auto-guardado de Settings"]
         D --> E["Carga settings.cub, instance.cub<br/>y el tema activo"]

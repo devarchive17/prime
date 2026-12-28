@@ -35,6 +35,7 @@
 	import StartupSettings from "./StartupSettings.svelte";
 	import WallpaperSettings from "./WallpaperSettings.svelte";
 	import StorageSection from "./StorageSection.svelte";
+	import CubicImportSection from "./CubicImportSection.svelte";
 	import OptionsProfilesSection from "./OptionsProfilesSection.svelte";
 	import PerformanceSettings from "./PerformanceSettings.svelte";
 	import MinecraftPerformanceSettings from "./MinecraftPerformanceSettings.svelte";
@@ -354,6 +355,14 @@
 					storageKey="section_storage"
 				>
 					<StorageSection />
+				</CollapsibleSection>
+
+				<CollapsibleSection
+					title={t("cubicImport.section.title")}
+					iconName="instance:folder"
+					storageKey="section_cubic_import"
+				>
+					<CubicImportSection onimported={loadThemes} />
 				</CollapsibleSection>
 
 				<CollapsibleSection

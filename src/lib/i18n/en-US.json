@@ -1786,6 +1786,18 @@
 			"inUse": "CubicLauncher or Minecraft is open.",
 			"changed": "It changed during the import.",
 			"trash": "The trash could not be used: {detail}"
+		},
+		"section": {
+			"title": "Data from CubicLauncher and derivatives",
+			"description": "Copy data from CubicLauncher, or a launcher based on it, to Papi Launcher Prime.",
+			"detected": "Detected",
+			"none": "Nothing found",
+			"notFound": "No CubicLauncher data was found. You can choose the folder of a derived launcher.",
+			"pick": "Choose another folder",
+			"pickTitle": "Choose the launcher's data folder",
+			"import": "Import",
+			"trash": "Move the original folder to the trash when finished",
+			"trashHint": "Only if you select everything and it is copied without errors."
 		}
 	},
 	"errors": {

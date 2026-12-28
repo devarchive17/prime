@@ -1786,6 +1786,18 @@
 			"inUse": "CubicLauncher o Minecraft está abierto.",
 			"changed": "Cambió durante la importación.",
 			"trash": "No se pudo usar la papelera: {detail}"
+		},
+		"section": {
+			"title": "Datos de CubicLauncher y derivados",
+			"description": "Copia a Papi Launcher Prime los datos de CubicLauncher o de un launcher basado en él.",
+			"detected": "Detectado",
+			"none": "No se encontró nada",
+			"notFound": "No se encontraron datos de CubicLauncher. Puedes elegir la carpeta de un launcher derivado.",
+			"pick": "Elegir otra carpeta",
+			"pickTitle": "Elige la carpeta de datos del launcher",
+			"import": "Importar",
+			"trash": "Enviar la carpeta original a la papelera al terminar",
+			"trashHint": "Solo si seleccionas todo y se copia sin fallos."
 		}
 	},
 	"errors": {
