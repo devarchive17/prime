@@ -6,6 +6,7 @@ use crate::services::InstOverrides;
 use crate::services::InstanceManager;
 use crate::services::container::ContentStorage;
 use crate::services::image_pipeline;
+use base64::Engine;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tracing::{error, info, warn};
@@ -544,6 +545,19 @@ pub async fn upload_custom_icon(
     info!("Icono personalizado subido a {:?}", dest_path);
 
     Ok(dest_path.to_string_lossy().to_string())
+}
+
+/// Miniatura (data URL) de la imagen elegida, para que la vista previa no haga
+/// cargar la foto original al webview. No guarda nada.
+#[tauri::command]
+pub async fn preview_custom_icon(source_path: String) -> Result<String, String> {
+    let icon = tokio::task::spawn_blocking(move || {
+        image_pipeline::normalize_icon_file(Path::new(&source_path))
+    })
+    .await
+    .map_err(|e| format!("No se pudo procesar el icono: {e}"))??;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(icon.bytes);
+    Ok(format!("data:image/png;base64,{encoded}"))
 }
 
 #[tauri::command]

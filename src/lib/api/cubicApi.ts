@@ -346,6 +346,18 @@ export async function resetInstanceIcon(instanceId: string): Promise<void> {
 	return invokeVoid("reset_instance_icon", { instanceId });
 }
 
+/** Miniatura de una imagen elegida; `null` si no se puede procesar. */
+export async function previewCustomIcon(
+	sourcePath: string,
+): Promise<string | null> {
+	try {
+		return await invoke<string>("preview_custom_icon", { sourcePath });
+	} catch (err) {
+		console.error("Error generando la vista previa del icono:", err);
+		return null;
+	}
+}
+
 export async function uploadCustomIcon(
 	instanceId: string,
 	sourcePath: string,

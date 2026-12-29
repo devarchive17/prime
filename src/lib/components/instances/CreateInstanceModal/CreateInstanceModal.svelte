@@ -4,6 +4,7 @@
 	import { animDuration } from "#lib/utils/animations.js";
 	import {
 		createInstance,
+		previewCustomIcon,
 		uploadCustomIcon,
 		addToQueue,
 		downloadFabric,
@@ -185,9 +186,11 @@
 		}
 	}
 
-	function handleIconUpload(filePath: string) {
+	async function handleIconUpload(filePath: string) {
 		customIconPath = filePath;
-		selectedIcon = filePath;
+		const preview = await previewCustomIcon(filePath);
+		// Otra elección o el cierre del modal la dejan sin efecto.
+		if (customIconPath === filePath) selectedIcon = preview ?? filePath;
 	}
 
 	async function handleManualCreate() {

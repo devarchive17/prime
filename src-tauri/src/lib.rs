@@ -168,6 +168,7 @@ pub fn run() {
             commands::instance::migration::migrate_launcher_instances,
             commands::instance::migration::cancel_launcher_migration,
             commands::instance::upload_custom_icon,
+            commands::instance::preview_custom_icon,
             commands::instance::reset_instance_icon,
             // Downloads
             commands::download::add_to_queue,

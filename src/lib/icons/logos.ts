@@ -65,6 +65,6 @@ export function getDisplayIconSrc(iconPath: string | null): string {
 
 export function getPreviewIconSrc(iconPath: string | null): string {
 	if (!iconPath) return "/icons/brand/papi-launcher.png";
-	if (isAssetIcon(iconPath)) return iconPath;
+	if (isAssetIcon(iconPath) || iconPath.startsWith("data:")) return iconPath;
 	return convertFileSrc(iconPath);
 }
