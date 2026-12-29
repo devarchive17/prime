@@ -1251,7 +1251,7 @@
 		"screenshots": {
 			"title": "Capturas de Pantalla",
 			"empty": "No hay capturas de pantalla",
-			"deleteConfirm": "¿Estás seguro de que deseas eliminar esta captura?",
+			"deleteConfirm": "Estás seguro de que deseas eliminar esta captura?",
 			"delete": "Eliminar",
 			"fullSize": "Tamaño completo"
 		},
@@ -1743,7 +1743,7 @@
 	},
 	"cubicImport": {
 		"title": "Datos de CubicLauncher",
-		"question": "Tienes datos de CubicLauncher. ¿Deseas pasarlos a Papi Launcher Prime?",
+		"question": "Tienes datos de CubicLauncher. Deseas pasarlos a Papi Launcher Prime?",
 		"found": "Encontrado: {instances} contenedores, {accounts} cuentas, {skins} skins y {themes} temas.",
 		"explanation": "Se copiarán tus contenedores, mundos, mods, configuraciones, cuentas, skins, temas, fondos y ajustes. Lo que ya tengas en Papi Launcher Prime no se reemplaza.",
 		"downloads": "Los archivos del juego (versiones, librerías y Java) no se copian: se descargarán otra vez cuando hagan falta, así que necesitarás internet.",
@@ -1752,7 +1752,7 @@
 		"later": "Recordarme más tarde",
 		"cancelling": "Cancelando…",
 		"trashConfirmTitle": "Enviar CubicLauncher a la papelera",
-		"trashConfirm": "Cuando todo esté copiado y verificado, la carpeta {path} se enviará a la papelera y CubicLauncher perderá esos datos. Si algo falla, la carpeta se conserva. ¿Quieres continuar?",
+		"trashConfirm": "Cuando todo esté copiado y verificado, la carpeta {path} se enviará a la papelera y CubicLauncher perderá esos datos. Si algo falla, la carpeta se conserva. Quieres continuar?",
 		"trashConfirmOk": "Pasar y enviar a la papelera",
 		"phase": {
 			"checking": "Comprobando los datos y el espacio…",
