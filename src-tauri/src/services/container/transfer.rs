@@ -280,33 +280,59 @@ impl FolderSwap {
         Ok(())
     }
 
-    /// Mueve una carpeta del origen (mismo volumen) a su lugar en el gameDir.
-    pub fn place(&mut self, name: &'static str, source: &Path) -> Result<()> {
+    /// Coloca una carpeta en el gameDir. Solo la mueve si está dentro de
+    /// `staging`, la extracción propia; desde cualquier otro sitio la copia.
+    pub fn place(&mut self, name: &'static str, source: &Path, staging: &Path) -> Result<()> {
         let dest = self.game_dir.join(name);
-        if std::fs::rename(source, &dest).is_err() {
+        // Se anota antes: una copia a medias también hay que retirarla.
+        self.placed.push(name);
+        if !(is_inside(source, staging) && std::fs::rename(source, &dest).is_ok()) {
             copy_tree(source, &dest)?;
         }
-        self.placed.push(name);
         Ok(())
     }
 
-    pub fn rollback(mut self) -> Result<()> {
+    /// Asegura en disco lo colocado, antes de que `commit` borre el respaldo.
+    pub fn sync_placed(&self) -> Result<()> {
         for name in &self.placed {
+            sync_tree(&self.game_dir.join(name))
+                .map_err(|e| format!("No se pudo sincronizar {name}: {e}"))?;
+        }
+        // No todos los sistemas permiten sincronizar carpetas.
+        let _ = File::open(&self.game_dir).and_then(|dir| dir.sync_all());
+        Ok(())
+    }
+
+    fn restore(&mut self) -> Result<()> {
+        let Some(backup) = self.backup.take() else {
+            return Ok(());
+        };
+        for name in self.placed.drain(..) {
             let _ = std::fs::remove_dir_all(self.game_dir.join(name));
         }
-        let backup_root = self.backup_path().to_path_buf();
-        for name in &self.backed_up {
-            let src = backup_root.join(name);
-            let dest = self.game_dir.join(name);
-            if src.exists() {
-                let _ = std::fs::rename(&src, &dest);
+        let mut failed = Vec::new();
+        for name in self.backed_up.drain(..) {
+            if let Err(e) = std::fs::rename(backup.path().join(name), self.game_dir.join(name)) {
+                failed.push(format!("{name}: {e}"));
             }
         }
-        // Al soltar el TempDir se borra lo que quede en el respaldo.
-        self.backup = None;
-        self.backed_up.clear();
-        self.placed.clear();
-        Ok(())
+        if failed.is_empty() {
+            return Ok(());
+        }
+        // Borrar el respaldo perdería los originales que no se pudieron reponer.
+        Err(format!(
+            "No se pudo restaurar {}. Los archivos originales siguen en {:?}",
+            failed.join(", "),
+            backup.keep()
+        ))
+    }
+
+    pub fn rollback(mut self) -> Result<()> {
+        let result = self.restore();
+        if let Err(e) = &result {
+            tracing::error!("{e}");
+        }
+        result
     }
 
     pub fn commit(mut self) -> Result<()> {
@@ -315,6 +341,42 @@ impl FolderSwap {
         self.placed.clear();
         Ok(())
     }
+}
+
+/// Un intercambio sin confirmar se deshace: un error con `?` o un panic no
+/// pueden llevarse el respaldo, que es lo único que queda del contenido.
+impl Drop for FolderSwap {
+    fn drop(&mut self) {
+        if let Err(e) = self.restore() {
+            tracing::error!("{e}");
+        }
+    }
+}
+
+/// `path` está dentro de `root` una vez resueltos los enlaces.
+pub(crate) fn is_inside(path: &Path, root: &Path) -> bool {
+    match (path.canonicalize(), root.canonicalize()) {
+        (Ok(path), Ok(root)) => path != root && path.starts_with(root),
+        _ => false,
+    }
+}
+
+fn sync_tree(dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            sync_tree(&entry.path())?;
+        } else if kind.is_file() {
+            // Windows exige acceso de escritura para sincronizar.
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(entry.path())?
+                .sync_all()?;
+        }
+    }
+    let _ = File::open(dir).and_then(|dir| dir.sync_all());
+    Ok(())
 }
 
 fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
@@ -569,13 +631,14 @@ fn adopt_flat_inner(
 }
 
 /// Importa un ZIP Legacy: extrae a un staging dentro del gameDir, reemplaza
-/// las carpetas y adopta el contenido plano. Ante cualquier error restaura.
+/// las carpetas y adopta el contenido plano. El contenido anterior se conserva
+/// hasta que quien llama haga `commit`; ante cualquier error se restaura.
 pub fn import_legacy_zip(
     zip_path: &Path,
     game_dir: &Path,
     version: &str,
     root: &Path,
-) -> Result<AdoptOutcome> {
+) -> Result<(AdoptOutcome, FolderSwap)> {
     std::fs::create_dir_all(game_dir)
         .map_err(|e| format!("No se pudo preparar el gameDir: {e}"))?;
     let staging = tempfile::Builder::new()
@@ -586,40 +649,30 @@ pub fn import_legacy_zip(
         let file = File::open(zip_path).map_err(|e| format!("No se pudo abrir el ZIP: {e}"))?;
         let mut archive =
             ZipArchive::new(file).map_err(|e| format!("No es un archivo ZIP válido: {e}"))?;
-        zellkern::path_security::extract_zip(&mut archive, staging.path())
+        // Sin fsync por archivo: se sincroniza una vez, antes de confirmar.
+        zellkern::path_security::extract_zip_staging(&mut archive, staging.path(), &mut |_, _| {})
             .map_err(|e| format!("No se pudo extraer el ZIP: {e}"))?;
         resolve_payload_root(staging.path())
     };
     let content_disabled = read_legacy_disabled(&payload);
 
     let mut swap = FolderSwap::new(game_dir)?;
-    let result = (|| -> Result<AdoptOutcome> {
-        swap.clear()?;
-        for name in REPLACE_FOLDERS {
-            let source = payload.join(name);
-            if source.is_dir() {
-                swap.place(name, &source)?;
-            }
-        }
-        let (entries, warnings) = adopt_flat_content_with_disabled_and_storage(
-            game_dir,
-            version,
-            root,
-            &content_disabled,
-            ContentStorage::Exclusive,
-        );
-        Ok(AdoptOutcome { entries, warnings })
-    })();
-    match result {
-        Ok(outcome) => {
-            swap.commit()?;
-            Ok(outcome)
-        }
-        Err(e) => {
-            let _ = swap.rollback();
-            Err(e)
+    swap.clear()?;
+    for name in REPLACE_FOLDERS {
+        let source = payload.join(name);
+        if source.is_dir() {
+            swap.place(name, &source, staging.path())?;
         }
     }
+    let (entries, warnings) = adopt_flat_content_with_disabled_and_storage(
+        game_dir,
+        version,
+        root,
+        &content_disabled,
+        ContentStorage::Exclusive,
+    );
+    swap.sync_placed()?;
+    Ok((AdoptOutcome { entries, warnings }, swap))
 }
 
 pub fn resolve_payload_root(staging: &Path) -> PathBuf {
@@ -1089,6 +1142,124 @@ mod tests {
         );
     }
 
+    fn game_with_old_content(base: &Path) -> PathBuf {
+        let game = base.join("game");
+        std::fs::create_dir_all(game.join("mods")).unwrap();
+        std::fs::create_dir_all(game.join("saves/Mundo")).unwrap();
+        std::fs::write(game.join("mods/viejo.jar"), b"viejo").unwrap();
+        std::fs::write(game.join("saves/Mundo/level.dat"), b"mundo").unwrap();
+        game
+    }
+
+    fn assert_old_content(game: &Path) {
+        assert_eq!(
+            std::fs::read(game.join("mods/viejo.jar")).unwrap(),
+            b"viejo"
+        );
+        assert_eq!(
+            std::fs::read(game.join("saves/Mundo/level.dat")).unwrap(),
+            b"mundo"
+        );
+        let mut names: Vec<_> = std::fs::read_dir(game)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["mods", "saves"], "no deben quedar temporales");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn un_fallo_a_mitad_deja_el_contenedor_y_el_origen_como_estaban() {
+        let base = tempfile::tempdir().unwrap();
+        let game = game_with_old_content(base.path());
+        let staging = base.path().join("staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        // Carpeta del usuario (fuera del staging) con un enlace roto: la copia
+        // falla después de haber escrito el primer archivo.
+        let user = base.path().join("usuario");
+        std::fs::create_dir_all(user.join("mods")).unwrap();
+        std::fs::create_dir_all(user.join("config")).unwrap();
+        std::fs::write(user.join("mods/nuevo.jar"), b"nuevo").unwrap();
+        std::fs::write(user.join("config/a.toml"), b"a").unwrap();
+        std::os::unix::fs::symlink(base.path().join("nada"), user.join("config/roto")).unwrap();
+
+        {
+            let mut swap = FolderSwap::new(&game).unwrap();
+            swap.clear().unwrap();
+            swap.place("mods", &user.join("mods"), &staging).unwrap();
+            assert!(
+                swap.place("config", &user.join("config"), &staging)
+                    .is_err()
+            );
+            // Sin commit, como al salir por un `?`.
+        }
+
+        assert_old_content(&game);
+        assert_eq!(
+            std::fs::read(user.join("mods/nuevo.jar")).unwrap(),
+            b"nuevo"
+        );
+        assert_eq!(std::fs::read(user.join("config/a.toml")).unwrap(), b"a");
+    }
+
+    #[test]
+    fn desde_la_extraccion_propia_se_mueve() {
+        let base = tempfile::tempdir().unwrap();
+        let game = game_with_old_content(base.path());
+        let staging = base.path().join("staging");
+        std::fs::create_dir_all(staging.join("mods")).unwrap();
+        std::fs::write(staging.join("mods/nuevo.jar"), b"nuevo").unwrap();
+        let mut swap = FolderSwap::new(&game).unwrap();
+        swap.clear().unwrap();
+        swap.place("mods", &staging.join("mods"), &staging).unwrap();
+        swap.sync_placed().unwrap();
+        swap.commit().unwrap();
+        assert!(!staging.join("mods").exists());
+        assert!(game.join("mods/nuevo.jar").is_file());
+    }
+
+    #[test]
+    fn un_zip_danado_no_toca_el_contenedor() {
+        let base = tempfile::tempdir().unwrap();
+        let game = game_with_old_content(base.path());
+        let zip_path = base.path().join("malo.zip");
+        {
+            let mut zip = zip::ZipWriter::new(File::create(&zip_path).unwrap());
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            zip.start_file("mods/a.jar", stored).unwrap();
+            zip.write_all(b"contenido-a").unwrap();
+            zip.start_file("mods/b.jar", stored).unwrap();
+            zip.write_all(b"contenido-b").unwrap();
+            zip.finish().unwrap();
+        }
+        // Alterar la segunda entrada: el CRC falla tras extraer la primera.
+        let mut bytes = std::fs::read(&zip_path).unwrap();
+        let at = bytes.windows(11).position(|w| w == b"contenido-b").unwrap();
+        bytes[at] = b'X';
+        std::fs::write(&zip_path, bytes).unwrap();
+
+        assert!(import_legacy_zip(&zip_path, &game, "1.20.1", &base.path().join("root")).is_err());
+        assert_old_content(&game);
+    }
+
+    #[test]
+    fn si_no_se_puede_restaurar_el_respaldo_se_conserva() {
+        let base = tempfile::tempdir().unwrap();
+        let game = game_with_old_content(base.path());
+        let mut swap = FolderSwap::new(&game).unwrap();
+        swap.clear().unwrap();
+        // Algo ocupa el sitio de `mods` y no se puede reponer encima.
+        std::fs::write(game.join("mods"), b"ocupado").unwrap();
+        let backup = swap.backup_path().to_path_buf();
+        assert!(swap.rollback().is_err());
+        assert_eq!(
+            std::fs::read(backup.join("mods/viejo.jar")).unwrap(),
+            b"viejo"
+        );
+    }
+
     #[test]
     fn roundtrip_legacy_importa_y_exporta() {
         use std::io::Cursor;
@@ -1129,7 +1300,8 @@ mod tests {
         assert_eq!(detected.mc_version.as_deref(), Some("1.20.1"));
         assert_eq!(detected.loader.as_deref(), Some("forge"));
 
-        let outcome = import_legacy_zip(&zip_path, &game, "1.20.1-Forge", &root).unwrap();
+        let (outcome, swap) = import_legacy_zip(&zip_path, &game, "1.20.1-Forge", &root).unwrap();
+        swap.commit().unwrap();
         assert!(!game.join("mods/viejo.jar").exists());
         assert!(game.join("mods/nuevo.jar").is_file());
         assert!(game.join("saves/Mundo nuevo/level.dat").is_file());

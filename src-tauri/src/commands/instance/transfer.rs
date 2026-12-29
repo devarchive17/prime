@@ -3,8 +3,10 @@ use crate::core::PathManager;
 use crate::services::container::transfer::{
     self, Detected, FolderSwap, LegacyExportInput, TransferFormat, TransferPreview, TransferResult,
 };
-use crate::services::container::{ContainerManifest, content_root};
-use crate::services::{InstanceHandle, InstanceManager, minecraft_jar};
+use crate::services::container::{
+    ContainerContentEntry, ContainerManifest, ContentStorage, content_root,
+};
+use crate::services::{InstanceFilesGuard, InstanceHandle, InstanceManager, minecraft_jar};
 use std::path::{Path, PathBuf};
 
 async fn get_handle(id: &str) -> Result<InstanceHandle, String> {
@@ -66,7 +68,7 @@ pub async fn import_container_transfer(id: String, path: String) -> Result<Trans
     let root = content_root();
     let zip_path = PathBuf::from(&path);
 
-    let outcome = match detected.format {
+    let (outcome, swap) = match detected.format {
         TransferFormat::Legacy => {
             let (game_dir, version, root, zip_path) = (
                 game_dir.clone(),
@@ -94,17 +96,7 @@ pub async fn import_container_transfer(id: String, path: String) -> Result<Trans
         .files()
         .map(|f| instance_dir.join(minecraft_jar::INPUT_DIR).join(&f.file))
         .collect();
-    handle
-        .set_content_manifest(ContainerManifest {
-            schema_version: crate::services::container::ContainerManifest::default().schema_version,
-            content_storage: crate::services::container::ContentStorage::Exclusive,
-            shared_with_others: false,
-            entries: outcome.entries.clone(),
-        })
-        .await;
-    if let Err(e) = guard.save_if_dirty().await {
-        return Err(format!("Contenido importado, pero no se pudo guardar: {e}"));
-    }
+    publish_content(&handle, &guard, outcome.entries.clone(), swap).await?;
     match handle
         .save_minecraft_jar(minecraft_jar::MinecraftJarConfig::default())
         .await
@@ -142,13 +134,38 @@ pub async fn import_container_transfer(id: String, path: String) -> Result<Trans
     })
 }
 
+/// Guarda el manifiesto nuevo y solo entonces descarta el contenido anterior.
+/// Si no se puede guardar, contenedor y archivos quedan como estaban.
+async fn publish_content(
+    handle: &InstanceHandle,
+    guard: &InstanceFilesGuard,
+    entries: Vec<ContainerContentEntry>,
+    swap: FolderSwap,
+) -> Result<(), String> {
+    let previous = handle.get_content_manifest().await;
+    handle
+        .set_content_manifest(ContainerManifest {
+            schema_version: ContainerManifest::default().schema_version,
+            content_storage: ContentStorage::Exclusive,
+            shared_with_others: false,
+            entries,
+        })
+        .await;
+    if let Err(e) = guard.save_if_dirty().await {
+        handle.set_content_manifest(previous).await;
+        swap.rollback()?;
+        return Err(format!("No se pudo guardar el contenedor: {e}"));
+    }
+    swap.commit()
+}
+
 async fn import_modpack(
     format: TransferFormat,
     zip_path: &Path,
     game_dir: &Path,
     version: &str,
     root: &Path,
-) -> Result<transfer::AdoptOutcome, String> {
+) -> Result<(transfer::AdoptOutcome, FolderSwap), String> {
     let shared_dir = PathManager::get().get_shared_dir();
     let mut swap = FolderSwap::new(game_dir)?;
     if let Err(e) = swap.clear() {
@@ -185,13 +202,12 @@ async fn import_modpack(
             &game_dir_buf,
             &version_buf,
             &root_buf,
-            crate::services::container::ContentStorage::Exclusive,
+            ContentStorage::Exclusive,
         )
     })
     .await
     .map_err(|e| format!("La adopción de contenido falló: {e}"))?;
-    swap.commit()?;
-    Ok(transfer::AdoptOutcome { entries, warnings })
+    Ok((transfer::AdoptOutcome { entries, warnings }, swap))
 }
 
 #[tauri::command]
@@ -217,3 +233,7 @@ pub async fn export_container_legacy_zip(id: String, dest: String) -> Result<Str
     .map_err(|e| format!("La exportación falló: {e}"))??;
     Ok(path.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+#[path = "../../tests/commands/instance/transfer.rs"]
+mod tests;

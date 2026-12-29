@@ -1,6 +1,7 @@
 //! Migración de datos de juego desde instancias MultiMC / Prism Launcher.
 
 use super::ImportError;
+use crate::services::container::transfer::is_inside;
 use std::path::{Path, PathBuf};
 
 /// Datos de Minecraft que migraremos desde el directorio de juego.
@@ -108,13 +109,6 @@ async fn copy_dir_recursively(src: &Path, dst: &Path) -> Result<(), ImportError>
     }
 
     Ok(())
-}
-
-fn is_inside(path: &Path, root: &Path) -> bool {
-    match (path.canonicalize(), root.canonicalize()) {
-        (Ok(path), Ok(root)) => path != root && path.starts_with(root),
-        _ => false,
-    }
 }
 
 /// La extracción crea carpetas privadas (0700); al moverlas deben quedar con los
