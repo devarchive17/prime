@@ -24,6 +24,9 @@ const MAX_SOURCE_DIMENSION: u32 = 8192;
 /// Tope de memoria que puede reservar el decodificador.
 const MAX_DECODE_ALLOC: u64 = 128 * 1024 * 1024;
 const HASH_BYTES: usize = 8;
+/// A partir de esta reducción, Lanczos3 sobre la foto completa domina el tiempo:
+/// antes se baja al doble del tamaño final con un filtro rápido.
+const PRESCALE_FROM: u32 = 4;
 
 pub(crate) struct NormalizedIcon {
     pub bytes: Vec<u8>,
@@ -176,7 +179,13 @@ fn fit_without_upscale(image: &DynamicImage, max: u32) -> DynamicImage {
     } else {
         // Sin alfa no hace falta duplicar el bitmap completo: se reduce en su
         // formato original.
-        image.resize_exact(target_w, target_h, FilterType::Lanczos3)
+        if width >= target_w * PRESCALE_FROM {
+            image
+                .thumbnail_exact(target_w * 2, target_h * 2)
+                .resize_exact(target_w, target_h, FilterType::Lanczos3)
+        } else {
+            image.resize_exact(target_w, target_h, FilterType::Lanczos3)
+        }
     }
 }
 
@@ -206,6 +215,9 @@ fn resize_premultiplied(mut source: RgbaImage, width: u32, height: u32) -> RgbaI
         }
     }
 
+    if source.width() >= width * PRESCALE_FROM {
+        source = image::imageops::thumbnail(&source, width * 2, height * 2);
+    }
     let mut resized = image::imageops::resize(&source, width, height, FilterType::Lanczos3);
     for pixel in resized.pixels_mut() {
         let alpha = u16::from(pixel[3]);
@@ -305,6 +317,26 @@ mod tests {
             .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
             .unwrap();
         bytes
+    }
+
+    #[test]
+    fn prescaled_icons_look_like_a_direct_lanczos_resize() {
+        let source = DynamicImage::ImageRgb8(image::RgbImage::from_fn(2048, 1536, |x, y| {
+            image::Rgb([(x / 8) as u8, (y / 6) as u8, ((x + y) / 16) as u8])
+        }));
+        let fast = fit_without_upscale(&source, ICON_DIMENSION).to_rgb8();
+        let direct = source
+            .resize_exact(ICON_DIMENSION, 192, FilterType::Lanczos3)
+            .to_rgb8();
+
+        assert_eq!(fast.dimensions(), direct.dimensions());
+        let difference: u64 = fast
+            .iter()
+            .zip(direct.iter())
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum();
+        // Menos de 2 niveles de 255 de diferencia media.
+        assert!(difference < 2 * fast.len() as u64);
     }
 
     #[test]

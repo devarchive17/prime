@@ -536,9 +536,10 @@ pub async fn upload_custom_icon(
     })
     .await;
 
+    // Con el DTO la interfaz actualiza este contenedor sin recargarlos todos.
     emit(AppEvent::InstanceEdited {
         id: handle.uuid.to_string().into(),
-        dto: None,
+        dto: Some(handle.to_dto().await),
     });
     info!("Icono personalizado subido a {:?}", dest_path);
 
