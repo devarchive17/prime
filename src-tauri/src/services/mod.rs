@@ -57,7 +57,8 @@ pub mod world_manager;
 pub use addon_manager::*;
 pub use download_queue::{DownloadQueue, DownloadState};
 pub use instance_import::{
-    InstanceImportPlan, cancel_preview, detect_instance_zip, import_instance_zip,
+    ImportProgress, InstanceImportPlan, cancel_preview, clear_previews as clear_instance_previews,
+    detect_instance_zip, import_instance_zip,
 };
 pub use instance_manager::{
     ContainerCard, InstOverrides, InstanceDto, InstanceFilesGuard, InstanceHandle, InstanceManager,

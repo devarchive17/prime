@@ -1,10 +1,22 @@
-use crate::services::{InstanceDto, InstanceImportPlan};
+use crate::services::{ImportProgress, InstanceDto, InstanceImportPlan};
 use std::path::Path;
+use tauri::ipc::Channel;
 
 #[tauri::command]
-pub async fn detect_instance_zip(path: String) -> Result<InstanceImportPlan, String> {
+pub async fn detect_instance_zip(
+    path: String,
+    on_progress: Channel<ImportProgress>,
+) -> Result<InstanceImportPlan, String> {
     tracing::info!("Detectando instancia en archivo ZIP: {}", path);
-    crate::services::detect_instance_zip(Path::new(&path))
+    let mut last_percent = 0;
+    let progress = move |progress: ImportProgress| {
+        let percent = progress.current.saturating_mul(100) / progress.total.max(1);
+        if percent != last_percent {
+            last_percent = percent;
+            let _ = on_progress.send(progress);
+        }
+    };
+    crate::services::detect_instance_zip(Path::new(&path), progress)
         .await
         .map_err(|e| {
             tracing::error!("Error detectando instancia en ZIP: {}", e);

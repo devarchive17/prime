@@ -5,6 +5,30 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+const BLOCK_BYTES: usize = 1 << 20;
+
+/// Copy in whole blocks and flush. Decompressors return chunks of any size, and
+/// some filesystems (ntfs3) wait for the disk on every unaligned write.
+/// `BufWriter` would not do: it writes out partly filled buffers.
+fn copy_in_blocks(source: &mut impl Read, target: &mut impl Write) -> io::Result<()> {
+    let mut block = vec![0_u8; BLOCK_BYTES];
+    loop {
+        let mut filled = 0;
+        while filled < block.len() {
+            match source.read(&mut block[filled..]) {
+                Ok(0) => break,
+                Ok(read) => filled += read,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        if filled == 0 {
+            return target.flush();
+        }
+        target.write_all(&block[..filled])?;
+    }
+}
+
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
 }
@@ -381,14 +405,14 @@ impl ConfinedDir {
     /// Write to a new inode and publish by handle-relative rename. This avoids
     /// truncating symlink/hardlink targets, including an existing final file.
     pub fn copy_from(&self, relative: &Path, source: &mut impl Read) -> io::Result<()> {
-        self.copy_from_inner(relative, source, false)
+        self.copy_from_inner(relative, source, false, true)
     }
 
     /// Like [`Self::copy_from`], but the published file is owner-only on Unix.
     /// The temporary file is created in the confined directory too, so cleanup
     /// can only ever unlink an entry below the opened root.
     pub fn copy_from_private(&self, relative: &Path, source: &mut impl Read) -> io::Result<()> {
-        self.copy_from_inner(relative, source, true)
+        self.copy_from_inner(relative, source, true, true)
     }
 
     fn copy_from_inner(
@@ -396,6 +420,7 @@ impl ConfinedDir {
         relative: &Path,
         source: &mut impl Read,
         private: bool,
+        durable: bool,
     ) -> io::Result<()> {
         #[cfg(not(unix))]
         let _ = private;
@@ -421,9 +446,15 @@ impl ConfinedDir {
                 }
             }
             let mut file = dir.open_with(&temporary, &options)?;
-            io::copy(source, &mut file)?;
+            if durable {
+                io::copy(source, &mut file)?;
+            } else {
+                copy_in_blocks(source, &mut file)?;
+            }
             file.flush()?;
-            file.sync_all()?;
+            if durable {
+                file.sync_all()?;
+            }
             #[cfg(unix)]
             {
                 if private {
@@ -434,7 +465,9 @@ impl ConfinedDir {
             drop(file);
             dir.rename(&temporary, &dir, &name)?;
             // Directory syncing is not supported on every target.
-            let _ = dir.try_clone()?.into_std_file().sync_all();
+            if durable {
+                let _ = dir.try_clone()?.into_std_file().sync_all();
+            }
             Ok(())
         })();
         if result.is_err() {
@@ -536,6 +569,27 @@ pub fn extract_zip<R: Read + io::Seek>(
     archive: &mut zip::ZipArchive<R>,
     root: &Path,
 ) -> io::Result<()> {
+    extract_zip_inner(archive, root, true, &mut |_, _| {})
+}
+
+/// [`extract_zip`] for a private staging tree that is discarded whenever the
+/// operation fails: skipping the per-file fsync avoids waiting on the disk once
+/// per entry. `progress` receives the uncompressed bytes done and total.
+pub fn extract_zip_staging<R: Read + io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    root: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+) -> io::Result<()> {
+    extract_zip_inner(archive, root, false, progress)
+}
+
+fn extract_zip_inner<R: Read + io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    root: &Path,
+    durable: bool,
+    progress: &mut dyn FnMut(u64, u64),
+) -> io::Result<()> {
+    let mut total = 0_u64;
     let mut paths = Vec::with_capacity(archive.len());
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
@@ -544,15 +598,19 @@ pub fn extract_zip<R: Read + io::Seek>(
         }
         let name = entry.name()?;
         paths.push(archive_path(&name)?);
+        total = total.saturating_add(entry.size());
     }
     let destination = ConfinedDir::open(root)?;
+    let mut done = 0_u64;
     for (i, path) in paths.iter().enumerate() {
         let mut entry = archive.by_index(i)?;
         if entry.is_dir() {
             destination.create_dir_all(path)?;
         } else {
-            destination.copy_from(path, &mut entry)?;
+            destination.copy_from_inner(path, &mut entry, false, durable)?;
         }
+        done = done.saturating_add(entry.size());
+        progress(done, total);
     }
     Ok(())
 }

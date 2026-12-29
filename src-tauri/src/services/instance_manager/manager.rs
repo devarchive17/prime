@@ -79,6 +79,16 @@ pub fn signal_kill(uuid: &str) -> bool {
 }
 
 impl InstanceManager {
+    /// Gestor aislado sobre `instance_dir`, sin tocar el global ni los datos reales.
+    #[cfg(test)]
+    pub(crate) fn detached(instance_dir: PathBuf) -> Self {
+        Self {
+            instances: Arc::new(RwLock::new(HashMap::new())),
+            instance_dir: parking_lot::RwLock::new(instance_dir),
+            _sync_handle: tokio::spawn(async {}),
+        }
+    }
+
     pub async fn init() -> Arc<Self> {
         let manager = Arc::new(Self {
             instances: Arc::new(RwLock::new(HashMap::new())),

@@ -1,11 +1,10 @@
 //! Provider para instancias exportadas por MultiMC, Prism Launcher y forks compatibles.
 
 use super::super::InstanceImporter;
-use super::super::{ImportError, InstanceImportPlan};
-use crate::core::{AppEvent, emit};
+use super::super::{ImportError, InstanceImportPlan, discard_on_error, extractor, finish_import};
 use crate::services::container::ContentStorage;
 use crate::services::instance_manager::data::RamOverrides;
-use crate::services::{DownloadQueue, InstOverrides, InstanceDto, InstanceManager};
+use crate::services::{InstOverrides, InstanceDto, InstanceHandle, InstanceManager};
 use migrate::{migrate_game_data, resolve_game_dir, resolve_icon_path};
 use parser::parse_multimc_instance;
 use std::future::Future;
@@ -78,6 +77,25 @@ async fn import_multimc_instance(
     preview_dir: &Path,
     target_name: &str,
 ) -> Result<InstanceDto, ImportError> {
+    let (handle, version_id) = create_multimc_instance(
+        InstanceManager::get(),
+        &extractor::staging_root(),
+        preview_dir,
+        target_name,
+    )
+    .await?;
+    let dto = finish_import(&handle, version_id).await;
+    info!("Instancia importada exitosamente: uuid={}", handle.uuid);
+    Ok(dto)
+}
+
+/// Crea el contenedor y lo llena. Si algo falla no queda contenedor.
+async fn create_multimc_instance(
+    manager: &InstanceManager,
+    staging_root: &Path,
+    preview_dir: &Path,
+    target_name: &str,
+) -> Result<(InstanceHandle, String), ImportError> {
     let meta = parse_multimc_instance(preview_dir)?;
     let final_name = if target_name.trim().is_empty() {
         meta.sanitized_name.clone()
@@ -94,7 +112,7 @@ async fn import_multimc_instance(
         .version_id()
         .ok_or(ImportError::UnknownMinecraftVersion)?;
 
-    let handle = InstanceManager::get()
+    let handle = manager
         .create_instance(
             final_name,
             version_id.clone(),
@@ -112,6 +130,17 @@ async fn import_multimc_instance(
             other => ImportError::Instance(other),
         })?;
 
+    let filled = fill_multimc_instance(&handle, staging_root, preview_dir, &meta).await;
+    discard_on_error(manager, &handle, filled).await?;
+    Ok((handle, version_id))
+}
+
+async fn fill_multimc_instance(
+    handle: &InstanceHandle,
+    staging_root: &Path,
+    preview_dir: &Path,
+    meta: &parser::MultiMcInstanceMeta,
+) -> Result<(), ImportError> {
     let files_guard = handle
         .try_lock_files()
         .map_err(|message| ImportError::ProviderError {
@@ -122,7 +151,7 @@ async fn import_multimc_instance(
     let source_game_dir = resolve_game_dir(preview_dir);
 
     if source_game_dir.exists() {
-        migrate_game_data(&source_game_dir, &instance_dir).await?;
+        migrate_game_data(&source_game_dir, &instance_dir, Some(staging_root)).await?;
     }
 
     if let Some(icon_path) = resolve_icon_path(preview_dir, &meta.icon_key) {
@@ -158,13 +187,5 @@ async fn import_multimc_instance(
             message: format!("Error guardando la instancia importada: {e}"),
         })?;
 
-    DownloadQueue::get().enqueue(version_id.clone()).await;
-
-    emit(AppEvent::InstanceCreated {
-        id: handle.uuid.to_string().into(),
-        dto: handle.to_dto().await,
-    });
-
-    info!("Instancia importada exitosamente: uuid={}", handle.uuid);
-    Ok(handle.to_dto().await)
+    Ok(())
 }

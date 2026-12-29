@@ -27,6 +27,9 @@
 	let previewToken = $state("");
 	let targetName = $state("");
 	let loading = $state(false);
+	let percent = $state(0);
+	// Identifica el análisis vigente; uno descartado borra su extracción.
+	let detection = 0;
 	let importing = $state(false);
 	let error = $state<string | null>(null);
 	const detectedFormat = $derived(
@@ -56,13 +59,21 @@
 		if (previewToken) {
 			void cancelInstanceImport(previewToken);
 		}
+		const current = ++detection;
 		loading = true;
+		percent = 0;
 		error = null;
 		plan = null;
 		previewToken = "";
 		targetName = "";
 		try {
-			const detected = await detectInstanceZip(filePath);
+			const detected = await detectInstanceZip(filePath, (value) => {
+				if (current === detection) percent = value;
+			});
+			if (current !== detection) {
+				if (detected) void cancelInstanceImport(detected.preview_token);
+				return;
+			}
 			if (detected) {
 				plan = detected;
 				previewToken = detected.preview_token;
@@ -72,9 +83,11 @@
 			}
 		} catch (e) {
 			console.error("Error detecting instance archive:", e);
-			error = t("createInstance.importInstanceDetectErr");
+			if (current === detection) {
+				error = t("createInstance.importInstanceDetectErr");
+			}
 		} finally {
-			loading = false;
+			if (current === detection) loading = false;
 		}
 	}
 
@@ -112,6 +125,7 @@
 	}
 
 	function reset() {
+		detection++;
 		if (previewToken) {
 			void cancelInstanceImport(previewToken);
 		}
@@ -125,6 +139,7 @@
 	}
 
 	onDestroy(() => {
+		detection++;
 		if (previewToken) {
 			void cancelInstanceImport(previewToken);
 		}
@@ -153,7 +168,7 @@
 				disabled={loading}
 			>
 				{loading
-					? t("createInstance.importInstanceAnalyzing")
+					? `${t("createInstance.importInstanceAnalyzing")} ${percent}%`
 					: t("createInstance.importInstanceSelect")}
 			</button>
 		</div>

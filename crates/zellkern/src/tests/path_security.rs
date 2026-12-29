@@ -362,3 +362,81 @@ fn windows_reparse_root_is_refused() {
     assert!(ConfinedDir::open_or_create(&root).is_err());
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
 }
+
+/// Entrega trozos irregulares, como un descompresor, y falla al final si se pide.
+struct Chunks {
+    left: usize,
+    fail: bool,
+}
+
+impl Read for Chunks {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.left == 0 && self.fail {
+            return Err(io::Error::other("entrada dañada"));
+        }
+        let n = buf.len().min(8191).min(self.left);
+        buf[..n].fill(7);
+        self.left -= n;
+        Ok(n)
+    }
+}
+
+#[derive(Default)]
+struct Target {
+    writes: Vec<usize>,
+    flushed: bool,
+    fail_write: bool,
+    fail_flush: bool,
+}
+
+impl Write for Target {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.fail_write {
+            return Err(io::Error::from(io::ErrorKind::StorageFull));
+        }
+        self.writes.push(buf.len());
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        if self.fail_flush {
+            return Err(io::Error::from(io::ErrorKind::StorageFull));
+        }
+        self.flushed = true;
+        Ok(())
+    }
+}
+
+#[test]
+fn block_copy_writes_whole_blocks_and_flushes() {
+    let mut target = Target::default();
+    let size = 2 * BLOCK_BYTES + 5;
+    copy_in_blocks(
+        &mut Chunks {
+            left: size,
+            fail: false,
+        },
+        &mut target,
+    )
+    .unwrap();
+    assert_eq!(target.writes, [BLOCK_BYTES, BLOCK_BYTES, 5]);
+    assert!(target.flushed);
+}
+
+#[test]
+fn block_copy_propagates_read_write_and_flush_errors() {
+    let source = |fail| Chunks { left: 10, fail };
+    assert!(copy_in_blocks(&mut source(true), &mut Target::default()).is_err());
+    for mut target in [
+        Target {
+            fail_write: true,
+            ..Default::default()
+        },
+        Target {
+            fail_flush: true,
+            ..Default::default()
+        },
+    ] {
+        let error = copy_in_blocks(&mut source(false), &mut target).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    }
+}

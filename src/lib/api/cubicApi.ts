@@ -28,7 +28,7 @@ import {
 	type SkinClosetEntry,
 } from "../types/types";
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import {
 	invalidateAvailableContent,
 	type ContentStorage,
@@ -1330,10 +1330,15 @@ export async function setDiscordPresenceStrings(
 
 export async function detectInstanceZip(
 	path: string,
+	onPercent: (percent: number) => void,
 ): Promise<InstanceImportPlan | null> {
+	const onProgress = new Channel<{ current: number; total: number }>();
+	onProgress.onmessage = ({ current, total }) =>
+		onPercent(Math.min(100, Math.floor((current * 100) / (total || 1))));
 	return (
 		(await invokeWithFallback<InstanceImportPlan>("detect_instance_zip", {
 			path,
+			onProgress,
 		})) ?? null
 	);
 }

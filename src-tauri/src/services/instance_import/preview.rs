@@ -14,14 +14,17 @@ use tracing::{info, warn};
 /// Sesión de preview para una instancia pendiente de importar.
 pub struct PreviewSession {
     token: String,
+    /// Carpeta temporal completa; `preview_dir` puede ser una subcarpeta suya.
+    staging_dir: PathBuf,
     preview_dir: PathBuf,
     cleaned: bool,
 }
 
 impl PreviewSession {
-    fn new(preview_dir: PathBuf) -> Self {
+    fn new(staging_dir: PathBuf, preview_dir: PathBuf) -> Self {
         Self {
             token: uuid::Uuid::new_v4().to_string(),
+            staging_dir,
             preview_dir,
             cleaned: false,
         }
@@ -40,14 +43,14 @@ impl PreviewSession {
         if self.cleaned {
             return;
         }
-        if self.preview_dir.exists() {
-            if let Err(e) = fs::remove_dir_all(&self.preview_dir).await {
+        if self.staging_dir.exists() {
+            if let Err(e) = fs::remove_dir_all(&self.staging_dir).await {
                 warn!(
                     "No se pudo borrar el directorio preview {:?}: {}",
-                    self.preview_dir, e
+                    self.staging_dir, e
                 );
             } else {
-                info!("Directorio preview {:?} borrado", self.preview_dir);
+                info!("Directorio preview {:?} borrado", self.staging_dir);
             }
         }
         self.cleaned = true;
@@ -59,7 +62,7 @@ impl Drop for PreviewSession {
         if self.cleaned {
             return;
         }
-        let dir = self.preview_dir.clone();
+        let dir = self.staging_dir.clone();
         std::thread::spawn(move || {
             if let Err(e) = std::fs::remove_dir_all(&dir) {
                 warn!(
@@ -79,8 +82,8 @@ fn sessions() -> &'static SessionMap {
 }
 
 /// Registra un directorio preview y devuelve un token opaco para recuperarlo.
-pub fn register_preview(preview_dir: PathBuf) -> String {
-    let session = PreviewSession::new(preview_dir);
+pub fn register_preview(staging_dir: PathBuf, preview_dir: PathBuf) -> String {
+    let session = PreviewSession::new(staging_dir, preview_dir);
     let token = session.token().to_string();
     sessions()
         .lock()
@@ -95,6 +98,26 @@ pub fn take_preview(token: &str) -> Option<PreviewSession> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(token)
+}
+
+/// Borra las previews pendientes al cerrar el launcher. Es síncrono porque el
+/// proceso termina antes de que acabe el borrado en segundo plano de `Drop`.
+pub fn clear_previews() {
+    let pending: Vec<_> = sessions()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .drain()
+        .map(|(_, session)| session)
+        .collect();
+    for mut session in pending {
+        if let Err(e) = std::fs::remove_dir_all(&session.staging_dir) {
+            warn!(
+                "No se pudo borrar el directorio preview {:?}: {e}",
+                session.staging_dir
+            );
+        }
+        session.cleaned = true;
+    }
 }
 
 /// Cancela una sesión de preview, limpiando sus recursos.

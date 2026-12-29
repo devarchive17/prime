@@ -6,15 +6,17 @@
 //! instancia se resuelve buscando una instalada compatible o la última
 //! estable del catálogo, y como último recurso Vanilla.
 
-use super::super::{ImportError, InstanceImportPlan, InstanceImporter};
+use super::super::{
+    ImportError, InstanceImportPlan, InstanceImporter, discard_on_error, extractor, finish_import,
+};
 use super::multimc::migrate::migrate_game_data;
-use crate::core::{AppEvent, PathManager, emit};
+use crate::core::PathManager;
 use crate::services::container::transfer::{
     adopt_flat_content_with_disabled_and_storage, parse_loader_word, parse_mc_version,
     read_legacy_disabled, resolve_payload_root,
 };
 use crate::services::container::{ContainerManifest, ContentStorage, content_root};
-use crate::services::{DownloadQueue, InstanceDto, InstanceManager};
+use crate::services::{InstanceDto, InstanceHandle, InstanceManager};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
@@ -293,6 +295,25 @@ async fn import_legacy_instance(
     preview_dir: &Path,
     target_name: &str,
 ) -> Result<InstanceDto, ImportError> {
+    let (handle, version_id) = create_legacy_instance(
+        InstanceManager::get(),
+        &extractor::staging_root(),
+        preview_dir,
+        target_name,
+    )
+    .await?;
+    let dto = finish_import(&handle, version_id).await;
+    info!("Contenedor Legacy importado: uuid={}", handle.uuid);
+    Ok(dto)
+}
+
+/// Crea el contenedor y lo llena. Si algo falla no queda contenedor.
+pub(in crate::services::instance_import) async fn create_legacy_instance(
+    manager: &InstanceManager,
+    staging_root: &Path,
+    preview_dir: &Path,
+    target_name: &str,
+) -> Result<(InstanceHandle, String), ImportError> {
     let root = payload_root(preview_dir);
     let info = parse_pack_info(&root)?;
     let final_name = if target_name.trim().is_empty() {
@@ -310,7 +331,7 @@ async fn import_legacy_instance(
         preview_dir, final_name
     );
 
-    let handle = InstanceManager::get()
+    let handle = manager
         .create_instance(
             final_name,
             version_id.clone(),
@@ -328,6 +349,17 @@ async fn import_legacy_instance(
             other => ImportError::Instance(other),
         })?;
 
+    let filled = fill_legacy_instance(&handle, staging_root, &root, &version_id).await;
+    discard_on_error(manager, &handle, filled).await?;
+    Ok((handle, version_id))
+}
+
+async fn fill_legacy_instance(
+    handle: &InstanceHandle,
+    staging_root: &Path,
+    root: &Path,
+    version_id: &str,
+) -> Result<(), ImportError> {
     let files_guard = handle
         .try_lock_files()
         .map_err(|message| ImportError::ProviderError {
@@ -337,14 +369,14 @@ async fn import_legacy_instance(
     let instance_dir = handle.get_instance_dir().await;
 
     if root.exists() {
-        migrate_game_data(&root, &instance_dir).await?;
+        migrate_game_data(root, &instance_dir, Some(staging_root)).await?;
     }
 
     // Adopta mods/resourcepacks/shaderpacks al almacén y respeta los
     // deshabilitados que marca content.json.
-    let disabled = read_legacy_disabled(&root);
+    let disabled = read_legacy_disabled(root);
     let adopt_dir = instance_dir.clone();
-    let adopt_version = version_id.clone();
+    let adopt_version = version_id.to_string();
     let (entries, warnings) = tokio::task::spawn_blocking(move || {
         adopt_flat_content_with_disabled_and_storage(
             &adopt_dir,
@@ -381,15 +413,7 @@ async fn import_legacy_instance(
             message: format!("Error guardando la instancia importada: {e}"),
         })?;
 
-    DownloadQueue::get().enqueue(version_id.clone()).await;
-
-    emit(AppEvent::InstanceCreated {
-        id: handle.uuid.to_string().into(),
-        dto: handle.to_dto().await,
-    });
-
-    info!("Contenedor Legacy importado: uuid={}", handle.uuid);
-    Ok(handle.to_dto().await)
+    Ok(())
 }
 
 #[cfg(test)]

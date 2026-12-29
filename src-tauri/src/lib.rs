@@ -391,6 +391,7 @@ pub fn run() {
                 commands::log_window::clear_log_previews();
                 services::launch_window::on_main_destroyed(app_handle);
             }
+            tauri::RunEvent::Exit => services::clear_instance_previews(),
             _ => {}
         });
 }

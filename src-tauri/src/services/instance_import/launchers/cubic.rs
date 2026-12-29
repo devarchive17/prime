@@ -3,14 +3,15 @@
 //! Detecta el archivo `cubic-manifest.json` generado por el exportador propio y
 //! reconstruye la instancia conservando loader, versión, memoria, Java e icono.
 
-use super::super::{ImportError, InstanceImportPlan, InstanceImporter};
+use super::super::{
+    ImportError, InstanceImportPlan, InstanceImporter, discard_on_error, finish_import,
+};
 use super::multimc::migrate::{migrate_game_data, resolve_game_dir};
-use crate::core::{AppEvent, emit};
 use crate::services::container::ContentStorage;
 use crate::services::instance_import::sanitize_instance_name;
 use crate::services::instance_manager::data::RamOverrides;
 use crate::services::modpack::{self, PackState};
-use crate::services::{DownloadQueue, InstOverrides, InstanceDto, InstanceManager};
+use crate::services::{InstOverrides, InstanceDto, InstanceHandle, InstanceManager};
 use serde::Deserialize;
 use std::future::Future;
 use std::path::Path;
@@ -135,6 +136,22 @@ async fn import_cubic_instance(
     preview_dir: &Path,
     target_name: &str,
 ) -> Result<InstanceDto, ImportError> {
+    let (handle, version_id) =
+        create_cubic_instance(InstanceManager::get(), preview_dir, target_name).await?;
+    let dto = finish_import(&handle, version_id).await;
+    info!(
+        "Instancia CubicLauncher importada exitosamente: uuid={}",
+        handle.uuid
+    );
+    Ok(dto)
+}
+
+/// Crea el contenedor y lo llena. Si algo falla no queda contenedor.
+pub(in crate::services::instance_import) async fn create_cubic_instance(
+    manager: &InstanceManager,
+    preview_dir: &Path,
+    target_name: &str,
+) -> Result<(InstanceHandle, String), ImportError> {
     let manifest = read_manifest(preview_dir)?;
     let final_name = if target_name.trim().is_empty() {
         sanitize_instance_name(&manifest.name)
@@ -147,7 +164,7 @@ async fn import_cubic_instance(
         preview_dir, final_name
     );
 
-    let handle = InstanceManager::get()
+    let handle = manager
         .create_instance(
             final_name,
             manifest.version_id.clone(),
@@ -165,6 +182,17 @@ async fn import_cubic_instance(
             other => ImportError::Instance(other),
         })?;
 
+    let version_id = manifest.version_id.clone();
+    let filled = fill_cubic_instance(&handle, preview_dir, manifest).await;
+    discard_on_error(manager, &handle, filled).await?;
+    Ok((handle, version_id))
+}
+
+async fn fill_cubic_instance(
+    handle: &InstanceHandle,
+    preview_dir: &Path,
+    manifest: CubicManifest,
+) -> Result<(), ImportError> {
     let files_guard = handle
         .try_lock_files()
         .map_err(|message| ImportError::ProviderError {
@@ -175,7 +203,8 @@ async fn import_cubic_instance(
     let source_game_dir = resolve_game_dir(preview_dir);
 
     if source_game_dir.exists() {
-        migrate_game_data(&source_game_dir, &instance_dir).await?;
+        // Siempre copia: los parches y el modpack vuelven a leer el origen.
+        migrate_game_data(&source_game_dir, &instance_dir, None).await?;
     }
 
     let jar_config = manifest.minecraft_jar.clone();
@@ -234,20 +263,7 @@ async fn import_cubic_instance(
             message: format!("Error guardando la instancia importada: {e}"),
         })?;
 
-    DownloadQueue::get()
-        .enqueue(manifest.version_id.clone())
-        .await;
-
-    emit(AppEvent::InstanceCreated {
-        id: handle.uuid.to_string().into(),
-        dto: handle.to_dto().await,
-    });
-
-    info!(
-        "Instancia CubicLauncher importada exitosamente: uuid={}",
-        handle.uuid
-    );
-    Ok(handle.to_dto().await)
+    Ok(())
 }
 
 #[cfg(test)]

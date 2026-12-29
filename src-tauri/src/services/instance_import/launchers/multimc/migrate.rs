@@ -36,13 +36,28 @@ pub fn resolve_game_dir(instance_path: &Path) -> PathBuf {
 }
 
 /// Migra carpetas y archivos relevantes del directorio de juego fuente al destino.
-pub async fn migrate_game_data(source: &Path, target: &Path) -> Result<(), ImportError> {
+///
+/// Solo mueve lo que está dentro de `staging_root`, la extracción temporal del
+/// launcher; cualquier otro origen se copia y queda intacto.
+pub async fn migrate_game_data(
+    source: &Path,
+    target: &Path,
+    staging_root: Option<&Path>,
+) -> Result<(), ImportError> {
     for relative in FOLDERS_TO_MIGRATE {
         let src = source.join(relative);
         if !src.exists() {
             continue;
         }
         let dst = target.join(relative);
+
+        // Si mover falla (otro disco, destino ocupado) se copia.
+        if staging_root.is_some_and(|root| is_inside(&src, root))
+            && tokio::fs::rename(&src, &dst).await.is_ok()
+        {
+            inherit_dir_permissions(&dst, target);
+            continue;
+        }
 
         if src.is_dir() {
             copy_dir_recursively(&src, &dst).await?;
@@ -93,6 +108,35 @@ async fn copy_dir_recursively(src: &Path, dst: &Path) -> Result<(), ImportError>
     }
 
     Ok(())
+}
+
+fn is_inside(path: &Path, root: &Path) -> bool {
+    match (path.canonicalize(), root.canonicalize()) {
+        (Ok(path), Ok(root)) => path != root && path.starts_with(root),
+        _ => false,
+    }
+}
+
+/// La extracción crea carpetas privadas (0700); al moverlas deben quedar con los
+/// mismos permisos que el resto del contenedor, igual que al copiarlas.
+fn inherit_dir_permissions(path: &Path, model: &Path) {
+    #[cfg(unix)]
+    {
+        fn apply(dir: &Path, permissions: &std::fs::Permissions) {
+            if !std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir()) {
+                return;
+            }
+            let _ = std::fs::set_permissions(dir, permissions.clone());
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                apply(&entry.path(), permissions);
+            }
+        }
+        if let Ok(meta) = std::fs::metadata(model) {
+            apply(path, &meta.permissions());
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (path, model);
 }
 
 /// Resuelve la ruta del icono de la instancia si existe.
